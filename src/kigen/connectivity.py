@@ -923,6 +923,7 @@ class _Item:
     # Position of the item's file section: KiCad keeps drivers in a set
     # ordered by object address, which follows load (file) order.
     order: int = 0
+    uuid: str | None = None  # the item's KIID, where the file gives one
 
     @property
     def is_label(self) -> bool:
@@ -1175,6 +1176,7 @@ class _Line:
     end: Point
     is_bus: bool
     stroke: tuple = ()
+    uuid: str | None = None
 
 
 def _direction(start: Point, end: Point) -> tuple[int, int]:
@@ -1240,14 +1242,18 @@ def _normalise_lines(
             )
 
             if cli_semantics:
-                result.append(_Line(line.start, points[0], line.is_bus, line.stroke))
+                result.append(_Line(line.start, points[0], line.is_bus, line.stroke, line.uuid))
                 continue
 
+            # ``SCH_LINE::BreakAt``: the line keeps its start (and KIID); each
+            # new piece is a copy with a fresh KIID.
             previous = line.start
+            piece_uuid = line.uuid
 
             for point in points:
-                result.append(_Line(previous, point, line.is_bus, line.stroke))
+                result.append(_Line(previous, point, line.is_bus, line.stroke, piece_uuid))
                 previous = point
+                piece_uuid = None
 
             result.append(_Line(previous, line.end, line.is_bus, line.stroke))
 
@@ -1311,7 +1317,8 @@ def _normalise_lines(
             points = [p for member in current_members for p in (member.start, member.end)]
             low = min(points, key=project)
             high = max(points, key=project)
-            merged.append(_Line(low, high, is_bus, stroke))
+            # The merged line is a copy of the first one (same KIID).
+            merged.append(_Line(low, high, is_bus, stroke, current_members[0].uuid))
             diagnostics.append(
                 Diagnostic(
                     "warning",
@@ -1366,6 +1373,32 @@ def _stroke_keys(schematic: KiCadSchematic, kind: str) -> list[tuple]:
     return keys
 
 
+def _section_uuids(schematic, name: str) -> list[str | None]:
+    """KIIDs of the top-level ``name`` sections, in file order."""
+    if schematic.root is None:
+        return []
+
+    uuids: list[str | None] = []
+
+    for node in schematic.root.items:
+        if isinstance(node, ListNode) and node.items and isinstance(node.items[0], Atom) and node.items[0].value == name:
+            uuid = None
+
+            for child in node.items[1:]:
+                if (
+                    isinstance(child, ListNode)
+                    and len(child.items) > 1
+                    and isinstance(child.items[0], Atom)
+                    and child.items[0].value == "uuid"
+                ):
+                    uuid = getattr(child.items[1], "value", None)
+                    break
+
+            uuids.append(uuid)
+
+    return uuids
+
+
 def _section_orders(schematic, name: str) -> list[int]:
     """File positions of the top-level ``name`` sections, in order."""
     if schematic.root is None:
@@ -1386,6 +1419,11 @@ def _collect_items(
     human = sheet.human_path
     items: list[_Item] = []
     symbol_orders = _section_orders(schematic, "symbol")
+
+    def _uuids(section: str) -> list[str | None]:
+        # Padded, so a parser that skips a malformed section shifts nothing
+        # into a zip that would silently drop items.
+        return [*_section_uuids(schematic, section), *([None] * 100000)]
 
     # -- symbols / pins -----------------------------------------------------
     for symbol_index, symbol in enumerate(schematic.placed_symbols()):
@@ -1423,18 +1461,27 @@ def _collect_items(
 
         for pin in resolve_symbol_pins(schematic, symbol, sheet):
             items.append(
-                _Item("pin", [pin.position], sheet, pin=pin, source=symbol, annotated=annotated, order=symbol_order)
+                _Item(
+                    "pin",
+                    [pin.position],
+                    sheet,
+                    pin=pin,
+                    source=symbol,
+                    annotated=annotated,
+                    order=symbol_order,
+                    uuid=symbol.pin_uuids.get(pin.library_pin.number),
+                )
             )
 
     # -- wires & buses (normalised as KiCad does on load) -------------------
     lines: list[_Line] = []
 
-    for wire, stroke in zip(parse_wires(schematic), _stroke_keys(schematic, "wire")):
+    for wire, stroke, uuid in zip(parse_wires(schematic), _stroke_keys(schematic, "wire"), _uuids("wire")):
         start, end = _wire_ends(wire)
-        lines.append(_Line(start, end, False, stroke))
+        lines.append(_Line(start, end, False, stroke, uuid))
 
-    for bus, stroke in zip(parse_buses(schematic), _stroke_keys(schematic, "bus")):
-        lines.append(_Line(bus.start, bus.end, True, stroke))
+    for bus, stroke, uuid in zip(parse_buses(schematic), _stroke_keys(schematic, "bus"), _uuids("bus")):
+        lines.append(_Line(bus.start, bus.end, True, stroke, uuid))
 
     junctions = parse_junctions(schematic)
     entries = parse_bus_entries(schematic)
@@ -1452,7 +1499,7 @@ def _collect_items(
     for index, line in enumerate(lines):
         kind = "bus" if line.is_bus else "wire"
         # Lines keep their file order (wires, then buses) in ``order``.
-        item = _Item(kind, [line.start, line.end], sheet, start=line.start, end=line.end, order=index)
+        item = _Item(kind, [line.start, line.end], sheet, start=line.start, end=line.end, order=index, uuid=line.uuid)
         items.append(item)
 
         if line.is_bus:
@@ -1461,20 +1508,20 @@ def _collect_items(
     def on_bus(point: Point) -> bool:
         return any(segment_hit(point, bus.start, bus.end) for bus in bus_grid.near(point))
 
-    for junction in junctions:
+    for junction, uuid in zip(junctions, _uuids("junction")):
         point = (to_iu(junction.x), to_iu(junction.y))
-        items.append(_Item("junction", [point], sheet, source=junction))
+        items.append(_Item("junction", [point], sheet, source=junction, uuid=uuid))
 
-    for no_connect in parse_no_connects(schematic):
-        items.append(_Item("no_connect", [no_connect.position], sheet, source=no_connect))
+    for no_connect, uuid in zip(parse_no_connects(schematic), _uuids("no_connect")):
+        items.append(_Item("no_connect", [no_connect.position], sheet, source=no_connect, uuid=uuid))
 
     # A wire-to-bus entry belongs to the wire side: its end touching a bus
     # connects to nothing (KiCad: SCH_BUS_WIRE_ENTRY::ConnectionPropagatesTo).
-    for entry in entries:
+    for entry, uuid in zip(entries, _uuids("bus_entry")):
         points = [point for point in (entry.start, entry.end) if not on_bus(point)]
 
         if points:
-            items.append(_Item("bus_entry", points, sheet, source=entry))
+            items.append(_Item("bus_entry", points, sheet, source=entry, uuid=uuid))
 
     # -- labels -------------------------------------------------------------
     label_sources = (
@@ -1486,11 +1533,12 @@ def _collect_items(
 
     for kind, labels, section in label_sources:
         orders = _section_orders(schematic, section)
+        uuids = _uuids(section)
 
         for index, label in enumerate(labels):
             point = (to_iu(label.x), to_iu(label.y))
             order = orders[index] if index < len(orders) else 0
-            items.append(_Item(kind, [point], sheet, text=label.text, source=label, order=order))
+            items.append(_Item(kind, [point], sheet, text=label.text, source=label, order=order, uuid=uuids[index]))
 
     # -- sheet pins ----------------------------------------------------------
     sheet_orders = _section_orders(schematic, "sheet")
@@ -1506,6 +1554,7 @@ def _collect_items(
                     sheet_block=block,
                     sheet_pin=sheet_pin,
                     order=sheet_orders[block_index] if block_index < len(sheet_orders) else 0,
+                    uuid=sheet_pin.uuid,
                 )
             )
 

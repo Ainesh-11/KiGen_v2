@@ -136,3 +136,57 @@ def test_netclass_directive_on_rule_area_is_not_dangling(tmp_path):
     dangling = run_erc(schematic).by_code("label_dangling")
 
     assert [violation.position for violation in dangling] == [(1016000, 635000)]
+
+
+# A violation exclusion as KiCad 9 saves it in .kicad_pro; kicad-cli
+# accepts this one (see test_erc_golden.test_live_kicad_applies_kigen_exclusion_keys).
+NOT_A_BUS_MEMBER = (
+    "net_not_bus_member|850000|300000|9ed369b2-381a-5b75-92b2-44d8f6c063d3|"
+    "82442e10-c57b-5593-a759-bea1d8bccffb|/71f01733-e2b8-5a7a-aeb4-1999b4b31854||"
+)
+
+
+def _with_exclusions(tmp_path: Path, exclusions: list) -> Path:
+    schematic = _copy_fixture("erc_bus_checks", tmp_path)
+    schematic.with_suffix(".kicad_pro").write_text(
+        json.dumps({"erc": {"erc_exclusions": exclusions}}), encoding="utf-8"
+    )
+    return schematic
+
+
+def test_exclusion_keys_are_kicads():
+    report = run_erc(FIXTURES / "erc_bus_checks" / "erc_bus_checks.kicad_sch", cli_semantics=True)
+
+    assert NOT_A_BUS_MEMBER in {violation.exclusion_key for violation in report.violations}
+
+
+def test_project_exclusions_are_applied(tmp_path):
+    schematic = _with_exclusions(tmp_path, [[NOT_A_BUS_MEMBER, "R2 is a test point"], "pin_to_pin|0|0|x|y|||"])
+    before = run_erc(FIXTURES / "erc_bus_checks" / "erc_bus_checks.kicad_sch", cli_semantics=True)
+    report = run_erc(schematic, cli_semantics=True)
+
+    assert len(report.violations) == len(before.violations) - 1
+    assert [(v.code, v.excluded, v.comment) for v in report.excluded] == [
+        ("net_not_bus_member", True, "R2 is a test point")
+    ]
+    assert report.stale_exclusions == ["pin_to_pin|0|0|x|y|||"]
+    assert len(report.by_code("net_not_bus_member")) == 1
+
+    exported = report.to_kicad_json(include_exclusions=True)
+    excluded = [v for sheet in exported["sheets"] for v in sheet["violations"] if v.get("excluded")]
+    assert [v["comment"] for v in excluded] == ["R2 is a test point"]
+    assert not any(v.get("excluded") for sheet in report.to_kicad_json()["sheets"] for v in sheet["violations"])
+
+
+def test_comparison_ignores_kicad_exclusions(tmp_path):
+    schematic = _with_exclusions(tmp_path, [[NOT_A_BUS_MEMBER, ""]])
+    golden = json.loads((FIXTURES / "erc_bus_checks" / "erc_bus_checks.erc.json").read_text(encoding="utf-8"))
+
+    for sheet in golden["sheets"]:
+        for violation in sheet["violations"]:
+            if violation["type"] == "net_not_bus_member" and violation["items"][0].get("uuid") == "9ed369b2-381a-5b75-92b2-44d8f6c063d3":
+                violation["excluded"] = True
+
+    comparison = compare_erc_reports(run_erc(schematic, cli_semantics=True), golden)
+
+    assert comparison.identical

@@ -16,6 +16,7 @@ class SheetPin:
     x: float
     y: float
     rotation: float | None = None
+    uuid: str | None = None
 
     @property
     def position(self) -> Point:
@@ -75,6 +76,7 @@ def parse_sheet(node: ListNode) -> Sheet:
                 x=float(pin_at.items[1].value),
                 y=float(pin_at.items[2].value),
                 rotation=float(pin_at.items[3].value) if len(pin_at.items) > 3 else None,
+                uuid=_value(pin, "uuid"),
             )
         )
 

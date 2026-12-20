@@ -99,8 +99,27 @@ the checks, their order and default severities, and the project's
   wired, off-grid ends, four-way junctions, a label on several wires.
 * **Not run:** library and footprint checks, simulation models and text
   variables. Their result depends on which libraries are installed.
-  Exclusions saved in `.kicad_pro` (`erc_exclusions`) are read but not yet
-  applied.
+
+**Exclusions.** Violations excluded in KiCad (saved in `.kicad_pro` as
+`erc_exclusions`) are excluded by KiGen too. Each violation has
+`exclusion_key`, the string KiCad saves for it: rule, marker position, the
+UUIDs of its two items, and the sheet paths of the marker and items. KiGen
+reproduces it for every check. Writing KiGen's keys into a project makes
+kicad-cli exclude the same violations (1,643 of 1,643 on KiCad's demos, and
+on every fixture).
+
+```python
+report = run_erc("board.kicad_sch")
+report.violations          # active violations only
+report.excluded            # excluded in the project, with .comment
+report.stale_exclusions    # saved exclusions that no longer match anything
+report.violations[0].exclusion_key   # paste into erc_exclusions to exclude it
+```
+
+KiCad cannot exclude a violation on a symbol pin that has no
+`(pin "N" (uuid ...))` entry in the schematic, because it gives such pins a
+new UUID on every load. KiGen leaves those pins without a UUID, so no saved
+exclusion matches them.
 
 Each violation keeps the sheet it is on (`violation.sheet`). KiCad's report
 lists every check that does not record its item's sheet under the root sheet,
@@ -127,10 +146,17 @@ KiCad quirks that KiGen reproduces, each confirmed with kicad-cli:
   still reports these. `compare_erc_reports` lists them as `hidden_by_kicad`,
   not as differences.
 
+* KiCad's JSON report names items by UUID, and KiGen's names the same ones
+  (`to_kicad_json()` includes them).
+
 Known differences, where KiCad's own order is not reproducible: which of two
 identical pins (same reference and number) on a net KiCad names as undriven
 after an unstable sort (one demo), and which two crossing wires it names for a
-label on both (R-tree order).
+label on both (R-tree order). KiCad's R-tree also decides which unit of a
+partly placed multi-unit symbol carries the `missing_unit` marker. Excluded
+markers loaded with the project change that order, so KiCad itself can move
+such a marker to another unit, and the saved exclusion then no longer
+applies.
 
 ## Connectivity: the rules KiGen implements
 

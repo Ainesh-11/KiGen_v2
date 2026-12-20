@@ -45,6 +45,9 @@ class PlacedSymbol:
     pin_alternates: dict[str, str] = field(default_factory=dict)
     # Pin numbers of the symbol's own ``(pin ...)`` entries, in file order.
     pin_numbers: list[str] = field(default_factory=list)
+    # UUIDs of those entries: pin number -> uuid (KiCad gives pins without
+    # an entry a fresh UUID on every load).
+    pin_uuids: dict[str, str] = field(default_factory=dict)
     # Mirror axes in file order (KiCad applies them after the rotation).
     mirrors: tuple[str, ...] = ()
 
@@ -103,6 +106,10 @@ class PlacedSymbol:
 
             if number is not None:
                 symbol.pin_numbers.append(number)
+                pin_uuid = _find_value(pin, "uuid")
+
+                if pin_uuid is not None:
+                    symbol.pin_uuids[number] = pin_uuid
 
             if number is not None and alternate is not None:
                 symbol.pin_alternates[number] = alternate

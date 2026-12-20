@@ -154,7 +154,8 @@ class ErcSettings:
     severities: dict[str, str] = field(default_factory=dict)
     pin_map: list[list[int]] = field(default_factory=lambda: [row[:] for row in DEFAULT_PIN_MAP])
     connection_grid: int = to_iu(DEFAULT_CONNECTION_GRID_MILS * 0.0254)
-    exclusions: set[str] = field(default_factory=set)
+    # ``erc_exclusions``: KiCad's serialized marker -> the user's comment.
+    exclusions: dict[str, str] = field(default_factory=dict)
 
     def severity(self, code: str) -> str:
         return self.severities.get(code, DEFAULT_SEVERITIES.get(code, "error"))
@@ -199,9 +200,9 @@ class ErcSettings:
 
         for entry in erc.get("erc_exclusions") or []:
             if isinstance(entry, list) and entry:
-                settings.exclusions.add(str(entry[0]))
+                settings.exclusions[str(entry[0])] = str(entry[1]) if len(entry) > 1 and entry[1] else ""
             elif isinstance(entry, str):
-                settings.exclusions.add(entry)
+                settings.exclusions[entry] = ""
 
         grid = (data.get("schematic") or {}).get("connection_grid_size")
 
@@ -227,6 +228,9 @@ def _pin_index(pin_type: str) -> int:
 class ErcItem:
     description: str
     position: tuple[int, int]  # internal units (100 nm)
+    # The item's KIID. None for items KiCad gives a fresh one on every load
+    # (symbol pins without a ``(pin ... (uuid ...))`` entry).
+    uuid: str | None = None
 
     @property
     def position_mm(self) -> tuple[float, float]:
@@ -245,6 +249,31 @@ class Violation:
     # record their item's sheet, the root sheet for all others.
     report_sheet: str | None = None
     sheet_path: str | None = None  # KIID path of ``sheet``
+    # The sheet paths KiCad stores on the marker (``ERC_ITEM``): the sheet it
+    # is bound to and its main and auxiliary items' sheets, or None.
+    specific_path: str | None = None
+    main_path: str | None = None
+    aux_path: str | None = None
+    excluded: bool = False
+    comment: str = ""  # the exclusion's comment
+
+    @property
+    def exclusion_key(self) -> str:
+        """``SCH_MARKER::SerializeToString``: how ``.kicad_pro`` names this
+        violation in ``erc_exclusions``."""
+        uuids = [item.uuid or "?" for item in self.items[:2]]
+        uuids += [NIL_UUID] * (2 - len(uuids))
+        return "|".join(
+            [
+                self.code,
+                str(self.position[0]),
+                str(self.position[1]),
+                *uuids,
+                self.specific_path or "",
+                self.main_path or "",
+                self.aux_path or "",
+            ]
+        )
 
     def __str__(self) -> str:
         x, y = self.position[0] / 10000, self.position[1] / 10000
@@ -254,9 +283,15 @@ class Violation:
 
 @dataclass
 class ErcReport:
+    """``violations`` are the active ones; those matched by an exclusion
+    saved in the project are in ``excluded``, and saved exclusions that no
+    longer match anything in ``stale_exclusions``."""
+
     violations: list[Violation]
     connectivity: ConnectivityResult
     settings: ErcSettings
+    excluded: list[Violation] = field(default_factory=list)
+    stale_exclusions: list[str] = field(default_factory=list)
 
     def errors(self) -> list[Violation]:
         return [v for v in self.violations if v.severity == "error"]
@@ -267,27 +302,36 @@ class ErcReport:
     def by_code(self, code: str) -> list[Violation]:
         return [v for v in self.violations if v.code == code]
 
-    def to_kicad_json(self) -> dict:
-        """The same shape as ``kicad-cli sch erc --format json``."""
+    def to_kicad_json(self, include_exclusions: bool = False) -> dict:
+        """The same shape as ``kicad-cli sch erc --format json``
+        (``--severity-exclusions`` with ``include_exclusions``)."""
         sheets: dict[str, list] = defaultdict(list)
+        violations = self.violations + (self.excluded if include_exclusions else [])
 
-        for violation in self.violations:
-            sheets[violation.report_sheet or violation.sheet].append(
-                {
-                    "description": violation.message,
-                    "items": [
-                        {
-                            "description": item.description,
-                            "pos": {"x": item.position[0] / 1e6, "y": item.position[1] / 1e6},
-                        }
-                        # ``RC_ITEM::GetJsonViolation`` writes the main and
-                        # auxiliary items only.
-                        for item in violation.items[:2]
-                    ],
-                    "severity": violation.severity,
-                    "type": violation.code,
-                }
-            )
+        for violation in violations:
+            entry = {
+                "description": violation.message,
+                "items": [
+                    {
+                        "description": item.description,
+                        "pos": {"x": item.position[0] / 1e6, "y": item.position[1] / 1e6},
+                        **({"uuid": item.uuid} if item.uuid else {}),
+                    }
+                    # ``RC_ITEM::GetJsonViolation`` writes the main and
+                    # auxiliary items only.
+                    for item in violation.items[:2]
+                ],
+                "severity": violation.severity,
+                "type": violation.code,
+            }
+
+            if violation.excluded:
+                entry["excluded"] = True
+
+                if violation.comment:
+                    entry["comment"] = violation.comment
+
+            sheets[violation.report_sheet or violation.sheet].append(entry)
 
         return {
             "coordinate_units": "mm",
@@ -295,6 +339,23 @@ class ErcReport:
             "source": "KiGen",
         }
 
+
+NIL_UUID = "00000000-0000-0000-0000-000000000000"
+
+# Checks whose markers KiCad does not bind to a sheet
+# (``ERC_ITEM::SetSheetSpecificPath``); every other check does.
+_UNBOUND_CODES = {"endpoint_off_grid", "duplicate_sheet_names", "different_unit_footprint"}
+
+# Checks that also record their auxiliary item's sheet.
+_AUX_SHEET_CODES = {
+    "multiple_net_names",
+    "pin_to_pin",
+    "different_unit_net",
+    "same_local_global_label",
+    "similar_labels",
+    "similar_power",
+    "similar_label_and_power",
+}
 
 # Checks whose markers KiCad gives their main item's sheet
 # (``SetItemsSheetPaths``); ``ERC_REPORT`` lists every other marker under the
@@ -559,9 +620,15 @@ class _Erc:
         instance = self.instances.get(sheet_path)
         human = instance.human_path if instance is not None else sheet_path
         report_sheet = human
+        is_located = code in _LOCATED_CODES if located is None else located
 
-        if not (code in _LOCATED_CODES if located is None else located):
+        if not is_located:
             report_sheet = self.root_human_path
+
+        aux_path = None
+
+        if is_located and code in _AUX_SHEET_CODES and len(items) > 1:
+            aux_path = items[1].sheet.kiid_path
 
         self.violations.append(
             Violation(
@@ -569,10 +636,13 @@ class _Erc:
                 severity=severity,
                 message=message or DEFAULT_MESSAGES.get(code, code),
                 sheet=human,
-                items=[ErcItem(_describe(item), _position(item)) for item in items],
+                items=[ErcItem(_describe(item), _position(item), item.uuid) for item in items],
                 position=position,
                 report_sheet=report_sheet,
                 sheet_path=sheet_path,
+                specific_path=None if code in _UNBOUND_CODES else sheet_path,
+                main_path=sheet_path if is_located else None,
+                aux_path=aux_path,
             )
         )
 
@@ -1222,8 +1292,10 @@ class _Erc:
                                 DEFAULT_MESSAGES["duplicate_sheet_names"],
                                 instance.human_path,
                                 [
-                                    ErcItem(f"Hierarchical Sheet {first.name}", (to_iu(first.x), to_iu(first.y))),
-                                    ErcItem(f"Hierarchical Sheet {second.name}", (to_iu(second.x), to_iu(second.y))),
+                                    ErcItem(f"Hierarchical Sheet {first.name}", (to_iu(first.x), to_iu(first.y)), first.uuid),
+                                    ErcItem(
+                                        f"Hierarchical Sheet {second.name}", (to_iu(second.x), to_iu(second.y)), second.uuid
+                                    ),
                                 ],
                                 (to_iu(first.x), to_iu(first.y)),
                                 self.root_human_path,
@@ -1280,7 +1352,7 @@ class _Erc:
                             self.settings.severity("different_unit_footprint"),
                             f"Different footprints assigned to {reference} and {reference}",
                             instance.human_path,
-                            [ErcItem(f"Symbol {reference}", (to_iu(symbol.x or 0), to_iu(symbol.y or 0)))],
+                            [ErcItem(f"Symbol {reference}", (to_iu(symbol.x or 0), to_iu(symbol.y or 0)), symbol.uuid)],
                             (to_iu(symbol.x or 0), to_iu(symbol.y or 0)),
                             self.root_human_path,
                             instance.kiid_path,
@@ -1297,7 +1369,7 @@ class _Erc:
             placed = {unit_symbol.unit for _i, unit_symbol, _l, _p in units}
             missing = sorted(set(range(1, library.unit_count + 1)) - placed)
             position = (to_iu(symbol.x or 0), to_iu(symbol.y or 0))
-            item = ErcItem(f"Symbol {reference} [{symbol.value}]", position)
+            item = ErcItem(f"Symbol {reference} [{symbol.value}]", position, symbol.uuid)
 
             def report(code: str, unit_set: list[int], text: str) -> None:
                 if not unit_set or not self.settings.enabled(code):
@@ -1315,6 +1387,8 @@ class _Erc:
                         position,
                         instance.human_path,
                         instance.kiid_path,
+                        specific_path=instance.kiid_path,
+                        main_path=instance.kiid_path,
                     )
                 )
 
@@ -1704,7 +1778,8 @@ def run_erc(source, settings: ErcSettings | None = None, *, cli_semantics: bool 
 
     ``source`` is a root ``.kicad_sch`` path or a :class:`ConnectivityResult`.
     ``settings`` default to the project's ``.kicad_pro`` next to the root
-    schematic (rule severities, pin conflict map, connection grid).
+    schematic (rule severities, pin conflict map, connection grid,
+    exclusions: excluded violations go to ``report.excluded``).
     ``cli_semantics`` is passed to :func:`analyze_connectivity`."""
     if isinstance(source, ConnectivityResult):
         result = source
@@ -1719,7 +1794,29 @@ def run_erc(source, settings: ErcSettings | None = None, *, cli_semantics: bool 
     checker = _Erc(result, settings)
     checker.run_connection_graph_checks()
     checker.run_tester_checks()
-    return ErcReport(checker.violations, result, settings)
+    return _apply_exclusions(ErcReport(checker.violations, result, settings))
+
+
+def _apply_exclusions(report: ErcReport) -> ErcReport:
+    """``SCHEMATIC::ResolveERCExclusions``: a violation whose serialized
+    marker is saved in ``erc_exclusions`` is excluded, as kicad-cli's report
+    leaves it out unless asked for exclusions."""
+    remaining = dict(report.settings.exclusions)
+    active: list[Violation] = []
+
+    for violation in report.violations:
+        key = violation.exclusion_key
+
+        if key in remaining:
+            violation.excluded = True
+            violation.comment = remaining.pop(key)
+            report.excluded.append(violation)
+        else:
+            active.append(violation)
+
+    report.violations = active
+    report.stale_exclusions = list(remaining)
+    return report
 
 
 # ---------------------------------------------------------------------------
@@ -1766,7 +1863,10 @@ def _comparison_key(code: str, sheet: str, positions) -> tuple:
 def compare_erc_reports(report: ErcReport, kicad_report: dict | str | Path) -> ReportComparison:
     """Compare ``report`` with KiCad's JSON ERC report (a dict or a path).
 
-    Environment-dependent types (:data:`ENVIRONMENT_CODES`) are ignored.
+    Environment-dependent types (:data:`ENVIRONMENT_CODES`) are ignored, and
+    so are KiCad's excluded violations (``"excluded": true``, which
+    ``--severity-all`` includes): they are compared with nothing, as KiGen
+    keeps its own in ``report.excluded``.
     KiCad's marker list drops a marker when another marker on the same sheet
     lies at a *different* point the same distance from the origin
     (``CompareMarkers`` compares positions with ``VECTOR2::operator<``, which
@@ -1786,7 +1886,7 @@ def compare_erc_reports(report: ErcReport, kicad_report: dict | str | Path) -> R
                 (round(item["pos"]["x"] * 1e6), round(item["pos"]["y"] * 1e6)) for item in violation.get("items", [])
             ]
 
-            if violation["type"] in ENVIRONMENT_CODES:
+            if violation["type"] in ENVIRONMENT_CODES or violation.get("excluded"):
                 other_markers.extend(positions[:1])
                 continue
 
@@ -1800,6 +1900,9 @@ def compare_erc_reports(report: ErcReport, kicad_report: dict | str | Path) -> R
     for violation in report.violations:
         positions = [item.position for item in violation.items[:2]]
         actual[_comparison_key(violation.code, violation.report_sheet or violation.sheet, positions)].append(violation)
+        markers_by_sheet[violation.sheet].append(violation.position)
+
+    for violation in report.excluded:
         markers_by_sheet[violation.sheet].append(violation.position)
 
     def hidden(violation: Violation) -> bool:

@@ -261,6 +261,12 @@ def erc_main(argv: list[str] | None = None) -> int:
 
         print(f"** ERC messages: {len(report.violations)}  Errors {len(report.errors())}  Warnings {len(report.warnings())}")
 
+        if report.excluded:
+            print(f"** Excluded in the project: {len(report.excluded)}")
+
+        if report.stale_exclusions:
+            print(f"** Saved exclusions that match no violation: {len(report.stale_exclusions)}")
+
     if report.errors() or (args.fail_on_warnings and report.warnings()):
         return 1
 

@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 
 from kigen.cli import erc_main, main
+from kigen.erc import run_erc
 
 FIXTURES = Path(__file__).parent / "fixtures" / "kicad"
 
@@ -87,3 +88,20 @@ def test_erc_compare_reports_differences(tmp_path, capsys):
 
 def test_erc_missing_file(capsys):
     assert erc_main(["does-not-exist.kicad_sch"]) == 2
+
+
+def test_erc_counts_exclusions(tmp_path, capsys):
+    import shutil
+
+    shutil.copytree(FIXTURES / "erc_bus_checks", tmp_path / "erc_bus_checks")
+    schematic = tmp_path / "erc_bus_checks" / "erc_bus_checks.kicad_sch"
+    report = run_erc(schematic)
+    schematic.with_suffix(".kicad_pro").write_text(
+        json.dumps({"erc": {"erc_exclusions": [[report.violations[0].exclusion_key, ""], "gone|0|0||||"]}})
+    )
+
+    erc_main([str(schematic)])
+    out = capsys.readouterr().out
+
+    assert "Excluded in the project: 1" in out
+    assert "match no violation: 1" in out
