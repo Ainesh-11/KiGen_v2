@@ -76,6 +76,7 @@ from kigen.labels import Label, parse_labels
 from kigen.library import LibrarySymbol
 from kigen.pins import LibraryPin
 from kigen.schematic import KiCadSchematic
+from kigen.sexpr import Atom, ListNode
 from kigen.sheets import Sheet, SheetPin, parse_sheets
 from kigen.symbols import PlacedSymbol
 from kigen.wires import WireSegment, parse_wires
@@ -243,6 +244,9 @@ class Subgraph:
     # A virtual net created for one member of a bus label (KiCad's
     # generateBusAliasMembers); it has no items of its own.
     is_bus_member: bool = False
+    # The sheet-pin subgraph on the parent sheet this one was reached from
+    # during hierarchy propagation (KiCad's m_hier_parent).
+    hier_parent: "Subgraph | None" = None
 
     @property
     def absorbed(self) -> bool:
@@ -275,6 +279,9 @@ class ConnectivityResult:
     subgraphs: list[Subgraph]
     diagnostics: list[Diagnostic]
     hierarchy: SchematicHierarchy
+    # The final, non-absorbed subgraphs that have a driver, i.e. the members
+    # of KiCad's net map (``CONNECTION_GRAPH::GetNetMap``).  Used by ERC.
+    driver_subgraphs: list[Subgraph] = field(default_factory=list)
 
     def net(self, name: str) -> Net | None:
         for net in self.nets:
@@ -911,6 +918,9 @@ class _Item:
     annotated: bool = True
     name_cache: str | None = None
     conn: "_Conn | None" = None
+    # Position of the item's file section: KiCad keeps drivers in a set
+    # ordered by object address, which follows load (file) order.
+    order: int = 0
 
     @property
     def is_label(self) -> bool:
@@ -1183,6 +1193,7 @@ def _normalise_lines(
     break_points: list[tuple[Point, str]],
     sheet: SheetInstance,
     diagnostics: list[Diagnostic],
+    cli_semantics: bool = False,
 ) -> list[_Line]:
     """KiCad's load-time ``SCHEMATIC::CleanUp`` (editor behaviour):
 
@@ -1192,6 +1203,11 @@ def _normalise_lines(
 
     Merging lines that merely *touch* end-to-end is skipped: KiCad only does
     it where no third item meets, so it never changes connectivity.
+
+    With ``cli_semantics`` it reproduces ``kicad-cli`` 9 instead, which has no
+    editor to commit the split pieces to: a line broken at interior points
+    keeps only its piece from the start to the nearest point, and nothing is
+    merged.
     """
     grid = _SegmentGrid()
 
@@ -1220,6 +1236,11 @@ def _normalise_lines(
                 {point for point, _ in cuts[index]},
                 key=lambda p: (p[0] - line.start[0]) ** 2 + (p[1] - line.start[1]) ** 2,
             )
+
+            if cli_semantics:
+                result.append(_Line(line.start, points[0], line.is_bus, line.stroke))
+                continue
+
             previous = line.start
 
             for point in points:
@@ -1248,6 +1269,9 @@ def _normalise_lines(
 
     # 2. zero-length lines
     lines = [line for line in lines if line.start != line.end]
+
+    if cli_semantics:
+        return lines
 
     # 3. merge overlapping collinear lines
     groups: dict[tuple, list[_Line]] = defaultdict(list)
@@ -1340,14 +1364,30 @@ def _stroke_keys(schematic: KiCadSchematic, kind: str) -> list[tuple]:
     return keys
 
 
-def _collect_items(sheet: SheetInstance, diagnostics: list[Diagnostic]) -> list[_Item]:
+def _section_orders(schematic, name: str) -> list[int]:
+    """File positions of the top-level ``name`` sections, in order."""
+    if schematic.root is None:
+        return []
+
+    return [
+        index
+        for index, node in enumerate(schematic.root.items)
+        if isinstance(node, ListNode) and node.items and isinstance(node.items[0], Atom) and node.items[0].value == name
+    ]
+
+
+def _collect_items(
+    sheet: SheetInstance, diagnostics: list[Diagnostic], cli_semantics: bool = False
+) -> list[_Item]:
     schematic = sheet.schematic
     path = sheet.kiid_path
     human = sheet.human_path
     items: list[_Item] = []
+    symbol_orders = _section_orders(schematic, "symbol")
 
     # -- symbols / pins -----------------------------------------------------
-    for symbol in schematic.placed_symbols():
+    for symbol_index, symbol in enumerate(schematic.placed_symbols()):
+        symbol_order = symbol_orders[symbol_index] if symbol_index < len(symbol_orders) else 0
         library_symbol = symbol.resolve_library_symbol(schematic)
 
         if library_symbol is None:
@@ -1381,7 +1421,7 @@ def _collect_items(sheet: SheetInstance, diagnostics: list[Diagnostic]) -> list[
 
         for pin in resolve_symbol_pins(schematic, symbol, sheet):
             items.append(
-                _Item("pin", [pin.position], sheet, pin=pin, source=symbol, annotated=annotated)
+                _Item("pin", [pin.position], sheet, pin=pin, source=symbol, annotated=annotated, order=symbol_order)
             )
 
     # -- wires & buses (normalised as KiCad does on load) -------------------
@@ -1404,7 +1444,7 @@ def _collect_items(sheet: SheetInstance, diagnostics: list[Diagnostic]) -> list[
         break_points.append((entry.start, "bus_entry"))
         break_points.append((entry.end, "bus_entry"))
 
-    lines = _normalise_lines(lines, break_points, sheet, diagnostics)
+    lines = _normalise_lines(lines, break_points, sheet, diagnostics, cli_semantics)
     bus_grid = _SegmentGrid()
 
     for line in lines:
@@ -1435,19 +1475,24 @@ def _collect_items(sheet: SheetInstance, diagnostics: list[Diagnostic]) -> list[
 
     # -- labels -------------------------------------------------------------
     label_sources = (
-        ("label", parse_labels(schematic)),
-        ("global_label", parse_global_labels(schematic)),
-        ("hier_label", parse_hierarchical_labels(schematic)),
-        ("directive", parse_directive_labels(schematic)),
+        ("label", parse_labels(schematic), "label"),
+        ("global_label", parse_global_labels(schematic), "global_label"),
+        ("hier_label", parse_hierarchical_labels(schematic), "hierarchical_label"),
+        ("directive", parse_directive_labels(schematic), "netclass_flag"),
     )
 
-    for kind, labels in label_sources:
-        for label in labels:
+    for kind, labels, section in label_sources:
+        orders = _section_orders(schematic, section)
+
+        for index, label in enumerate(labels):
             point = (to_iu(label.x), to_iu(label.y))
-            items.append(_Item(kind, [point], sheet, text=label.text, source=label))
+            order = orders[index] if index < len(orders) else 0
+            items.append(_Item(kind, [point], sheet, text=label.text, source=label, order=order))
 
     # -- sheet pins ----------------------------------------------------------
-    for block in parse_sheets(schematic):
+    sheet_orders = _section_orders(schematic, "sheet")
+
+    for block_index, block in enumerate(parse_sheets(schematic)):
         for sheet_pin in block.pins:
             items.append(
                 _Item(
@@ -1457,6 +1502,7 @@ def _collect_items(sheet: SheetInstance, diagnostics: list[Diagnostic]) -> list[
                     text=sheet_pin.name,
                     sheet_block=block,
                     sheet_pin=sheet_pin,
+                    order=sheet_orders[block_index] if block_index < len(sheet_orders) else 0,
                 )
             )
 
@@ -1603,8 +1649,9 @@ def _ordered_add(mapping: dict, key, value) -> None:
 
 
 class _Engine:
-    def __init__(self, hierarchy: SchematicHierarchy):
+    def __init__(self, hierarchy: SchematicHierarchy, cli_semantics: bool = False):
         self.hierarchy = hierarchy
+        self.cli_semantics = cli_semantics
         self.diagnostics: list[Diagnostic] = []
         self.subgraphs: list[Subgraph] = []
         self.instance_by_child: dict[tuple[str, str], SheetInstance] = {}
@@ -1748,7 +1795,8 @@ class _Engine:
         candidates: list[_Item] = []
         strong_drivers: list[_Item] = []
 
-        for item in subgraph.drivers:
+        # ``m_drivers`` is a std::set of item pointers: load order.
+        for item in sorted(subgraph.drivers, key=lambda driver: driver.order):
             priority = self.priority(item)
 
             if priority == Priority.PIN and not item.pin.in_netlist:
@@ -1852,7 +1900,7 @@ class _Engine:
         code = 1
 
         for instance in self.hierarchy.instances:
-            items = _collect_items(instance, self.diagnostics)
+            items = _collect_items(instance, self.diagnostics, self.cli_semantics)
 
             for item in items:
                 if item.pin is not None:
@@ -1887,7 +1935,7 @@ class _Engine:
         self._driver_conflict_diagnostics(driver_subgraphs)
         self._hierarchy_diagnostics()
         nets = self._make_nets(driver_subgraphs)
-        return ConnectivityResult(nets, self.subgraphs, self.diagnostics, self.hierarchy)
+        return ConnectivityResult(nets, self.subgraphs, self.diagnostics, self.hierarchy, driver_subgraphs)
 
     def _default_connections(self, subgraph: Subgraph) -> list[_Conn]:
         """``add_connections_to_check`` in ``processSubGraphs``."""
@@ -2138,6 +2186,7 @@ class _Engine:
                         continue
 
                     if any(self.driver_name(port, candidate) == pin_name for port in candidate.hier_ports):
+                        candidate.hier_parent = parent
                         search.append(candidate)
 
             if parent.sheet.parent is None or parent.sheet.sheet is None:
@@ -2528,7 +2577,7 @@ def _as_hierarchy(source) -> SchematicHierarchy:
     raise TypeError(f"Cannot analyse {type(source).__name__}")
 
 
-def analyze_connectivity(source, *, strict: bool = False) -> ConnectivityResult:
+def analyze_connectivity(source, *, strict: bool = False, cli_semantics: bool = False) -> ConnectivityResult:
     """Compute KiCad-equivalent nets for a schematic or a whole hierarchy.
 
     ``source`` may be a path to the root ``.kicad_sch``, a loaded
@@ -2537,6 +2586,12 @@ def analyze_connectivity(source, *, strict: bool = False) -> ConnectivityResult:
 
     With ``strict=True`` any warning or error diagnostic raises
     :class:`ConnectivityError` instead of being returned.
+
+    By default lines are normalised as KiCad's *editor* does when it opens a
+    file.  ``cli_semantics=True`` reproduces ``kicad-cli`` 9 instead, which
+    truncates lines at interior junctions and bus entries rather than
+    splitting them (see :func:`_normalise_lines`); use it only to compare
+    with ``kicad-cli`` output.
     """
     # Loading and analysing a large design allocates millions of small
     # objects; Python's cyclic GC would rescan them over and over (several
@@ -2545,7 +2600,7 @@ def analyze_connectivity(source, *, strict: bool = False) -> ConnectivityResult:
     gc.disable()
 
     try:
-        result = _Engine(_as_hierarchy(source)).run()
+        result = _Engine(_as_hierarchy(source), cli_semantics).run()
     finally:
         if enabled:
             gc.enable()

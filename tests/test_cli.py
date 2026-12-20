@@ -1,9 +1,9 @@
-"""The kigen-nets command."""
+"""The kigen-nets and kigen-erc commands."""
 
 import json
 from pathlib import Path
 
-from kigen.cli import main
+from kigen.cli import erc_main, main
 
 FIXTURES = Path(__file__).parent / "fixtures" / "kicad"
 
@@ -48,3 +48,42 @@ def test_strict_exit_status():
 
 def test_missing_file(capsys):
     assert main(["does-not-exist.kicad_sch"]) == 2
+
+
+def test_erc_lists_violations_and_fails_on_errors(capsys):
+    assert erc_main([str(fixture("hier_basic"))]) == 1
+    out = capsys.readouterr().out
+
+    assert "***** Sheet /child/" in out
+    assert "ERROR pin_not_connected [/child/]" in out
+    assert "Errors 4" in out
+
+
+def test_erc_json_is_kicad_shaped(capsys):
+    erc_main([str(fixture("hier_basic")), "--json"])
+    data = json.loads(capsys.readouterr().out)
+
+    assert {sheet["path"] for sheet in data["sheets"]} == {"/", "/child/"}
+
+
+def test_erc_compare_with_saved_kicad_report(capsys):
+    name = "erc_hier_dangling"
+    golden = FIXTURES / name / f"{name}.erc.json"
+
+    assert erc_main([str(fixture(name)), "--compare", str(golden)]) == 0
+    assert "KiCad and KiGen agree" in capsys.readouterr().out
+
+
+def test_erc_compare_reports_differences(tmp_path, capsys):
+    name = "hier_basic"
+    golden = json.loads((FIXTURES / name / f"{name}.erc.json").read_text(encoding="utf-8"))
+    golden["sheets"][0]["violations"] = golden["sheets"][0]["violations"][1:]
+    edited = tmp_path / "edited.json"
+    edited.write_text(json.dumps(golden), encoding="utf-8")
+
+    assert erc_main([str(fixture(name)), "--compare", str(edited)]) == 1
+    assert "only KiGen" in capsys.readouterr().out
+
+
+def test_erc_missing_file(capsys):
+    assert erc_main(["does-not-exist.kicad_sch"]) == 2

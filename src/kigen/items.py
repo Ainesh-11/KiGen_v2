@@ -188,3 +188,22 @@ def _points(node: ListNode) -> list[tuple[float, float]]:
         for item in pts.items[1:]
         if isinstance(item, ListNode) and len(item.items) >= 3
     ]
+
+
+def parse_rule_areas(schematic) -> list[list[Point]]:
+    """Outlines (closed polygons, IU) of the ``(rule_area (polyline ...))``
+    sections: netclass directive labels on their border apply to the area."""
+    outlines: list[list[Point]] = []
+
+    for node in schematic.get_sections("rule_area"):
+        polyline = _find_list(node, "polyline")
+
+        if polyline is None:
+            continue
+
+        points = [(to_iu(x), to_iu(y)) for x, y in _points(polyline)]
+
+        if points:
+            outlines.append(points)
+
+    return outlines

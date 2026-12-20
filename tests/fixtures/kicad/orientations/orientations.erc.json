@@ -1,0 +1,1159 @@
+{
+  "$schema": "https://schemas.kicad.org/erc.v1.json",
+  "coordinate_units": "mm",
+  "included_severities": [
+    "error",
+    "warning",
+    "exclusion"
+  ],
+  "kicad_version": "9.0.9",
+  "sheets": [
+    {
+      "path": "/",
+      "uuid_path": "/b8d862e0-9525-50d4-8077-8497360dc979",
+      "violations": [
+        {
+          "description": "Label not connected to anything",
+          "items": [
+            {
+              "description": "Label 'Q1_B'",
+              "pos": {
+                "x": 0.2492,
+                "y": 0.4
+              },
+              "uuid": "69f16e77-e446-5b01-8501-67cd84852806"
+            }
+          ],
+          "severity": "error",
+          "type": "label_dangling"
+        },
+        {
+          "description": "Input pin not driven by any Output pins",
+          "items": [
+            {
+              "description": "Symbol Q1 Pin 1 [B, Input, Line]",
+              "pos": {
+                "x": 0.2492,
+                "y": 0.4
+              },
+              "uuid": "3b84fca7-2ac8-50bb-98a5-dc24cc8ba0f7"
+            }
+          ],
+          "severity": "error",
+          "type": "pin_not_driven"
+        },
+        {
+          "description": "Label not connected to anything",
+          "items": [
+            {
+              "description": "Label 'Q1_C'",
+              "pos": {
+                "x": 0.3254,
+                "y": 0.3492
+              },
+              "uuid": "f4e24d32-dac7-5fdd-89ac-f3a14715a71f"
+            }
+          ],
+          "severity": "error",
+          "type": "label_dangling"
+        },
+        {
+          "description": "Label not connected to anything",
+          "items": [
+            {
+              "description": "Label 'Q1_E'",
+              "pos": {
+                "x": 0.3254,
+                "y": 0.4508
+              },
+              "uuid": "fa3a6431-3dc9-59b7-9852-de0221361e4a"
+            }
+          ],
+          "severity": "error",
+          "type": "label_dangling"
+        },
+        {
+          "description": "Label not connected to anything",
+          "items": [
+            {
+              "description": "Label 'Q2_C'",
+              "pos": {
+                "x": 0.5492,
+                "y": 0.3746
+              },
+              "uuid": "ab51c6b2-d3d1-57b5-a1c8-7106421ea16e"
+            }
+          ],
+          "severity": "error",
+          "type": "label_dangling"
+        },
+        {
+          "description": "Label not connected to anything",
+          "items": [
+            {
+              "description": "Label 'Q2_B'",
+              "pos": {
+                "x": 0.6,
+                "y": 0.4508
+              },
+              "uuid": "e8c08cc2-6d5f-5fc8-8409-3dec6b681085"
+            }
+          ],
+          "severity": "error",
+          "type": "label_dangling"
+        },
+        {
+          "description": "Input pin not driven by any Output pins",
+          "items": [
+            {
+              "description": "Symbol Q2 Pin 1 [B, Input, Line]",
+              "pos": {
+                "x": 0.6,
+                "y": 0.4508
+              },
+              "uuid": "10ae30a1-7ae1-525d-87f2-fd4530d70bfb"
+            }
+          ],
+          "severity": "error",
+          "type": "pin_not_driven"
+        },
+        {
+          "description": "Label not connected to anything",
+          "items": [
+            {
+              "description": "Label 'Q2_E'",
+              "pos": {
+                "x": 0.6508,
+                "y": 0.3746
+              },
+              "uuid": "8e191193-f8db-5ebb-b903-3e291a3e80f5"
+            }
+          ],
+          "severity": "error",
+          "type": "label_dangling"
+        },
+        {
+          "description": "Label not connected to anything",
+          "items": [
+            {
+              "description": "Label 'Q5_E'",
+              "pos": {
+                "x": 0.3254,
+                "y": 0.7492
+              },
+              "uuid": "120be70b-ccb3-5ba0-9669-1ba43a168e33"
+            }
+          ],
+          "severity": "error",
+          "type": "label_dangling"
+        },
+        {
+          "description": "Label not connected to anything",
+          "items": [
+            {
+              "description": "Label 'Q5_B'",
+              "pos": {
+                "x": 0.2492,
+                "y": 0.8
+              },
+              "uuid": "4e333e75-0dec-5def-814c-8acc43138946"
+            }
+          ],
+          "severity": "error",
+          "type": "label_dangling"
+        },
+        {
+          "description": "Input pin not driven by any Output pins",
+          "items": [
+            {
+              "description": "Symbol Q5 Pin 1 [B, Input, Line]",
+              "pos": {
+                "x": 0.2492,
+                "y": 0.8
+              },
+              "uuid": "cb62887c-7824-57d4-a5d9-0608a90fc954"
+            }
+          ],
+          "severity": "error",
+          "type": "pin_not_driven"
+        },
+        {
+          "description": "Label not connected to anything",
+          "items": [
+            {
+              "description": "Label 'Q5_C'",
+              "pos": {
+                "x": 0.3254,
+                "y": 0.8508
+              },
+              "uuid": "80d115a8-1ae6-5772-8aeb-dd4f49eb1fe1"
+            }
+          ],
+          "severity": "error",
+          "type": "label_dangling"
+        },
+        {
+          "description": "Label not connected to anything",
+          "items": [
+            {
+              "description": "Label 'Q3_E'",
+              "pos": {
+                "x": 0.8746,
+                "y": 0.3492
+              },
+              "uuid": "071935c0-827e-5327-9c71-b1ef99815154"
+            }
+          ],
+          "severity": "error",
+          "type": "label_dangling"
+        },
+        {
+          "description": "Label not connected to anything",
+          "items": [
+            {
+              "description": "Label 'Q6_B'",
+              "pos": {
+                "x": 0.6,
+                "y": 0.7492
+              },
+              "uuid": "0f18c1cd-f01a-54d9-8e09-de1af05adaaf"
+            }
+          ],
+          "severity": "error",
+          "type": "label_dangling"
+        },
+        {
+          "description": "Input pin not driven by any Output pins",
+          "items": [
+            {
+              "description": "Symbol Q6 Pin 1 [B, Input, Line]",
+              "pos": {
+                "x": 0.6,
+                "y": 0.7492
+              },
+              "uuid": "d77d2f00-88a6-5a46-8dff-c7b9c4debccf"
+            }
+          ],
+          "severity": "error",
+          "type": "pin_not_driven"
+        },
+        {
+          "description": "Label not connected to anything",
+          "items": [
+            {
+              "description": "Label 'Q3_C'",
+              "pos": {
+                "x": 0.8746,
+                "y": 0.4508
+              },
+              "uuid": "b9f597f3-b84e-5e7c-aaee-2d69c3d80f35"
+            }
+          ],
+          "severity": "error",
+          "type": "label_dangling"
+        },
+        {
+          "description": "Label not connected to anything",
+          "items": [
+            {
+              "description": "Label 'Q6_C'",
+              "pos": {
+                "x": 0.5492,
+                "y": 0.8254
+              },
+              "uuid": "eb081219-718e-5cfe-9f89-aac1bb5594a1"
+            }
+          ],
+          "severity": "error",
+          "type": "label_dangling"
+        },
+        {
+          "description": "Label not connected to anything",
+          "items": [
+            {
+              "description": "Label 'Q3_B'",
+              "pos": {
+                "x": 0.9508,
+                "y": 0.4
+              },
+              "uuid": "1729d0d2-1e4d-5cd3-a75a-0ff1b2c27917"
+            }
+          ],
+          "severity": "error",
+          "type": "label_dangling"
+        },
+        {
+          "description": "Input pin not driven by any Output pins",
+          "items": [
+            {
+              "description": "Symbol Q3 Pin 1 [B, Input, Line]",
+              "pos": {
+                "x": 0.9508,
+                "y": 0.4
+              },
+              "uuid": "09341048-1010-57b2-aa54-dc3c775c4653"
+            }
+          ],
+          "severity": "error",
+          "type": "pin_not_driven"
+        },
+        {
+          "description": "Label not connected to anything",
+          "items": [
+            {
+              "description": "Label 'Q6_E'",
+              "pos": {
+                "x": 0.6508,
+                "y": 0.8254
+              },
+              "uuid": "64e335c4-0f95-5eaa-af6b-9b7037c18a98"
+            }
+          ],
+          "severity": "error",
+          "type": "label_dangling"
+        },
+        {
+          "description": "Label not connected to anything",
+          "items": [
+            {
+              "description": "Label 'Q7_C'",
+              "pos": {
+                "x": 0.8746,
+                "y": 0.7492
+              },
+              "uuid": "0e97aba0-02f1-5e3f-825d-9d99f033be00"
+            }
+          ],
+          "severity": "error",
+          "type": "label_dangling"
+        },
+        {
+          "description": "Label not connected to anything",
+          "items": [
+            {
+              "description": "Label 'Q9_C'",
+              "pos": {
+                "x": 0.2746,
+                "y": 1.1492
+              },
+              "uuid": "96433dd3-2bff-5cd2-b34d-917ccf18d1a7"
+            }
+          ],
+          "severity": "error",
+          "type": "label_dangling"
+        },
+        {
+          "description": "Label not connected to anything",
+          "items": [
+            {
+              "description": "Label 'Q7_E'",
+              "pos": {
+                "x": 0.8746,
+                "y": 0.8508
+              },
+              "uuid": "ec8d9beb-db4e-5f35-b1cb-fc4810cffc8b"
+            }
+          ],
+          "severity": "error",
+          "type": "label_dangling"
+        },
+        {
+          "description": "Label not connected to anything",
+          "items": [
+            {
+              "description": "Label 'Q4_E'",
+              "pos": {
+                "x": 1.1492,
+                "y": 0.4254
+              },
+              "uuid": "a9121755-26b5-5694-bc3d-e79f9b2d51c0"
+            }
+          ],
+          "severity": "error",
+          "type": "label_dangling"
+        },
+        {
+          "description": "Label not connected to anything",
+          "items": [
+            {
+              "description": "Label 'Q7_B'",
+              "pos": {
+                "x": 0.9508,
+                "y": 0.8
+              },
+              "uuid": "59d8c66e-597b-5acc-ad7a-63ef7c1df4bb"
+            }
+          ],
+          "severity": "error",
+          "type": "label_dangling"
+        },
+        {
+          "description": "Input pin not driven by any Output pins",
+          "items": [
+            {
+              "description": "Symbol Q7 Pin 1 [B, Input, Line]",
+              "pos": {
+                "x": 0.9508,
+                "y": 0.8
+              },
+              "uuid": "f06c6bf8-b582-5a4d-9c7f-23a21263b854"
+            }
+          ],
+          "severity": "error",
+          "type": "pin_not_driven"
+        },
+        {
+          "description": "Label not connected to anything",
+          "items": [
+            {
+              "description": "Label 'Q4_B'",
+              "pos": {
+                "x": 1.2,
+                "y": 0.3492
+              },
+              "uuid": "dd422086-7a66-5a33-92f8-bf15a409eaf8"
+            }
+          ],
+          "severity": "error",
+          "type": "label_dangling"
+        },
+        {
+          "description": "Input pin not driven by any Output pins",
+          "items": [
+            {
+              "description": "Symbol Q4 Pin 1 [B, Input, Line]",
+              "pos": {
+                "x": 1.2,
+                "y": 0.3492
+              },
+              "uuid": "a9e4484e-3357-5711-b121-a1843e3f6b7e"
+            }
+          ],
+          "severity": "error",
+          "type": "pin_not_driven"
+        },
+        {
+          "description": "Label not connected to anything",
+          "items": [
+            {
+              "description": "Label 'Q9_B'",
+              "pos": {
+                "x": 0.3508,
+                "y": 1.2
+              },
+              "uuid": "ae3d5ee6-da60-5637-8cc3-98e5b99ac19d"
+            }
+          ],
+          "severity": "error",
+          "type": "label_dangling"
+        },
+        {
+          "description": "Input pin not driven by any Output pins",
+          "items": [
+            {
+              "description": "Symbol Q9 Pin 1 [B, Input, Line]",
+              "pos": {
+                "x": 0.3508,
+                "y": 1.2
+              },
+              "uuid": "3a2c540b-d741-599a-bdff-4797f1e32410"
+            }
+          ],
+          "severity": "error",
+          "type": "pin_not_driven"
+        },
+        {
+          "description": "Label not connected to anything",
+          "items": [
+            {
+              "description": "Label 'Q9_E'",
+              "pos": {
+                "x": 0.2746,
+                "y": 1.2508
+              },
+              "uuid": "ce3c28bf-2cde-5bfc-822d-5f4f2c27c0d3"
+            }
+          ],
+          "severity": "error",
+          "type": "label_dangling"
+        },
+        {
+          "description": "Label not connected to anything",
+          "items": [
+            {
+              "description": "Label 'Q10_E'",
+              "pos": {
+                "x": 0.5492,
+                "y": 1.1746
+              },
+              "uuid": "dfaa490b-9c74-5d4d-be8b-587dce33ee44"
+            }
+          ],
+          "severity": "error",
+          "type": "label_dangling"
+        },
+        {
+          "description": "Label not connected to anything",
+          "items": [
+            {
+              "description": "Label 'Q4_C'",
+              "pos": {
+                "x": 1.2508,
+                "y": 0.4254
+              },
+              "uuid": "a51cbb96-3a63-5311-818e-f91c9d44939c"
+            }
+          ],
+          "severity": "error",
+          "type": "label_dangling"
+        },
+        {
+          "description": "Label not connected to anything",
+          "items": [
+            {
+              "description": "Label 'Q10_C'",
+              "pos": {
+                "x": 0.6508,
+                "y": 1.1746
+              },
+              "uuid": "fbaa92db-2e1e-5e82-befe-cecd9d17aff7"
+            }
+          ],
+          "severity": "error",
+          "type": "label_dangling"
+        },
+        {
+          "description": "Label not connected to anything",
+          "items": [
+            {
+              "description": "Label 'Q8_E'",
+              "pos": {
+                "x": 1.1492,
+                "y": 0.7746
+              },
+              "uuid": "bdb2c48d-cc35-564d-8de7-daa50861d32d"
+            }
+          ],
+          "severity": "error",
+          "type": "label_dangling"
+        },
+        {
+          "description": "Label not connected to anything",
+          "items": [
+            {
+              "description": "Label 'Q10_B'",
+              "pos": {
+                "x": 0.6,
+                "y": 1.2508
+              },
+              "uuid": "1ee49e44-f59b-5826-921d-2ff3dfbe46ef"
+            }
+          ],
+          "severity": "error",
+          "type": "label_dangling"
+        },
+        {
+          "description": "Input pin not driven by any Output pins",
+          "items": [
+            {
+              "description": "Symbol Q10 Pin 1 [B, Input, Line]",
+              "pos": {
+                "x": 0.6,
+                "y": 1.2508
+              },
+              "uuid": "aaee63b3-6bea-55d2-9cce-de64c430ff09"
+            }
+          ],
+          "severity": "error",
+          "type": "pin_not_driven"
+        },
+        {
+          "description": "Label not connected to anything",
+          "items": [
+            {
+              "description": "Label 'R1_1'",
+              "pos": {
+                "x": 0.2936,
+                "y": 1.4193
+              },
+              "uuid": "8324c70c-169d-5d8f-9e00-d0fd4eabcc11"
+            }
+          ],
+          "severity": "error",
+          "type": "label_dangling"
+        },
+        {
+          "description": "Label not connected to anything",
+          "items": [
+            {
+              "description": "Label 'R1_2'",
+              "pos": {
+                "x": 0.3698,
+                "y": 1.4193
+              },
+              "uuid": "a3d52652-a155-53ed-8822-d1396114edf8"
+            }
+          ],
+          "severity": "error",
+          "type": "label_dangling"
+        },
+        {
+          "description": "Label not connected to anything",
+          "items": [
+            {
+              "description": "Label 'Q11_B'",
+              "pos": {
+                "x": 0.8492,
+                "y": 1.2
+              },
+              "uuid": "dc5c2733-c190-5844-b668-602196527543"
+            }
+          ],
+          "severity": "error",
+          "type": "label_dangling"
+        },
+        {
+          "description": "Input pin not driven by any Output pins",
+          "items": [
+            {
+              "description": "Symbol Q11 Pin 1 [B, Input, Line]",
+              "pos": {
+                "x": 0.8492,
+                "y": 1.2
+              },
+              "uuid": "7369e4f2-7342-5baa-b1f5-2ee99a06d61a"
+            }
+          ],
+          "severity": "error",
+          "type": "pin_not_driven"
+        },
+        {
+          "description": "Label not connected to anything",
+          "items": [
+            {
+              "description": "Label 'Q8_B'",
+              "pos": {
+                "x": 1.2,
+                "y": 0.8508
+              },
+              "uuid": "065323b0-addc-5799-8adf-3d97caf3421e"
+            }
+          ],
+          "severity": "error",
+          "type": "label_dangling"
+        },
+        {
+          "description": "Input pin not driven by any Output pins",
+          "items": [
+            {
+              "description": "Symbol Q8 Pin 1 [B, Input, Line]",
+              "pos": {
+                "x": 1.2,
+                "y": 0.8508
+              },
+              "uuid": "5bbed163-a771-544e-ac71-b85adc0a1396"
+            }
+          ],
+          "severity": "error",
+          "type": "pin_not_driven"
+        },
+        {
+          "description": "Label not connected to anything",
+          "items": [
+            {
+              "description": "Label 'Q8_C'",
+              "pos": {
+                "x": 1.2508,
+                "y": 0.7746
+              },
+              "uuid": "64cf5776-6f9b-586e-89fe-4f32bf1938c4"
+            }
+          ],
+          "severity": "error",
+          "type": "label_dangling"
+        },
+        {
+          "description": "Label not connected to anything",
+          "items": [
+            {
+              "description": "Label 'Q11_E'",
+              "pos": {
+                "x": 0.9254,
+                "y": 1.1492
+              },
+              "uuid": "4495e262-c19b-5d67-a846-efac3867dd75"
+            }
+          ],
+          "severity": "error",
+          "type": "label_dangling"
+        },
+        {
+          "description": "Label not connected to anything",
+          "items": [
+            {
+              "description": "Label 'Q11_C'",
+              "pos": {
+                "x": 0.9254,
+                "y": 1.2508
+              },
+              "uuid": "802c5251-7a6f-58d0-bcdc-a2dacc540ae9"
+            }
+          ],
+          "severity": "error",
+          "type": "label_dangling"
+        },
+        {
+          "description": "Label not connected to anything",
+          "items": [
+            {
+              "description": "Label 'Q12_B'",
+              "pos": {
+                "x": 1.2,
+                "y": 1.1492
+              },
+              "uuid": "a3944166-948f-5acd-8ef0-b29a69932c63"
+            }
+          ],
+          "severity": "error",
+          "type": "label_dangling"
+        },
+        {
+          "description": "Input pin not driven by any Output pins",
+          "items": [
+            {
+              "description": "Symbol Q12 Pin 1 [B, Input, Line]",
+              "pos": {
+                "x": 1.2,
+                "y": 1.1492
+              },
+              "uuid": "ee8df930-53d6-5910-9d25-fe9ce724a5bb"
+            }
+          ],
+          "severity": "error",
+          "type": "pin_not_driven"
+        },
+        {
+          "description": "Label not connected to anything",
+          "items": [
+            {
+              "description": "Label 'Q12_C'",
+              "pos": {
+                "x": 1.1492,
+                "y": 1.2254
+              },
+              "uuid": "ba6a8194-8aa7-58ae-8fe1-fbd02ab7e524"
+            }
+          ],
+          "severity": "error",
+          "type": "label_dangling"
+        },
+        {
+          "description": "Label not connected to anything",
+          "items": [
+            {
+              "description": "Label 'Q12_E'",
+              "pos": {
+                "x": 1.2508,
+                "y": 1.2254
+              },
+              "uuid": "a854769b-83f4-572a-bf53-5ae193ace998"
+            }
+          ],
+          "severity": "error",
+          "type": "label_dangling"
+        },
+        {
+          "description": "Symbol pin or wire end off connection grid",
+          "items": [
+            {
+              "description": "Symbol Q1 Pin 1 [B, Input, Line]",
+              "pos": {
+                "x": 0.2492,
+                "y": 0.4
+              },
+              "uuid": "3b84fca7-2ac8-50bb-98a5-dc24cc8ba0f7"
+            }
+          ],
+          "severity": "warning",
+          "type": "endpoint_off_grid"
+        },
+        {
+          "description": "The current configuration does not include the symbol library 'Transistor_BJT'",
+          "items": [
+            {
+              "description": "Symbol Q1 [Q_NPN_BCE]",
+              "pos": {
+                "x": 0.3,
+                "y": 0.4
+              },
+              "uuid": "ba3d9fce-c43c-58d6-9b13-3aa9faa1b51f"
+            }
+          ],
+          "severity": "warning",
+          "type": "lib_symbol_issues"
+        },
+        {
+          "description": "The current configuration does not include the symbol library 'Transistor_BJT'",
+          "items": [
+            {
+              "description": "Symbol Q2 [Q_NPN_BCE]",
+              "pos": {
+                "x": 0.6,
+                "y": 0.4
+              },
+              "uuid": "55c77d78-5cba-562b-97a7-840cfc0fe9cb"
+            }
+          ],
+          "severity": "warning",
+          "type": "lib_symbol_issues"
+        },
+        {
+          "description": "Symbol pin or wire end off connection grid",
+          "items": [
+            {
+              "description": "Symbol Q2 Pin 1 [B, Input, Line]",
+              "pos": {
+                "x": 0.6,
+                "y": 0.4508
+              },
+              "uuid": "10ae30a1-7ae1-525d-87f2-fd4530d70bfb"
+            }
+          ],
+          "severity": "warning",
+          "type": "endpoint_off_grid"
+        },
+        {
+          "description": "Symbol pin or wire end off connection grid",
+          "items": [
+            {
+              "description": "Symbol Q5 Pin 1 [B, Input, Line]",
+              "pos": {
+                "x": 0.2492,
+                "y": 0.8
+              },
+              "uuid": "cb62887c-7824-57d4-a5d9-0608a90fc954"
+            }
+          ],
+          "severity": "warning",
+          "type": "endpoint_off_grid"
+        },
+        {
+          "description": "The current configuration does not include the symbol library 'Transistor_BJT'",
+          "items": [
+            {
+              "description": "Symbol Q5 [Q_NPN_BCE]",
+              "pos": {
+                "x": 0.3,
+                "y": 0.8
+              },
+              "uuid": "e3afc004-f413-5507-a681-7152de77282b"
+            }
+          ],
+          "severity": "warning",
+          "type": "lib_symbol_issues"
+        },
+        {
+          "description": "Symbol pin or wire end off connection grid",
+          "items": [
+            {
+              "description": "Symbol Q6 Pin 1 [B, Input, Line]",
+              "pos": {
+                "x": 0.6,
+                "y": 0.7492
+              },
+              "uuid": "d77d2f00-88a6-5a46-8dff-c7b9c4debccf"
+            }
+          ],
+          "severity": "warning",
+          "type": "endpoint_off_grid"
+        },
+        {
+          "description": "The current configuration does not include the symbol library 'Transistor_BJT'",
+          "items": [
+            {
+              "description": "Symbol Q3 [Q_NPN_BCE]",
+              "pos": {
+                "x": 0.9,
+                "y": 0.4
+              },
+              "uuid": "7f8f11eb-b3bc-52f1-8919-9ce6673158bd"
+            }
+          ],
+          "severity": "warning",
+          "type": "lib_symbol_issues"
+        },
+        {
+          "description": "The current configuration does not include the symbol library 'Transistor_BJT'",
+          "items": [
+            {
+              "description": "Symbol Q6 [Q_NPN_BCE]",
+              "pos": {
+                "x": 0.6,
+                "y": 0.8
+              },
+              "uuid": "051548c7-cd0f-5a9c-bb37-ff26f881789e"
+            }
+          ],
+          "severity": "warning",
+          "type": "lib_symbol_issues"
+        },
+        {
+          "description": "Symbol pin or wire end off connection grid",
+          "items": [
+            {
+              "description": "Symbol Q3 Pin 1 [B, Input, Line]",
+              "pos": {
+                "x": 0.9508,
+                "y": 0.4
+              },
+              "uuid": "09341048-1010-57b2-aa54-dc3c775c4653"
+            }
+          ],
+          "severity": "warning",
+          "type": "endpoint_off_grid"
+        },
+        {
+          "description": "The current configuration does not include the symbol library 'Transistor_BJT'",
+          "items": [
+            {
+              "description": "Symbol Q7 [Q_NPN_BCE]",
+              "pos": {
+                "x": 0.9,
+                "y": 0.8
+              },
+              "uuid": "9241a556-c9ce-5a8d-ba16-0df9b4e236bf"
+            }
+          ],
+          "severity": "warning",
+          "type": "lib_symbol_issues"
+        },
+        {
+          "description": "The current configuration does not include the symbol library 'Transistor_BJT'",
+          "items": [
+            {
+              "description": "Symbol Q9 [Q_NPN_BCE]",
+              "pos": {
+                "x": 0.3,
+                "y": 1.2
+              },
+              "uuid": "24bba646-ac1d-50ec-945f-c224092ed83b"
+            }
+          ],
+          "severity": "warning",
+          "type": "lib_symbol_issues"
+        },
+        {
+          "description": "Symbol pin or wire end off connection grid",
+          "items": [
+            {
+              "description": "Symbol Q7 Pin 1 [B, Input, Line]",
+              "pos": {
+                "x": 0.9508,
+                "y": 0.8
+              },
+              "uuid": "f06c6bf8-b582-5a4d-9c7f-23a21263b854"
+            }
+          ],
+          "severity": "warning",
+          "type": "endpoint_off_grid"
+        },
+        {
+          "description": "Symbol pin or wire end off connection grid",
+          "items": [
+            {
+              "description": "Symbol Q4 Pin 1 [B, Input, Line]",
+              "pos": {
+                "x": 1.2,
+                "y": 0.3492
+              },
+              "uuid": "a9e4484e-3357-5711-b121-a1843e3f6b7e"
+            }
+          ],
+          "severity": "warning",
+          "type": "endpoint_off_grid"
+        },
+        {
+          "description": "Symbol pin or wire end off connection grid",
+          "items": [
+            {
+              "description": "Symbol Q9 Pin 1 [B, Input, Line]",
+              "pos": {
+                "x": 0.3508,
+                "y": 1.2
+              },
+              "uuid": "3a2c540b-d741-599a-bdff-4797f1e32410"
+            }
+          ],
+          "severity": "warning",
+          "type": "endpoint_off_grid"
+        },
+        {
+          "description": "The current configuration does not include the symbol library 'Transistor_BJT'",
+          "items": [
+            {
+              "description": "Symbol Q4 [Q_NPN_BCE]",
+              "pos": {
+                "x": 1.2,
+                "y": 0.4
+              },
+              "uuid": "768a2ca8-f724-56fb-906c-2f31e2266d7e"
+            }
+          ],
+          "severity": "warning",
+          "type": "lib_symbol_issues"
+        },
+        {
+          "description": "The current configuration does not include the symbol library 'Transistor_BJT'",
+          "items": [
+            {
+              "description": "Symbol Q10 [Q_NPN_BCE]",
+              "pos": {
+                "x": 0.6,
+                "y": 1.2
+              },
+              "uuid": "b54e64e1-2b75-5706-ae1e-f0d5946400e6"
+            }
+          ],
+          "severity": "warning",
+          "type": "lib_symbol_issues"
+        },
+        {
+          "description": "Symbol pin or wire end off connection grid",
+          "items": [
+            {
+              "description": "Symbol Q10 Pin 1 [B, Input, Line]",
+              "pos": {
+                "x": 0.6,
+                "y": 1.2508
+              },
+              "uuid": "aaee63b3-6bea-55d2-9cce-de64c430ff09"
+            }
+          ],
+          "severity": "warning",
+          "type": "endpoint_off_grid"
+        },
+        {
+          "description": "The current configuration does not include the symbol library 'Transistor_BJT'",
+          "items": [
+            {
+              "description": "Symbol Q8 [Q_NPN_BCE]",
+              "pos": {
+                "x": 1.2,
+                "y": 0.8
+              },
+              "uuid": "3141c17c-60bd-5122-9b31-af00dd0ee8a9"
+            }
+          ],
+          "severity": "warning",
+          "type": "lib_symbol_issues"
+        },
+        {
+          "description": "Symbol pin or wire end off connection grid",
+          "items": [
+            {
+              "description": "Symbol R1 Pin 1 [Passive, Line]",
+              "pos": {
+                "x": 0.2936,
+                "y": 1.4193
+              },
+              "uuid": "7ad3ddf2-df22-5941-ba53-fa11fd5955a2"
+            }
+          ],
+          "severity": "warning",
+          "type": "endpoint_off_grid"
+        },
+        {
+          "description": "The current configuration does not include the symbol library 'Device'",
+          "items": [
+            {
+              "description": "Symbol R1 [R]",
+              "pos": {
+                "x": 0.3317,
+                "y": 1.4193
+              },
+              "uuid": "cb1cbb71-36de-51b5-8ef8-bfaf9c104f5e"
+            }
+          ],
+          "severity": "warning",
+          "type": "lib_symbol_issues"
+        },
+        {
+          "description": "Symbol pin or wire end off connection grid",
+          "items": [
+            {
+              "description": "Symbol Q11 Pin 1 [B, Input, Line]",
+              "pos": {
+                "x": 0.8492,
+                "y": 1.2
+              },
+              "uuid": "7369e4f2-7342-5baa-b1f5-2ee99a06d61a"
+            }
+          ],
+          "severity": "warning",
+          "type": "endpoint_off_grid"
+        },
+        {
+          "description": "Symbol pin or wire end off connection grid",
+          "items": [
+            {
+              "description": "Symbol Q8 Pin 1 [B, Input, Line]",
+              "pos": {
+                "x": 1.2,
+                "y": 0.8508
+              },
+              "uuid": "5bbed163-a771-544e-ac71-b85adc0a1396"
+            }
+          ],
+          "severity": "warning",
+          "type": "endpoint_off_grid"
+        },
+        {
+          "description": "The current configuration does not include the symbol library 'Transistor_BJT'",
+          "items": [
+            {
+              "description": "Symbol Q11 [Q_NPN_BCE]",
+              "pos": {
+                "x": 0.9,
+                "y": 1.2
+              },
+              "uuid": "d4ab266d-8366-5352-99b4-64fbcd4d25ca"
+            }
+          ],
+          "severity": "warning",
+          "type": "lib_symbol_issues"
+        },
+        {
+          "description": "Symbol pin or wire end off connection grid",
+          "items": [
+            {
+              "description": "Symbol Q12 Pin 1 [B, Input, Line]",
+              "pos": {
+                "x": 1.2,
+                "y": 1.1492
+              },
+              "uuid": "ee8df930-53d6-5910-9d25-fe9ce724a5bb"
+            }
+          ],
+          "severity": "warning",
+          "type": "endpoint_off_grid"
+        },
+        {
+          "description": "The current configuration does not include the symbol library 'Transistor_BJT'",
+          "items": [
+            {
+              "description": "Symbol Q12 [Q_NPN_BCE]",
+              "pos": {
+                "x": 1.2,
+                "y": 1.2
+              },
+              "uuid": "1f3dd4b5-9ec4-52d9-bde9-e2563e87aff9"
+            }
+          ],
+          "severity": "warning",
+          "type": "lib_symbol_issues"
+        }
+      ]
+    }
+  ],
+  "source": "orientations.kicad_sch"
+}

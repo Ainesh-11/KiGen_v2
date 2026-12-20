@@ -72,6 +72,40 @@ class SchematicHierarchy:
     def root_instance(self) -> SheetInstance:
         return self.instances[0]
 
+    def kicad_order(self) -> list[SheetInstance]:
+        """The instances in KiCad's sheet-list order
+        (``SCHEMATIC::BuildSheetListSortedByPageNumbers``): a depth-first walk
+        that visits sibling sheets by position (x, then y, then UUID), then a
+        stable sort by page number, numbers before other text."""
+        walked: list[SheetInstance] = []
+
+        def walk(instance: SheetInstance) -> None:
+            walked.append(instance)
+            children = sorted(
+                instance.children,
+                key=lambda child: (
+                    child.sheet.x if child.sheet is not None else 0.0,
+                    child.sheet.y if child.sheet is not None else 0.0,
+                    (child.sheet.uuid or "") if child.sheet is not None else "",
+                ),
+            )
+
+            for child in children:
+                walk(child)
+
+        walk(self.root_instance)
+
+        def page_key(instance: SheetInstance):
+            page = instance.page if instance.parent is not None else (instance.page or "1")
+            page = page or ""
+
+            try:
+                return (0, int(page), "")
+            except ValueError:
+                return (1, 0, page)
+
+        return sorted(walked, key=page_key)
+
     @classmethod
     def load(cls, path: str | Path) -> "SchematicHierarchy":
         root = KiCadSchematic.load(path)

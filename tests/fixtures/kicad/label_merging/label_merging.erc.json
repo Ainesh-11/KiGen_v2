@@ -1,0 +1,651 @@
+{
+  "$schema": "https://schemas.kicad.org/erc.v1.json",
+  "coordinate_units": "mm",
+  "included_severities": [
+    "error",
+    "warning",
+    "exclusion"
+  ],
+  "kicad_version": "9.0.9",
+  "sheets": [
+    {
+      "path": "/",
+      "uuid_path": "/4ea09111-166d-5c32-88f1-115442956590",
+      "violations": [
+        {
+          "description": "Pin not connected",
+          "items": [
+            {
+              "description": "Symbol R1 Pin 1 [Passive, Line]",
+              "pos": {
+                "x": 0.3,
+                "y": 0.4619
+              },
+              "uuid": "2506d63f-2574-5be0-8cb5-8121ef4c4dcd"
+            }
+          ],
+          "severity": "error",
+          "type": "pin_not_connected"
+        },
+        {
+          "description": "Pin not connected",
+          "items": [
+            {
+              "description": "Symbol R2 Pin 1 [Passive, Line]",
+              "pos": {
+                "x": 0.55,
+                "y": 0.4619
+              },
+              "uuid": "6c1a0cc9-b68d-501b-9420-642ffc84b32b"
+            }
+          ],
+          "severity": "error",
+          "type": "pin_not_connected"
+        },
+        {
+          "description": "Pin not connected",
+          "items": [
+            {
+              "description": "Symbol R3 Pin 1 [Passive, Line]",
+              "pos": {
+                "x": 0.8,
+                "y": 0.4619
+              },
+              "uuid": "7eca0ebd-7eed-535d-af26-40d81d0ccedd"
+            }
+          ],
+          "severity": "error",
+          "type": "pin_not_connected"
+        },
+        {
+          "description": "Pin not connected",
+          "items": [
+            {
+              "description": "Symbol R4 Pin 1 [Passive, Line]",
+              "pos": {
+                "x": 1.05,
+                "y": 0.4619
+              },
+              "uuid": "0c6bf6c4-a444-596b-9be7-fd72361c6195"
+            }
+          ],
+          "severity": "error",
+          "type": "pin_not_connected"
+        },
+        {
+          "description": "Pin not connected",
+          "items": [
+            {
+              "description": "Symbol R5 Pin 1 [Passive, Line]",
+              "pos": {
+                "x": 1.3,
+                "y": 0.4619
+              },
+              "uuid": "0336056e-1987-5bd1-8284-b9360d7192e8"
+            }
+          ],
+          "severity": "error",
+          "type": "pin_not_connected"
+        },
+        {
+          "description": "Label not connected to anything",
+          "items": [
+            {
+              "description": "Label 'X'",
+              "pos": {
+                "x": 1.3254,
+                "y": 0.5381
+              },
+              "uuid": "292f009f-d3e9-541d-ba6a-47832ff7db1b"
+            }
+          ],
+          "severity": "error",
+          "type": "label_dangling"
+        },
+        {
+          "description": "Label not connected to anything",
+          "items": [
+            {
+              "description": "Label 'Y'",
+              "pos": {
+                "x": 1.3508,
+                "y": 0.5381
+              },
+              "uuid": "e50cf4de-463b-59db-858a-9688b91b4529"
+            }
+          ],
+          "severity": "error",
+          "type": "label_dangling"
+        },
+        {
+          "description": "Pin not connected",
+          "items": [
+            {
+              "description": "Symbol R6 Pin 1 [Passive, Line]",
+              "pos": {
+                "x": 1.55,
+                "y": 0.4619
+              },
+              "uuid": "1fd2e7d8-d9fb-57fa-8aa6-0dd65bb096fd"
+            }
+          ],
+          "severity": "error",
+          "type": "pin_not_connected"
+        },
+        {
+          "description": "Pin not connected",
+          "items": [
+            {
+              "description": "Symbol R7 Pin 1 [Passive, Line]",
+              "pos": {
+                "x": 1.8,
+                "y": 0.4619
+              },
+              "uuid": "474aac73-8262-50b5-bc15-cad2ca82a4c6"
+            }
+          ],
+          "severity": "error",
+          "type": "pin_not_connected"
+        },
+        {
+          "description": "Pin not connected",
+          "items": [
+            {
+              "description": "Symbol R8 Pin 1 [Passive, Line]",
+              "pos": {
+                "x": 2.05,
+                "y": 0.4619
+              },
+              "uuid": "da0d50d1-7e30-5317-9dbf-7d5f5b00812d"
+            }
+          ],
+          "severity": "error",
+          "type": "pin_not_connected"
+        },
+        {
+          "description": "Label not connected to anything",
+          "items": [
+            {
+              "description": "Label 'LOCAL_LOSES'",
+              "pos": {
+                "x": 2.1008,
+                "y": 0.5381
+              },
+              "uuid": "f6eec79b-2f9c-5e4b-9c46-3186fa6ee73e"
+            }
+          ],
+          "severity": "error",
+          "type": "label_dangling"
+        },
+        {
+          "description": "Symbol pin or wire end off connection grid",
+          "items": [
+            {
+              "description": "Symbol R1 Pin 1 [Passive, Line]",
+              "pos": {
+                "x": 0.3,
+                "y": 0.4619
+              },
+              "uuid": "2506d63f-2574-5be0-8cb5-8121ef4c4dcd"
+            }
+          ],
+          "severity": "warning",
+          "type": "endpoint_off_grid"
+        },
+        {
+          "description": "The current configuration does not include the symbol library 'Device'",
+          "items": [
+            {
+              "description": "Symbol R1 [R]",
+              "pos": {
+                "x": 0.3,
+                "y": 0.5
+              },
+              "uuid": "5969eb10-04d9-51e5-8cb1-b574823eb6f7"
+            }
+          ],
+          "severity": "warning",
+          "type": "lib_symbol_issues"
+        },
+        {
+          "description": "Symbol pin or wire end off connection grid",
+          "items": [
+            {
+              "description": "Horizontal Wire, length 0.0508 mm",
+              "pos": {
+                "x": 0.3,
+                "y": 0.5381
+              },
+              "uuid": "e4aeaf58-d3fb-536e-8320-9391c9c930cd"
+            }
+          ],
+          "severity": "warning",
+          "type": "endpoint_off_grid"
+        },
+        {
+          "description": "Symbol pin or wire end off connection grid",
+          "items": [
+            {
+              "description": "Symbol R2 Pin 1 [Passive, Line]",
+              "pos": {
+                "x": 0.55,
+                "y": 0.4619
+              },
+              "uuid": "6c1a0cc9-b68d-501b-9420-642ffc84b32b"
+            }
+          ],
+          "severity": "warning",
+          "type": "endpoint_off_grid"
+        },
+        {
+          "description": "The current configuration does not include the symbol library 'Device'",
+          "items": [
+            {
+              "description": "Symbol R2 [R]",
+              "pos": {
+                "x": 0.55,
+                "y": 0.5
+              },
+              "uuid": "7ace3693-7e87-54b4-83b9-c26874a6a45e"
+            }
+          ],
+          "severity": "warning",
+          "type": "lib_symbol_issues"
+        },
+        {
+          "description": "Symbol pin or wire end off connection grid",
+          "items": [
+            {
+              "description": "Horizontal Wire, length 0.0508 mm",
+              "pos": {
+                "x": 0.55,
+                "y": 0.5381
+              },
+              "uuid": "760b8034-fb72-5612-890e-ad30aeb5a95e"
+            }
+          ],
+          "severity": "warning",
+          "type": "endpoint_off_grid"
+        },
+        {
+          "description": "Symbol pin or wire end off connection grid",
+          "items": [
+            {
+              "description": "Symbol R3 Pin 1 [Passive, Line]",
+              "pos": {
+                "x": 0.8,
+                "y": 0.4619
+              },
+              "uuid": "7eca0ebd-7eed-535d-af26-40d81d0ccedd"
+            }
+          ],
+          "severity": "warning",
+          "type": "endpoint_off_grid"
+        },
+        {
+          "description": "The current configuration does not include the symbol library 'Device'",
+          "items": [
+            {
+              "description": "Symbol R3 [R]",
+              "pos": {
+                "x": 0.8,
+                "y": 0.5
+              },
+              "uuid": "5b7ee251-1407-5ae2-9260-20c97d485289"
+            }
+          ],
+          "severity": "warning",
+          "type": "lib_symbol_issues"
+        },
+        {
+          "description": "Symbol pin or wire end off connection grid",
+          "items": [
+            {
+              "description": "Horizontal Wire, length 0.0508 mm",
+              "pos": {
+                "x": 0.8,
+                "y": 0.5381
+              },
+              "uuid": "3fe7b6b5-9b57-5672-af08-c973786586cf"
+            }
+          ],
+          "severity": "warning",
+          "type": "endpoint_off_grid"
+        },
+        {
+          "description": "Symbol pin or wire end off connection grid",
+          "items": [
+            {
+              "description": "Symbol R4 Pin 1 [Passive, Line]",
+              "pos": {
+                "x": 1.05,
+                "y": 0.4619
+              },
+              "uuid": "0c6bf6c4-a444-596b-9be7-fd72361c6195"
+            }
+          ],
+          "severity": "warning",
+          "type": "endpoint_off_grid"
+        },
+        {
+          "description": "The current configuration does not include the symbol library 'Device'",
+          "items": [
+            {
+              "description": "Symbol R4 [R]",
+              "pos": {
+                "x": 1.05,
+                "y": 0.5
+              },
+              "uuid": "160d6e08-90d6-5b67-b094-94f6264761a9"
+            }
+          ],
+          "severity": "warning",
+          "type": "lib_symbol_issues"
+        },
+        {
+          "description": "Symbol pin or wire end off connection grid",
+          "items": [
+            {
+              "description": "Horizontal Wire, length 0.0508 mm",
+              "pos": {
+                "x": 1.05,
+                "y": 0.5381
+              },
+              "uuid": "623033ef-fb3f-5333-87be-b16d5eec00e9"
+            }
+          ],
+          "severity": "warning",
+          "type": "endpoint_off_grid"
+        },
+        {
+          "description": "Local and global labels have same name",
+          "items": [
+            {
+              "description": "Global Label 'SCL'",
+              "pos": {
+                "x": 1.1008,
+                "y": 0.5381
+              },
+              "uuid": "a16c90d6-95ea-5287-8d14-f037cfae0bd7"
+            },
+            {
+              "description": "Label 'SCL'",
+              "pos": {
+                "x": 0.8508,
+                "y": 0.5381
+              },
+              "uuid": "0f236391-25cf-5eaf-abf0-d2002aaf554c"
+            }
+          ],
+          "severity": "warning",
+          "type": "same_local_global_label"
+        },
+        {
+          "description": "Symbol pin or wire end off connection grid",
+          "items": [
+            {
+              "description": "Symbol R5 Pin 1 [Passive, Line]",
+              "pos": {
+                "x": 1.3,
+                "y": 0.4619
+              },
+              "uuid": "0336056e-1987-5bd1-8284-b9360d7192e8"
+            }
+          ],
+          "severity": "warning",
+          "type": "endpoint_off_grid"
+        },
+        {
+          "description": "The current configuration does not include the symbol library 'Device'",
+          "items": [
+            {
+              "description": "Symbol R5 [R]",
+              "pos": {
+                "x": 1.3,
+                "y": 0.5
+              },
+              "uuid": "b9b0cfff-2fe9-572e-b813-2b070c374da6"
+            }
+          ],
+          "severity": "warning",
+          "type": "lib_symbol_issues"
+        },
+        {
+          "description": "Symbol pin or wire end off connection grid",
+          "items": [
+            {
+              "description": "Horizontal Wire, length 0.0508 mm",
+              "pos": {
+                "x": 1.3,
+                "y": 0.5381
+              },
+              "uuid": "e8ceece3-185d-5a21-a28f-532e8f194405"
+            }
+          ],
+          "severity": "warning",
+          "type": "endpoint_off_grid"
+        },
+        {
+          "description": "Both X and Y are attached to the same items; X will be used in the netlist",
+          "items": [
+            {
+              "description": "Label 'X'",
+              "pos": {
+                "x": 1.3254,
+                "y": 0.5381
+              },
+              "uuid": "292f009f-d3e9-541d-ba6a-47832ff7db1b"
+            },
+            {
+              "description": "Label 'Y'",
+              "pos": {
+                "x": 1.3508,
+                "y": 0.5381
+              },
+              "uuid": "e50cf4de-463b-59db-858a-9688b91b4529"
+            }
+          ],
+          "severity": "warning",
+          "type": "multiple_net_names"
+        },
+        {
+          "description": "Symbol pin or wire end off connection grid",
+          "items": [
+            {
+              "description": "Symbol R6 Pin 1 [Passive, Line]",
+              "pos": {
+                "x": 1.55,
+                "y": 0.4619
+              },
+              "uuid": "1fd2e7d8-d9fb-57fa-8aa6-0dd65bb096fd"
+            }
+          ],
+          "severity": "warning",
+          "type": "endpoint_off_grid"
+        },
+        {
+          "description": "The current configuration does not include the symbol library 'Device'",
+          "items": [
+            {
+              "description": "Symbol R6 [R]",
+              "pos": {
+                "x": 1.55,
+                "y": 0.5
+              },
+              "uuid": "ee65f2ec-c6c9-5b1a-8ec9-2224e46a5d26"
+            }
+          ],
+          "severity": "warning",
+          "type": "lib_symbol_issues"
+        },
+        {
+          "description": "Symbol pin or wire end off connection grid",
+          "items": [
+            {
+              "description": "Horizontal Wire, length 0.0508 mm",
+              "pos": {
+                "x": 1.55,
+                "y": 0.5381
+              },
+              "uuid": "3c9a0581-a72c-504c-8664-f15d8b336224"
+            }
+          ],
+          "severity": "warning",
+          "type": "endpoint_off_grid"
+        },
+        {
+          "description": "Both A_NET and B_NET are attached to the same items; A_NET will be used in the netlist",
+          "items": [
+            {
+              "description": "Global Label 'A_NET'",
+              "pos": {
+                "x": 1.5754,
+                "y": 0.5381
+              },
+              "uuid": "bebcffb8-8021-50b5-a3eb-5053c26cf022"
+            },
+            {
+              "description": "Global Label 'B_NET'",
+              "pos": {
+                "x": 1.6008,
+                "y": 0.5381
+              },
+              "uuid": "f8c2b357-d917-57b5-b2c5-3432390e4319"
+            }
+          ],
+          "severity": "warning",
+          "type": "multiple_net_names"
+        },
+        {
+          "description": "Symbol pin or wire end off connection grid",
+          "items": [
+            {
+              "description": "Symbol R7 Pin 1 [Passive, Line]",
+              "pos": {
+                "x": 1.8,
+                "y": 0.4619
+              },
+              "uuid": "474aac73-8262-50b5-bc15-cad2ca82a4c6"
+            }
+          ],
+          "severity": "warning",
+          "type": "endpoint_off_grid"
+        },
+        {
+          "description": "The current configuration does not include the symbol library 'Device'",
+          "items": [
+            {
+              "description": "Symbol R7 [R]",
+              "pos": {
+                "x": 1.8,
+                "y": 0.5
+              },
+              "uuid": "f176df32-028e-5ecd-845a-b9eaa6bfe1e1"
+            }
+          ],
+          "severity": "warning",
+          "type": "lib_symbol_issues"
+        },
+        {
+          "description": "Symbol pin or wire end off connection grid",
+          "items": [
+            {
+              "description": "Horizontal Wire, length 0.0508 mm",
+              "pos": {
+                "x": 1.8,
+                "y": 0.5381
+              },
+              "uuid": "40d3f6ac-50cc-5ce2-af36-7af848e96ac3"
+            }
+          ],
+          "severity": "warning",
+          "type": "endpoint_off_grid"
+        },
+        {
+          "description": "Symbol pin or wire end off connection grid",
+          "items": [
+            {
+              "description": "Symbol R8 Pin 1 [Passive, Line]",
+              "pos": {
+                "x": 2.05,
+                "y": 0.4619
+              },
+              "uuid": "da0d50d1-7e30-5317-9dbf-7d5f5b00812d"
+            }
+          ],
+          "severity": "warning",
+          "type": "endpoint_off_grid"
+        },
+        {
+          "description": "The current configuration does not include the symbol library 'Device'",
+          "items": [
+            {
+              "description": "Symbol R8 [R]",
+              "pos": {
+                "x": 2.05,
+                "y": 0.5
+              },
+              "uuid": "a8d18db8-8bbb-5f8e-99ba-7d6a9167e398"
+            }
+          ],
+          "severity": "warning",
+          "type": "lib_symbol_issues"
+        },
+        {
+          "description": "Symbol pin or wire end off connection grid",
+          "items": [
+            {
+              "description": "Horizontal Wire, length 0.0508 mm",
+              "pos": {
+                "x": 2.05,
+                "y": 0.5381
+              },
+              "uuid": "530300c9-91ee-5a29-b4f9-6968433a202e"
+            }
+          ],
+          "severity": "warning",
+          "type": "endpoint_off_grid"
+        },
+        {
+          "description": "Global label not connected anywhere else in the schematic",
+          "items": [
+            {
+              "description": "Global Label 'GLOBAL_WINS'",
+              "pos": {
+                "x": 2.0754,
+                "y": 0.5381
+              },
+              "uuid": "93d49a3b-570c-51e7-98fb-c6dc39240655"
+            }
+          ],
+          "severity": "warning",
+          "type": "global_label_dangling"
+        },
+        {
+          "description": "Both GLOBAL_WINS and LOCAL_LOSES are attached to the same items; GLOBAL_WINS will be used in the netlist",
+          "items": [
+            {
+              "description": "Global Label 'GLOBAL_WINS'",
+              "pos": {
+                "x": 2.0754,
+                "y": 0.5381
+              },
+              "uuid": "93d49a3b-570c-51e7-98fb-c6dc39240655"
+            },
+            {
+              "description": "Label 'LOCAL_LOSES'",
+              "pos": {
+                "x": 2.1008,
+                "y": 0.5381
+              },
+              "uuid": "f6eec79b-2f9c-5e4b-9c46-3186fa6ee73e"
+            }
+          ],
+          "severity": "warning",
+          "type": "multiple_net_names"
+        }
+      ]
+    }
+  ],
+  "source": "label_merging.kicad_sch"
+}

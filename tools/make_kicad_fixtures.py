@@ -32,7 +32,7 @@ sys.path.insert(0, str(TOOLS))
 sys.path.insert(0, str(ROOT / "src"))
 
 from kicad_fixture_builder import SchematicBuilder  # noqa: E402
-from kigen.kicad_cli import export_netlist  # noqa: E402
+from kigen.kicad_cli import export_netlist, run_erc_json  # noqa: E402
 
 from kigen.geometry import symbol_transform, to_iu, to_mm  # noqa: E402
 from kigen.library import LibrarySymbol  # noqa: E402
@@ -598,6 +598,32 @@ def _(f: Fixture) -> None:
     child.power("GND", "#PWR0102", *v)
 
 
+@fixture("erc_hier_dangling")
+def _(f: Fixture) -> None:
+    """ERC markers in sub-sheets (one plain child, one file used twice):
+    dangling wire ends, floating wires, dangling labels, unconnected pins."""
+    b = f.root
+    single = b.sheet("one", "one.kicad_sch", 100, 30, 30, 20, page="2")
+    first = b.sheet("A", "twice.kicad_sch", 100, 70, 30, 20, page="3")
+    second = b.sheet("B", "twice.kicad_sch", 100, 110, 30, 20, page="4")
+    _, a = resistor(b, "R1", 60, 60)
+    b.wire(*a, 60, 80)
+    b.wire(30, 30, 40, 30)
+    b.label("ROOT_DANGLING", 50, 40)
+    one = f.child("one.kicad_sch", [f"/{b.file_uuid}/{single}"])
+    _, c = resistor(one, "R10", 60, 60)
+    one.wire(*c, 60, 80)
+    one.wire(30, 30, 40, 30)
+    one.label("ONE_DANGLING", 50, 40)
+    paths = [f"/{b.file_uuid}/{first}", f"/{b.file_uuid}/{second}"]
+    twice = f.child("twice.kicad_sch", paths)
+    twice.symbol("Device:R", "R20", "10k", 60, 60, pins=("1", "2"), references=["R20", "R30"])
+    d = pin_points(twice, "Device:R", 60, 60)["2"]
+    twice.wire(*d, 60, 80)
+    twice.wire(30, 30, 40, 30)
+    twice.label("TWICE_DANGLING", 50, 40)
+
+
 @fixture("hier_nested")
 def _(f: Fixture) -> None:
     """root -> mid -> leaf; names chosen by the best driver along the chain."""
@@ -732,6 +758,8 @@ def generate(name: str, symbols: Path) -> Path:
     netlist = export_netlist(schematic)
     # Make regeneration reproducible: drop the export time stamp.
     netlist.write_text(_DATE.sub('(date "")', netlist.read_text(encoding="utf-8")), encoding="utf-8")
+    # KiCad's own ERC report, for tests/test_erc_golden.py.
+    run_erc_json(schematic)
     return netlist
 
 

@@ -1,0 +1,138 @@
+(kicad_sch
+	(version 20250114)
+	(generator "eeschema")
+	(generator_version "9.0")
+	(uuid "b7a74985-fd3a-5224-affb-5a3e6415d50b")
+	(paper "A4")
+	(lib_symbols
+		(symbol "Device:R"
+			(pin_numbers
+				(hide yes)
+			)
+			(pin_names
+				(offset 0)
+			)
+			(exclude_from_sim no)
+			(in_bom yes)
+			(on_board yes)
+			(property "Reference" "R"
+				(at 2.032 0 90)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Value" "R"
+				(at 0 0 90)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Footprint" ""
+				(at -1.778 0 90)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "Datasheet" "~"
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "Description" "Resistor"
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "ki_keywords" "R res resistor"
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "ki_fp_filters" "R_*"
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(symbol "R_0_1"
+				(rectangle
+					(start -1.016 -2.54)
+					(end 1.016 2.54)
+					(stroke
+						(width 0.254)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+			)
+			(symbol "R_1_1"
+				(pin passive line
+					(at 0 3.81 270)
+					(length 1.27)
+					(name "~"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "1"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin passive line
+					(at 0 -3.81 90)
+					(length 1.27)
+					(name "~"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "2"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+			)
+			(embedded_fonts no)
+		)
+	)
+	(symbol (lib_id "Device:R") (at 60 60 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "e1910858-387f-59ef-be17-43f72dad5df5") (property "Reference" "R10" (at 60 60 0) (effects (font (size 1.27 1.27)))) (property "Value" "1k" (at 60 60 0) (effects (font (size 1.27 1.27)))) (property "Footprint" "" (at 60 60 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Datasheet" "" (at 60 60 0) (effects (font (size 1.27 1.27)) (hide yes))) (pin "1" (uuid "5dd278aa-b071-508a-b414-7999dc412e21")) (pin "2" (uuid "5d86164f-87d0-596d-a528-8ca88a2eb248")) (instances (project "erc_hier_dangling" (path "/b847da02-c6fb-5a3a-a784-d5e9e2a5db04/842f982b-57d3-5af8-8881-514be0e5380e" (reference "R10") (unit 1)))))
+	(wire (pts (xy 60 63.81) (xy 60 80)) (stroke (width 0) (type default)) (uuid "d2fc6f47-b831-5350-8c44-cf8aa06c0709"))
+	(wire (pts (xy 30 30) (xy 40 30)) (stroke (width 0) (type default)) (uuid "cbb3519b-eb67-50e5-9647-bffb881efe51"))
+	(label "ONE_DANGLING" (at 50 40 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "8d8c0be2-4e50-52ee-92fe-fb7789c88abd"))
+	(embedded_fonts no)
+)

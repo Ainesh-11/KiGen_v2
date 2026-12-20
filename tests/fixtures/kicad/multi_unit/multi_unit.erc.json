@@ -1,0 +1,364 @@
+{
+  "$schema": "https://schemas.kicad.org/erc.v1.json",
+  "coordinate_units": "mm",
+  "included_severities": [
+    "error",
+    "warning",
+    "exclusion"
+  ],
+  "kicad_version": "9.0.9",
+  "sheets": [
+    {
+      "path": "/",
+      "uuid_path": "/89a93c90-86d0-5ce2-82d5-ccc382164e84",
+      "violations": [
+        {
+          "description": "Pin not connected",
+          "items": [
+            {
+              "description": "Symbol U1 Pin 3 [+, Input, Line]",
+              "pos": {
+                "x": 0.4238,
+                "y": 0.4746
+              },
+              "uuid": "7ae37114-d638-49d4-990c-ce0c6678ad8b"
+            }
+          ],
+          "severity": "error",
+          "type": "pin_not_connected"
+        },
+        {
+          "description": "Input pin not driven by any Output pins",
+          "items": [
+            {
+              "description": "Symbol U1 Pin 3 [+, Input, Line]",
+              "pos": {
+                "x": 0.4238,
+                "y": 0.4746
+              },
+              "uuid": "7ae37114-d638-49d4-990c-ce0c6678ad8b"
+            }
+          ],
+          "severity": "error",
+          "type": "pin_not_driven"
+        },
+        {
+          "description": "Pin not connected",
+          "items": [
+            {
+              "description": "Symbol U1 Pin 2 [-, Input, Line]",
+              "pos": {
+                "x": 0.4238,
+                "y": 0.5254
+              },
+              "uuid": "ae7f7442-0349-4d96-8a09-6267a4d6004f"
+            }
+          ],
+          "severity": "error",
+          "type": "pin_not_connected"
+        },
+        {
+          "description": "Input pin not driven by any Output pins",
+          "items": [
+            {
+              "description": "Symbol U1 Pin 2 [-, Input, Line]",
+              "pos": {
+                "x": 0.4238,
+                "y": 0.5254
+              },
+              "uuid": "ae7f7442-0349-4d96-8a09-6267a4d6004f"
+            }
+          ],
+          "severity": "error",
+          "type": "pin_not_driven"
+        },
+        {
+          "description": "Pin not connected",
+          "items": [
+            {
+              "description": "Symbol U2 Pin 3 [+, Input, Line]",
+              "pos": {
+                "x": 0.4238,
+                "y": 0.9746
+              },
+              "uuid": "7b52aecd-074b-4d4d-9e20-e9b4b9c69bc3"
+            }
+          ],
+          "severity": "error",
+          "type": "pin_not_connected"
+        },
+        {
+          "description": "Input pin not driven by any Output pins",
+          "items": [
+            {
+              "description": "Symbol U2 Pin 3 [+, Input, Line]",
+              "pos": {
+                "x": 0.4238,
+                "y": 0.9746
+              },
+              "uuid": "7b52aecd-074b-4d4d-9e20-e9b4b9c69bc3"
+            }
+          ],
+          "severity": "error",
+          "type": "pin_not_driven"
+        },
+        {
+          "description": "Pin not connected",
+          "items": [
+            {
+              "description": "Symbol U2 Pin 2 [-, Input, Line]",
+              "pos": {
+                "x": 0.4238,
+                "y": 1.0254
+              },
+              "uuid": "0a3a57fa-7763-46d6-b9c8-b85f18dfbe5a"
+            }
+          ],
+          "severity": "error",
+          "type": "pin_not_connected"
+        },
+        {
+          "description": "Input pin not driven by any Output pins",
+          "items": [
+            {
+              "description": "Symbol U2 Pin 2 [-, Input, Line]",
+              "pos": {
+                "x": 0.4238,
+                "y": 1.0254
+              },
+              "uuid": "0a3a57fa-7763-46d6-b9c8-b85f18dfbe5a"
+            }
+          ],
+          "severity": "error",
+          "type": "pin_not_driven"
+        },
+        {
+          "description": "Pin not connected",
+          "items": [
+            {
+              "description": "Symbol U2 Pin 1 [Output, Line]",
+              "pos": {
+                "x": 0.5762,
+                "y": 1.0
+              },
+              "uuid": "bd816112-3330-40a3-a715-f2e504555da1"
+            }
+          ],
+          "severity": "error",
+          "type": "pin_not_connected"
+        },
+        {
+          "description": "Input Power pin not driven by any Output Power pins",
+          "items": [
+            {
+              "description": "Symbol #PWR01 Pin 1 [Power input, Line]",
+              "pos": {
+                "x": 1.4746,
+                "y": 0.4238
+              },
+              "uuid": "c8d85ccc-622d-4168-9025-46688db8f956"
+            }
+          ],
+          "severity": "error",
+          "type": "power_pin_not_driven"
+        },
+        {
+          "description": "Input Power pin not driven by any Output Power pins",
+          "items": [
+            {
+              "description": "Symbol #PWR02 Pin 1 [Power input, Line]",
+              "pos": {
+                "x": 1.4746,
+                "y": 0.5762
+              },
+              "uuid": "d71393c0-0500-427f-a151-e991ea8e4d2b"
+            }
+          ],
+          "severity": "error",
+          "type": "power_pin_not_driven"
+        },
+        {
+          "description": "Symbol pin or wire end off connection grid",
+          "items": [
+            {
+              "description": "Symbol U1 Pin 3 [+, Input, Line]",
+              "pos": {
+                "x": 0.4238,
+                "y": 0.4746
+              },
+              "uuid": "7ae37114-d638-49d4-990c-ce0c6678ad8b"
+            }
+          ],
+          "severity": "warning",
+          "type": "endpoint_off_grid"
+        },
+        {
+          "description": "The current configuration does not include the symbol library 'Amplifier_Operational'",
+          "items": [
+            {
+              "description": "Symbol U1 [LM2904]",
+              "pos": {
+                "x": 0.5,
+                "y": 0.5
+              },
+              "uuid": "11f3efae-837e-56e5-bc71-4090cc800896"
+            }
+          ],
+          "severity": "warning",
+          "type": "lib_symbol_issues"
+        },
+        {
+          "description": "Symbol pin or wire end off connection grid",
+          "items": [
+            {
+              "description": "Wire, length 0.3485 mm",
+              "pos": {
+                "x": 0.5762,
+                "y": 0.5
+              },
+              "uuid": "417fcd8f-346e-52bb-931b-b5d697a8ca84"
+            }
+          ],
+          "severity": "warning",
+          "type": "endpoint_off_grid"
+        },
+        {
+          "description": "Symbol pin or wire end off connection grid",
+          "items": [
+            {
+              "description": "Symbol U1 Pin 5 [+, Input, Line]",
+              "pos": {
+                "x": 0.9238,
+                "y": 0.4746
+              },
+              "uuid": "cdcd1387-0928-4114-9efb-93415e94ea4a"
+            }
+          ],
+          "severity": "warning",
+          "type": "endpoint_off_grid"
+        },
+        {
+          "description": "Symbol pin or wire end off connection grid",
+          "items": [
+            {
+              "description": "Symbol U2 Pin 3 [+, Input, Line]",
+              "pos": {
+                "x": 0.4238,
+                "y": 0.9746
+              },
+              "uuid": "7b52aecd-074b-4d4d-9e20-e9b4b9c69bc3"
+            }
+          ],
+          "severity": "warning",
+          "type": "endpoint_off_grid"
+        },
+        {
+          "description": "The current configuration does not include the symbol library 'Amplifier_Operational'",
+          "items": [
+            {
+              "description": "Symbol U1 [LM2904]",
+              "pos": {
+                "x": 1.0,
+                "y": 0.5
+              },
+              "uuid": "53c7ed56-95a6-52bb-8322-95c415cd74c6"
+            }
+          ],
+          "severity": "warning",
+          "type": "lib_symbol_issues"
+        },
+        {
+          "description": "Symbol pin or wire end off connection grid",
+          "items": [
+            {
+              "description": "Symbol #PWR01 Pin 1 [Power input, Line]",
+              "pos": {
+                "x": 1.4746,
+                "y": 0.4238
+              },
+              "uuid": "c8d85ccc-622d-4168-9025-46688db8f956"
+            }
+          ],
+          "severity": "warning",
+          "type": "endpoint_off_grid"
+        },
+        {
+          "description": "Symbol pin or wire end off connection grid",
+          "items": [
+            {
+              "description": "Symbol U1 Pin 8 [V+, Power input, Line]",
+              "pos": {
+                "x": 1.4746,
+                "y": 0.4238
+              },
+              "uuid": "e62948fd-8f34-4ecf-bd68-e5f765946670"
+            }
+          ],
+          "severity": "warning",
+          "type": "endpoint_off_grid"
+        },
+        {
+          "description": "The current configuration does not include the symbol library 'power'",
+          "items": [
+            {
+              "description": "Symbol #PWR01 [+5V]",
+              "pos": {
+                "x": 1.4746,
+                "y": 0.4238
+              },
+              "uuid": "093b86a0-96bf-5a2c-9a04-2eda5e377c4a"
+            }
+          ],
+          "severity": "warning",
+          "type": "lib_symbol_issues"
+        },
+        {
+          "description": "The current configuration does not include the symbol library 'Amplifier_Operational'",
+          "items": [
+            {
+              "description": "Symbol U1 [LM2904]",
+              "pos": {
+                "x": 1.5,
+                "y": 0.5
+              },
+              "uuid": "9905333e-953a-5aef-9d98-77c6763babbc"
+            }
+          ],
+          "severity": "warning",
+          "type": "lib_symbol_issues"
+        },
+        {
+          "description": "Symbol pin or wire end off connection grid",
+          "items": [
+            {
+              "description": "Symbol #PWR02 Pin 1 [Power input, Line]",
+              "pos": {
+                "x": 1.4746,
+                "y": 0.5762
+              },
+              "uuid": "d71393c0-0500-427f-a151-e991ea8e4d2b"
+            }
+          ],
+          "severity": "warning",
+          "type": "endpoint_off_grid"
+        },
+        {
+          "description": "The current configuration does not include the symbol library 'power'",
+          "items": [
+            {
+              "description": "Symbol #PWR02 [GND]",
+              "pos": {
+                "x": 1.4746,
+                "y": 0.5762
+              },
+              "uuid": "ec384f52-cf41-550a-8b90-5b1a9b127020"
+            }
+          ],
+          "severity": "warning",
+          "type": "lib_symbol_issues"
+        }
+      ]
+    }
+  ],
+  "source": "multi_unit.kicad_sch"
+}

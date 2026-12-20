@@ -1,0 +1,142 @@
+(kicad_sch
+	(version 20250114)
+	(generator "eeschema")
+	(generator_version "9.0")
+	(uuid "b847da02-c6fb-5a3a-a784-d5e9e2a5db04")
+	(paper "A4")
+	(lib_symbols
+		(symbol "Device:R"
+			(pin_numbers
+				(hide yes)
+			)
+			(pin_names
+				(offset 0)
+			)
+			(exclude_from_sim no)
+			(in_bom yes)
+			(on_board yes)
+			(property "Reference" "R"
+				(at 2.032 0 90)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Value" "R"
+				(at 0 0 90)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Footprint" ""
+				(at -1.778 0 90)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "Datasheet" "~"
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "Description" "Resistor"
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "ki_keywords" "R res resistor"
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "ki_fp_filters" "R_*"
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(symbol "R_0_1"
+				(rectangle
+					(start -1.016 -2.54)
+					(end 1.016 2.54)
+					(stroke
+						(width 0.254)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+			)
+			(symbol "R_1_1"
+				(pin passive line
+					(at 0 3.81 270)
+					(length 1.27)
+					(name "~"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "1"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin passive line
+					(at 0 -3.81 90)
+					(length 1.27)
+					(name "~"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "2"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+			)
+			(embedded_fonts no)
+		)
+	)
+	(symbol (lib_id "Device:R") (at 60 60 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "e3675135-86ef-534f-aad6-0acf7b0639b8") (property "Reference" "R1" (at 60 60 0) (effects (font (size 1.27 1.27)))) (property "Value" "1k" (at 60 60 0) (effects (font (size 1.27 1.27)))) (property "Footprint" "" (at 60 60 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Datasheet" "" (at 60 60 0) (effects (font (size 1.27 1.27)) (hide yes))) (pin "1" (uuid "4a13f7f0-2fb3-5932-8cad-f3b79bea48d9")) (pin "2" (uuid "bff519d8-3998-5719-a328-d8ea16f14d15")) (instances (project "erc_hier_dangling" (path "/b847da02-c6fb-5a3a-a784-d5e9e2a5db04" (reference "R1") (unit 1)))))
+	(wire (pts (xy 60 63.81) (xy 60 80)) (stroke (width 0) (type default)) (uuid "4ba7d75a-746f-50b8-bf20-3a859cdf79a3"))
+	(wire (pts (xy 30 30) (xy 40 30)) (stroke (width 0) (type default)) (uuid "fa44c5ad-9b9d-5b5f-8bbc-d071db861e2b"))
+	(label "ROOT_DANGLING" (at 50 40 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "99d602b2-cadf-58bb-ae31-3f10b1ed5b32"))
+	(sheet (at 100 30) (size 30 20) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (stroke (width 0.1524) (type solid)) (fill (color 0 0 0 0.0000)) (uuid "842f982b-57d3-5af8-8881-514be0e5380e") (property "Sheetname" "one" (at 100 29.3 0) (effects (font (size 1.27 1.27)) (justify left bottom))) (property "Sheetfile" "one.kicad_sch" (at 100 50.6 0) (effects (font (size 1.27 1.27)) (justify left top)))  (instances (project "erc_hier_dangling" (path "/b847da02-c6fb-5a3a-a784-d5e9e2a5db04" (page "2")))))
+	(sheet (at 100 70) (size 30 20) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (stroke (width 0.1524) (type solid)) (fill (color 0 0 0 0.0000)) (uuid "1efff0c3-a0c0-5e9f-bb5a-61bf4a0f98d1") (property "Sheetname" "A" (at 100 69.3 0) (effects (font (size 1.27 1.27)) (justify left bottom))) (property "Sheetfile" "twice.kicad_sch" (at 100 90.6 0) (effects (font (size 1.27 1.27)) (justify left top)))  (instances (project "erc_hier_dangling" (path "/b847da02-c6fb-5a3a-a784-d5e9e2a5db04" (page "3")))))
+	(sheet (at 100 110) (size 30 20) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (stroke (width 0.1524) (type solid)) (fill (color 0 0 0 0.0000)) (uuid "d92d63d2-2cc8-5fcd-a2f6-d350049ff8e3") (property "Sheetname" "B" (at 100 109.3 0) (effects (font (size 1.27 1.27)) (justify left bottom))) (property "Sheetfile" "twice.kicad_sch" (at 100 130.6 0) (effects (font (size 1.27 1.27)) (justify left top)))  (instances (project "erc_hier_dangling" (path "/b847da02-c6fb-5a3a-a784-d5e9e2a5db04" (page "4")))))
+	(sheet_instances (path "/" (page "1")))
+	(embedded_fonts no)
+)

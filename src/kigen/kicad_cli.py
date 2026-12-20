@@ -14,9 +14,11 @@ Resolution order for the KiCad executable:
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import subprocess
+import tempfile
 from pathlib import Path
 
 DEFAULT_IMAGE = "kicad/kicad:9.0"
@@ -99,4 +101,39 @@ def export_netlist(schematic: Path, output: Path | None = None, cli: str | None 
     if produced != output:
         shutil.move(str(produced), output)
 
+    return output
+
+
+def run_erc_json(schematic: Path, output: Path | None = None, cli: str | None = None) -> Path:
+    """Run ``kicad-cli sch erc`` (JSON, all severities) on ``schematic``.
+
+    KiCad may write project files while checking, so it runs on a copy of
+    the schematic's directory.  The report's time stamp is removed so that
+    re-running gives identical files.
+    """
+    cli = cli or find_kicad_cli()
+
+    if cli is None:
+        raise RuntimeError("kicad-cli not found (set KIGEN_KICAD_CLI)")
+
+    schematic = Path(schematic).resolve()
+    output = Path(output).resolve() if output else schematic.with_suffix(".erc.json")
+
+    with tempfile.TemporaryDirectory() as temp:
+        workdir = Path(temp) / "work"
+        shutil.copytree(schematic.parent, workdir, ignore=shutil.ignore_patterns("*-backups", ".git"))
+        result = _run(
+            cli,
+            ["sch", "erc", "--format", "json", "--severity-all", "-o", "kigen-oracle.erc.json", schematic.name],
+            workdir,
+        )
+        produced = workdir / "kigen-oracle.erc.json"
+
+        if not produced.exists():
+            raise RuntimeError(f"kicad-cli ERC failed for {schematic}:\n{result.stdout}\n{result.stderr}")
+
+        report = json.loads(produced.read_text(encoding="utf-8"))
+
+    report.pop("date", None)
+    output.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     return output

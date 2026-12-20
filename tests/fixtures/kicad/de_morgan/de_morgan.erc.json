@@ -1,0 +1,379 @@
+{
+  "$schema": "https://schemas.kicad.org/erc.v1.json",
+  "coordinate_units": "mm",
+  "included_severities": [
+    "error",
+    "warning",
+    "exclusion"
+  ],
+  "kicad_version": "9.0.9",
+  "sheets": [
+    {
+      "path": "/",
+      "uuid_path": "/efdfaa50-deb9-5b68-a1b5-b11a4c0d17a6",
+      "violations": [
+        {
+          "description": "Label not connected to anything",
+          "items": [
+            {
+              "description": "Label 'G1_1'",
+              "pos": {
+                "x": 0.4238,
+                "y": 0.4746
+              },
+              "uuid": "d978fb4f-1389-59ed-8e43-bb7bcd267104"
+            }
+          ],
+          "severity": "error",
+          "type": "label_dangling"
+        },
+        {
+          "description": "Input pin not driven by any Output pins",
+          "items": [
+            {
+              "description": "Symbol U1 Pin 1 [Input, Inverted]",
+              "pos": {
+                "x": 0.4238,
+                "y": 0.4746
+              },
+              "uuid": "b3d09cf0-5a78-4cb9-95eb-a0a2f767d360"
+            }
+          ],
+          "severity": "error",
+          "type": "pin_not_driven"
+        },
+        {
+          "description": "Label not connected to anything",
+          "items": [
+            {
+              "description": "Label 'G1_2'",
+              "pos": {
+                "x": 0.4238,
+                "y": 0.5254
+              },
+              "uuid": "0bf00a3d-4e6d-570d-9156-371ebe26331a"
+            }
+          ],
+          "severity": "error",
+          "type": "label_dangling"
+        },
+        {
+          "description": "Input pin not driven by any Output pins",
+          "items": [
+            {
+              "description": "Symbol U1 Pin 2 [Input, Inverted]",
+              "pos": {
+                "x": 0.4238,
+                "y": 0.5254
+              },
+              "uuid": "8e2ab905-87fc-4173-971c-8aefdd35d243"
+            }
+          ],
+          "severity": "error",
+          "type": "pin_not_driven"
+        },
+        {
+          "description": "Label not connected to anything",
+          "items": [
+            {
+              "description": "Label 'G1_3'",
+              "pos": {
+                "x": 0.5762,
+                "y": 0.5
+              },
+              "uuid": "dc92450a-a5de-518b-8962-de4b73822cf8"
+            }
+          ],
+          "severity": "error",
+          "type": "label_dangling"
+        },
+        {
+          "description": "Label not connected to anything",
+          "items": [
+            {
+              "description": "Label 'G2_4'",
+              "pos": {
+                "x": 0.9238,
+                "y": 0.4746
+              },
+              "uuid": "6f54e935-ae19-5a46-9068-71fe339aaeb0"
+            }
+          ],
+          "severity": "error",
+          "type": "label_dangling"
+        },
+        {
+          "description": "Input pin not driven by any Output pins",
+          "items": [
+            {
+              "description": "Symbol U1 Pin 4 [Input, Line]",
+              "pos": {
+                "x": 0.9238,
+                "y": 0.4746
+              },
+              "uuid": "e96b0696-232e-4aac-b459-50c65c46e6e7"
+            }
+          ],
+          "severity": "error",
+          "type": "pin_not_driven"
+        },
+        {
+          "description": "Label not connected to anything",
+          "items": [
+            {
+              "description": "Label 'G2_5'",
+              "pos": {
+                "x": 0.9238,
+                "y": 0.5254
+              },
+              "uuid": "80d8d89c-214f-5141-80e9-7c5829a00eaa"
+            }
+          ],
+          "severity": "error",
+          "type": "label_dangling"
+        },
+        {
+          "description": "Input pin not driven by any Output pins",
+          "items": [
+            {
+              "description": "Symbol U1 Pin 5 [Input, Line]",
+              "pos": {
+                "x": 0.9238,
+                "y": 0.5254
+              },
+              "uuid": "acb91f26-8610-4950-845b-13f85d6809f0"
+            }
+          ],
+          "severity": "error",
+          "type": "pin_not_driven"
+        },
+        {
+          "description": "Label not connected to anything",
+          "items": [
+            {
+              "description": "Label 'G2_6'",
+              "pos": {
+                "x": 1.0762,
+                "y": 0.5
+              },
+              "uuid": "d50efc3b-44c1-5ee8-a79e-8131a5ef472a"
+            }
+          ],
+          "severity": "error",
+          "type": "label_dangling"
+        },
+        {
+          "description": "Input Power pin not driven by any Output Power pins",
+          "items": [
+            {
+              "description": "Symbol #PWR01 Pin 1 [Power input, Line]",
+              "pos": {
+                "x": 1.5,
+                "y": 0.373
+              },
+              "uuid": "aba5c81c-b4ef-4586-a5b1-9a662bcb6c90"
+            }
+          ],
+          "severity": "error",
+          "type": "power_pin_not_driven"
+        },
+        {
+          "description": "Input Power pin not driven by any Output Power pins",
+          "items": [
+            {
+              "description": "Symbol #PWR02 Pin 1 [Power input, Line]",
+              "pos": {
+                "x": 1.5,
+                "y": 0.627
+              },
+              "uuid": "63a61cfd-3ef3-49ff-8f68-1f26a434981c"
+            }
+          ],
+          "severity": "error",
+          "type": "power_pin_not_driven"
+        },
+        {
+          "description": "Symbol pin or wire end off connection grid",
+          "items": [
+            {
+              "description": "Symbol U1 Pin 1 [Input, Inverted]",
+              "pos": {
+                "x": 0.4238,
+                "y": 0.4746
+              },
+              "uuid": "b3d09cf0-5a78-4cb9-95eb-a0a2f767d360"
+            }
+          ],
+          "severity": "warning",
+          "type": "endpoint_off_grid"
+        },
+        {
+          "description": "The current configuration does not include the symbol library '74xx'",
+          "items": [
+            {
+              "description": "Symbol U1 [74LS00]",
+              "pos": {
+                "x": 0.5,
+                "y": 0.5
+              },
+              "uuid": "cd508c69-3329-5350-87af-ca7bd19fe090"
+            }
+          ],
+          "severity": "warning",
+          "type": "lib_symbol_issues"
+        },
+        {
+          "description": "Symbol U1 has input pins in units [ C, D ] that are not placed.",
+          "items": [
+            {
+              "description": "Symbol U1 [74LS00]",
+              "pos": {
+                "x": 0.5,
+                "y": 0.5
+              },
+              "uuid": "cd508c69-3329-5350-87af-ca7bd19fe090"
+            }
+          ],
+          "severity": "warning",
+          "type": "missing_input_pin"
+        },
+        {
+          "description": "Symbol U1 has unplaced units [ C, D ]",
+          "items": [
+            {
+              "description": "Symbol U1 [74LS00]",
+              "pos": {
+                "x": 0.5,
+                "y": 0.5
+              },
+              "uuid": "cd508c69-3329-5350-87af-ca7bd19fe090"
+            }
+          ],
+          "severity": "warning",
+          "type": "missing_unit"
+        },
+        {
+          "description": "Symbol pin or wire end off connection grid",
+          "items": [
+            {
+              "description": "Symbol U1 Pin 4 [Input, Line]",
+              "pos": {
+                "x": 0.9238,
+                "y": 0.4746
+              },
+              "uuid": "e96b0696-232e-4aac-b459-50c65c46e6e7"
+            }
+          ],
+          "severity": "warning",
+          "type": "endpoint_off_grid"
+        },
+        {
+          "description": "The current configuration does not include the symbol library '74xx'",
+          "items": [
+            {
+              "description": "Symbol U1 [74LS00]",
+              "pos": {
+                "x": 1.0,
+                "y": 0.5
+              },
+              "uuid": "40362af2-4b04-5107-a47d-00283a3ad3d9"
+            }
+          ],
+          "severity": "warning",
+          "type": "lib_symbol_issues"
+        },
+        {
+          "description": "Symbol pin or wire end off connection grid",
+          "items": [
+            {
+              "description": "Symbol #PWR01 Pin 1 [Power input, Line]",
+              "pos": {
+                "x": 1.5,
+                "y": 0.373
+              },
+              "uuid": "aba5c81c-b4ef-4586-a5b1-9a662bcb6c90"
+            }
+          ],
+          "severity": "warning",
+          "type": "endpoint_off_grid"
+        },
+        {
+          "description": "Symbol pin or wire end off connection grid",
+          "items": [
+            {
+              "description": "Symbol U1 Pin 14 [VCC, Power input, Line]",
+              "pos": {
+                "x": 1.5,
+                "y": 0.373
+              },
+              "uuid": "f3ee7cb4-c830-4529-ae82-73a4afc91000"
+            }
+          ],
+          "severity": "warning",
+          "type": "endpoint_off_grid"
+        },
+        {
+          "description": "The current configuration does not include the symbol library 'power'",
+          "items": [
+            {
+              "description": "Symbol #PWR01 [+5V]",
+              "pos": {
+                "x": 1.5,
+                "y": 0.373
+              },
+              "uuid": "23439917-cb2e-5e5a-89b3-0d7921784854"
+            }
+          ],
+          "severity": "warning",
+          "type": "lib_symbol_issues"
+        },
+        {
+          "description": "The current configuration does not include the symbol library '74xx'",
+          "items": [
+            {
+              "description": "Symbol U1 [74LS00]",
+              "pos": {
+                "x": 1.5,
+                "y": 0.5
+              },
+              "uuid": "6b5ff7ee-5671-5f69-801d-72a456452d4b"
+            }
+          ],
+          "severity": "warning",
+          "type": "lib_symbol_issues"
+        },
+        {
+          "description": "Symbol pin or wire end off connection grid",
+          "items": [
+            {
+              "description": "Symbol #PWR02 Pin 1 [Power input, Line]",
+              "pos": {
+                "x": 1.5,
+                "y": 0.627
+              },
+              "uuid": "63a61cfd-3ef3-49ff-8f68-1f26a434981c"
+            }
+          ],
+          "severity": "warning",
+          "type": "endpoint_off_grid"
+        },
+        {
+          "description": "The current configuration does not include the symbol library 'power'",
+          "items": [
+            {
+              "description": "Symbol #PWR02 [GND]",
+              "pos": {
+                "x": 1.5,
+                "y": 0.627
+              },
+              "uuid": "230d0044-6435-58b3-a3ed-41556abb2f1e"
+            }
+          ],
+          "severity": "warning",
+          "type": "lib_symbol_issues"
+        }
+      ]
+    }
+  ],
+  "source": "de_morgan.kicad_sch"
+}

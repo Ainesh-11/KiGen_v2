@@ -4,7 +4,10 @@ For every root schematic found (a ``.kicad_sch`` next to a ``.kicad_pro`` of
 the same name), the netlist is exported with ``kicad-cli`` and compared with
 KiGen's nets: names, member pins, pin functions and pin types.
 
-    python tools/validate_against_kicad.py PATH [PATH ...] [--verbose]
+    python tools/validate_against_kicad.py PATH [PATH ...] [--verbose] [--erc]
+
+With ``--erc`` the electrical rules check is compared as well: KiCad's
+``kicad-cli sch erc`` JSON report against :func:`kigen.erc.run_erc`.
 
 PATH may be a project directory (searched recursively) or a root schematic.
 To reproduce the validation on KiCad's own demo projects::
@@ -28,7 +31,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from kigen.connectivity import analyze_connectivity  # noqa: E402
-from kigen.kicad_cli import export_netlist, find_kicad_cli  # noqa: E402
+from kigen.erc import compare_erc_reports, run_erc  # noqa: E402
+from kigen.kicad_cli import export_netlist, find_kicad_cli, run_erc_json  # noqa: E402
 from kigen.netlist import compare_netlists, netlist_from_connectivity, parse_netlist  # noqa: E402
 
 
@@ -48,6 +52,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("paths", nargs="+", type=Path)
     parser.add_argument("--verbose", "-v", action="store_true", help="show every difference and diagnostic")
     parser.add_argument("--kicad-cli", help="kicad-cli path or docker:<image> (default: auto)")
+    parser.add_argument("--erc", action="store_true", help="also compare the electrical rules check")
     args = parser.parse_args(argv)
     cli = args.kicad_cli or find_kicad_cli()
 
@@ -67,6 +72,8 @@ def main(argv: list[str] | None = None) -> int:
 
             try:
                 expected = parse_netlist(export_netlist(copy / schematic.name, cli=cli))
+                kicad_erc = run_erc_json(copy / schematic.name, Path(temp) / "erc.json", cli=cli) if args.erc else None
+                kicad_erc = kicad_erc.read_text(encoding="utf-8") if kicad_erc else None
             except RuntimeError as error:
                 print(f"SKIP  {label}: kicad-cli failed: {str(error).splitlines()[0]}")
                 continue
@@ -76,11 +83,29 @@ def main(argv: list[str] | None = None) -> int:
         comparison = compare_netlists(expected, netlist_from_connectivity(result))
         elapsed = time.perf_counter() - start
 
-        if comparison.ok:
-            identical += 1
-            print(f"OK    {label} ({comparison.expected_nets} nets, {elapsed:.2f}s)")
+        erc_ok = True
+
+        if kicad_erc is not None:
+            import json
+
+            erc = compare_erc_reports(run_erc(schematic, cli_semantics=True), json.loads(kicad_erc))
+            erc_ok = erc.identical
+            limit = None if args.verbose else 8
+
+            for side, keys in (("only KiCad", erc.missing), ("only KiGen", erc.extra)):
+                for key in keys[:limit]:
+                    print(f"      ERC {side}: {key}")
+
+            erc_note = f", ERC {erc.matched} violations" + ("" if erc_ok else " DIFFER")
         else:
-            print(f"DIFF  {label}: " + comparison.summary(limit=200 if args.verbose else 8))
+            erc_note = ""
+
+        if comparison.ok and erc_ok:
+            identical += 1
+            print(f"OK    {label} ({comparison.expected_nets} nets{erc_note}, {elapsed:.2f}s)")
+        else:
+            netlist_note = "netlists agree" if comparison.ok else comparison.summary(limit=200 if args.verbose else 8)
+            print(f"DIFF  {label}: {netlist_note}{erc_note}")
 
         if args.verbose:
             for diagnostic in result.diagnostics:

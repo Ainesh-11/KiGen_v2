@@ -43,6 +43,8 @@ class PlacedSymbol:
     instances: list[SymbolInstance] = field(default_factory=list)
     # Selected alternate pin functions: pin number -> alternate name.
     pin_alternates: dict[str, str] = field(default_factory=dict)
+    # Pin numbers of the symbol's own ``(pin ...)`` entries, in file order.
+    pin_numbers: list[str] = field(default_factory=list)
     # Mirror axes in file order (KiCad applies them after the rotation).
     mirrors: tuple[str, ...] = ()
 
@@ -98,6 +100,9 @@ class PlacedSymbol:
         for pin in _find_lists(node, "pin"):
             number = _atom(pin, 1)
             alternate = _find_value(pin, "alternate")
+
+            if number is not None:
+                symbol.pin_numbers.append(number)
 
             if number is not None and alternate is not None:
                 symbol.pin_alternates[number] = alternate

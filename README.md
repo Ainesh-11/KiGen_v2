@@ -14,11 +14,11 @@ to that board.
 | S-expression reader/writer | Done. Tested on 167 KiCad files: the parsed trees match exactly. |
 | Schematic model: symbols, library cache, pins, wires, buses, junctions, labels, sheets | Done |
 | Pin geometry: rotation, mirror, units, De Morgan body style, alternate pin functions, hidden power pins | Done. Checked against KiCad on every orientation. |
-| **Connectivity and net naming (KiCad 9 rules)** | **Done. The netlist is identical to KiCad's on 36/36 KiCad demo projects and 28/28 golden fixtures.** |
+| **Connectivity and net naming (KiCad 9 rules)** | **Done. The netlist is identical to KiCad's on 36/36 KiCad demo projects and 29/29 golden fixtures.** |
 | Hierarchy: nested sheets, multi-instance sheets, sheet pins, buses through sheets, bus aliases | Done (same validation) |
 | Connectivity diagnostics (T without junction, pin on wire, conflicting names, …) | Done |
 | KiCad netlist reader and diff, `kigen-nets` CLI | Done |
-| Electrical rules check (pin-type conflicts, undriven power, …) | Not started |
+| **Electrical rules check (KiCad 9 ERC)** | **Done for every check that does not depend on installed libraries. The report is identical to `kicad-cli sch erc` on 35/36 demo projects (about 2,400 violations) and 29/29 fixtures. See [ERC](#electrical-rules-check-erc).** |
 | Schematic generation, component selection, footprints, PCB, DFM | Not started |
 
 ## Install
@@ -62,6 +62,67 @@ analyze_connectivity("board.kicad_sch", strict=True)  # raises ConnectivityError
 wire-only groups that form no net). `kigen.netlist.netlist_from_connectivity`
 gives the exact view KiCad's netlist exporter writes: no `#` power symbols,
 no off-board symbols, `pinfunction` and `pintype` included.
+
+## Electrical rules check (ERC)
+
+```bash
+kigen-erc board.kicad_sch               # violations grouped by sheet; exit 1 on errors
+kigen-erc board.kicad_sch --json        # the same JSON format as kicad-cli sch erc
+kigen-erc board.kicad_sch --kicad       # run kicad-cli ERC too and compare
+kigen-erc board.kicad_sch --compare erc.json --fail-on-warnings
+```
+
+```python
+from kigen import run_erc
+
+report = run_erc("board.kicad_sch")     # settings from board.kicad_pro
+for violation in report.errors():
+    print(violation)                    # ERROR pin_to_pin [/power/] at (x, y): ...
+report.by_code("power_pin_not_driven")
+report.to_kicad_json()                  # kicad-cli's report format
+```
+
+`kigen.erc` ports KiCad 9's `CONNECTION_GRAPH::RunERC` and `ERC_TESTER`:
+the checks, their order and default severities, and the project's
+`rule_severities`, pin conflict map and connection grid from `.kicad_pro`.
+
+* **Connection checks:** multiple net names, bus/net conflicts, floating
+  wires, unconnected wire ends and bus entries, unconnected pins,
+  no-connect flags (connected or dangling), dangling local, global and
+  netclass labels (rule areas included), hierarchical label/sheet pin
+  mismatches, single global labels.
+* **Tester checks:** duplicate sheet names, different footprints or nets
+  across units, missing units, pin-to-pin conflicts (the KiCad pin map and
+  its nearest-pin heuristics), undriven inputs and power inputs, similar
+  labels, same local and global names, pins of no-connect type that are
+  wired, off-grid ends, four-way junctions, a label on several wires.
+* **Not run:** library and footprint checks, simulation models and text
+  variables. Their result depends on which libraries are installed.
+  Exclusions saved in `.kicad_pro` (`erc_exclusions`) are read but not yet
+  applied.
+
+Each violation keeps the sheet it is on (`violation.sheet`). KiCad's report
+lists every check that does not record its item's sheet under the root sheet,
+wherever the item is; `to_kicad_json()` and `violation.report_sheet` follow
+that.
+
+KiCad quirks that KiGen reproduces, each confirmed with kicad-cli:
+
+* A shared sheet file is checked once per driver. KiCad meets the **last**
+  instance in sheet order first, because an `unordered_map` iterates in
+  reverse.
+* Among equally good driver labels, KiCad picks the one first in the file.
+* KiCad's report merges markers that lie at *different* points the same
+  distance from the origin. `CompareMarkers` compares positions with
+  `VECTOR2::operator<`, which compares vector lengths. So, for example, a
+  marker at (50, 100) mm disappears when another is at (100, 50) mm. KiGen
+  still reports these. `compare_erc_reports` lists them as `hidden_by_kicad`,
+  not as differences.
+
+Known differences, where KiCad's own order is not reproducible: which of two
+identical pins (same reference and number) on a net KiCad names as undriven
+after an unstable sort (one demo), and which two crossing wires it names for a
+label on both (R-tree order).
 
 ## Connectivity: the rules KiGen implements
 
@@ -114,7 +175,9 @@ confirmed with `kicad-cli`. They are not approximations.
 kicad-cli 9 runs the same load-time clean-up as the editor, but it has no
 schematic "holder". As a result:
 
-* a junction on the middle of a wire truncates the wire instead of splitting it;
+* a junction or bus-entry end on the middle of a wire or bus truncates it at
+  the first such point instead of splitting it, and the rest of the line is
+  lost;
 * overlapping wires are not merged.
 
 In these two cases kicad-cli's netlist differs from what the editor shows and
@@ -125,24 +188,31 @@ fixtures record this. Each has an "editor twin", the same circuit drawn as the
 editor saves it. KiGen's result for the `cli_*` file must equal KiCad's netlist
 for the twin.
 
+`analyze_connectivity(..., cli_semantics=True)` and `run_erc(...,
+cli_semantics=True)` reproduce kicad-cli instead. Use this only to compare
+with kicad-cli output; `kigen-erc --kicad` and `--compare` turn it on.
+
 ## Validation against KiCad
 
 Everything is checked against real KiCad 9 (`kicad-cli 9.0.9`), never against
 hand-written expectations.
 
-* `tests/fixtures/kicad/`: 28 small schematics, one per rule (wires,
+* `tests/fixtures/kicad/`: 29 small schematics, one per rule (wires,
   junctions, labels, power, rounding, orientations, multi-unit, De Morgan,
   hidden power and NC pins, STM32H753 alternate pin functions, escaping,
   hierarchy, multi-instance, buses, bus aliases). Each has a golden `.net`
-  exported by kicad-cli. Golden files are never edited by hand.
+  exported by kicad-cli, and `.erc.json`, kicad-cli's ERC report. Golden
+  files are never edited by hand.
 * `tests/test_kicad_golden.py` requires an exact match: net names, nodes,
-  pin functions and pin types.
-* `pytest -m kicad` re-exports every fixture with the installed kicad-cli to
-  check the stored golden files are still current. It is skipped when there is
+  pin functions and pin types. `tests/test_erc_golden.py` requires the same
+  ERC violations: type, severity, sheet and items.
+* `pytest -m kicad` re-exports every fixture (netlist and ERC) with the
+  installed kicad-cli to check the stored golden files are still current. It is skipped when there is
   no kicad-cli.
-* `tools/validate_against_kicad.py DIR`: runs the same check on any project.
-  On KiCad's own `demos/` (36 projects, up to 1800 nets and 4-level
-  hierarchies with bus aliases), every project is identical.
+* `tools/validate_against_kicad.py DIR [--erc]`: runs the same check on any
+  project. On KiCad's own `demos/` (36 projects, up to 1800 nets and 4-level
+  hierarchies with bus aliases), every netlist is identical, and with `--erc`
+  35 of 36 ERC reports are (see the known differences above).
 
 kicad-cli lookup order: the `KIGEN_KICAD_CLI` variable (a path, or
 `docker:kicad/kicad:9.0`), then `kicad-cli` on `PATH`, then the docker image
@@ -165,8 +235,9 @@ src/kigen/
   hierarchy.py       sheet tree and instances
   connectivity.py    KiCad 9 connectivity engine and diagnostics
   netlist.py         KiCad netlist reader, exporter-equivalent view, diff
-  kicad_cli.py       runs kicad-cli (native or docker)
-  cli.py             kigen-nets
+  erc.py             KiCad 9 electrical rules check, KiCad report comparison
+  kicad_cli.py       runs kicad-cli (native or docker): netlists, ERC reports
+  cli.py             kigen-nets, kigen-erc
 tools/               fixture builder and generator, demo validator, inspector
 tests/               unit tests plus golden tests against KiCad
 examples/            blank and minimal KiCad 9 schematics, KiGenTest
