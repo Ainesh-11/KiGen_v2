@@ -1,0 +1,141 @@
+(kicad_sch
+	(version 20250114)
+	(generator "eeschema")
+	(generator_version "9.0")
+	(uuid "16b4fce8-38b0-52cc-86fd-9b4a16ceffb3")
+	(paper "A4")
+	(lib_symbols
+		(symbol "Device:R"
+			(pin_numbers
+				(hide yes)
+			)
+			(pin_names
+				(offset 0)
+			)
+			(exclude_from_sim no)
+			(in_bom yes)
+			(on_board yes)
+			(property "Reference" "R"
+				(at 2.032 0 90)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Value" "R"
+				(at 0 0 90)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Footprint" ""
+				(at -1.778 0 90)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "Datasheet" "~"
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "Description" "Resistor"
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "ki_keywords" "R res resistor"
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "ki_fp_filters" "R_*"
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(symbol "R_0_1"
+				(rectangle
+					(start -1.016 -2.54)
+					(end 1.016 2.54)
+					(stroke
+						(width 0.254)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+			)
+			(symbol "R_1_1"
+				(pin passive line
+					(at 0 3.81 270)
+					(length 1.27)
+					(name "~"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "1"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin passive line
+					(at 0 -3.81 90)
+					(length 1.27)
+					(name "~"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "2"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+			)
+			(embedded_fonts no)
+		)
+	)
+	(symbol (lib_id "Device:R") (at 70 46.19 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "54e638f6-42f5-5459-b316-7e0b54ce4d9d") (property "Reference" "R1" (at 70 46.19 0) (effects (font (size 1.27 1.27)))) (property "Value" "1k" (at 70 46.19 0) (effects (font (size 1.27 1.27)))) (property "Footprint" "" (at 70 46.19 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Datasheet" "" (at 70 46.19 0) (effects (font (size 1.27 1.27)) (hide yes))) (pin "1" (uuid "c8834add-82cd-557d-94b2-f962095eeda9")) (pin "2" (uuid "1a3bf22a-b05c-57ef-867f-afa8dbba45cf")) (instances (project "hier_nested" (path "/16b4fce8-38b0-52cc-86fd-9b4a16ceffb3" (reference "R1") (unit 1)))))
+	(wire (pts (xy 70 50) (xy 100 50)) (stroke (width 0) (type default)) (uuid "1ba1cf31-681f-519f-ac19-9afa19d20ed1"))
+	(symbol (lib_id "Device:R") (at 70 56.19 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "adcb2744-392b-5531-90f8-38f027bf18f2") (property "Reference" "R2" (at 70 56.19 0) (effects (font (size 1.27 1.27)))) (property "Value" "1k" (at 70 56.19 0) (effects (font (size 1.27 1.27)))) (property "Footprint" "" (at 70 56.19 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Datasheet" "" (at 70 56.19 0) (effects (font (size 1.27 1.27)) (hide yes))) (pin "1" (uuid "d710e3fb-e1af-53d4-a1b7-bce3d7854864")) (pin "2" (uuid "19f16f66-38c3-56b8-b441-938303e632fe")) (instances (project "hier_nested" (path "/16b4fce8-38b0-52cc-86fd-9b4a16ceffb3" (reference "R2") (unit 1)))))
+	(wire (pts (xy 70 60) (xy 100 60)) (stroke (width 0) (type default)) (uuid "ddd5b784-b9da-5d05-b78d-d7ea267a793e"))
+	(label "TOP_N" (at 90 60 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "7437f93a-7867-5c72-8b4c-853d88cfc97a"))
+	(sheet (at 100 40) (size 30 30) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (stroke (width 0.1524) (type solid)) (fill (color 0 0 0 0.0000)) (uuid "06124fa5-2b71-57fc-8a7e-a2b52fd53e64") (property "Sheetname" "mid" (at 100 39.3 0) (effects (font (size 1.27 1.27)) (justify left bottom))) (property "Sheetfile" "mid.kicad_sch" (at 100 70.6 0) (effects (font (size 1.27 1.27)) (justify left top))) (pin "M" bidirectional (at 100 50 180) (uuid "9f7e873f-80ae-5a21-bf9a-f6e4930a3ae4") (effects (font (size 1.27 1.27)) (justify left))) (pin "N" bidirectional (at 100 60 180) (uuid "3395095a-f577-50d8-bbaf-2418375e14f0") (effects (font (size 1.27 1.27)) (justify left))) (instances (project "hier_nested" (path "/16b4fce8-38b0-52cc-86fd-9b4a16ceffb3" (page "2")))))
+	(sheet_instances (path "/" (page "1")))
+	(embedded_fonts no)
+)

@@ -1,0 +1,500 @@
+(kicad_sch
+	(version 20250114)
+	(generator "eeschema")
+	(generator_version "9.0")
+	(uuid "89a93c90-86d0-5ce2-82d5-ccc382164e84")
+	(paper "A4")
+	(lib_symbols
+		(symbol "Amplifier_Operational:LM2904"
+			(pin_names
+				(offset 0.127)
+			)
+			(exclude_from_sim no)
+			(in_bom yes)
+			(on_board yes)
+			(property "Reference" "U"
+				(at 0 5.08 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(justify left)
+				)
+			)
+			(property "Value" "LM2904"
+				(at 0 -5.08 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(justify left)
+				)
+			)
+			(property "Footprint" ""
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "Datasheet" "http://www.ti.com/lit/ds/symlink/lm358.pdf"
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "Description" "Dual Operational Amplifiers, DIP-8/SOIC-8/TSSOP-8/VSSOP-8"
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "ki_locked" ""
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "ki_keywords" "dual opamp"
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "ki_fp_filters" "SOIC*3.9x4.9mm*P1.27mm* DIP*W7.62mm* TO*99* OnSemi*Micro8* TSSOP*3x3mm*P0.65mm* TSSOP*4.4x3mm*P0.65mm* MSOP*3x3mm*P0.65mm* SSOP*3.9x4.9mm*P0.635mm* LFCSP*2x2mm*P0.5mm* *SIP* SOIC*5.3x6.2mm*P1.27mm*"
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(symbol "LM2904_1_1"
+				(polyline
+					(pts
+						(xy -5.08 5.08) (xy 5.08 0) (xy -5.08 -5.08) (xy -5.08 5.08)
+					)
+					(stroke
+						(width 0.254)
+						(type default)
+					)
+					(fill
+						(type background)
+					)
+				)
+				(pin input line
+					(at -7.62 2.54 0)
+					(length 2.54)
+					(name "+"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "3"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin input line
+					(at -7.62 -2.54 0)
+					(length 2.54)
+					(name "-"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "2"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin output line
+					(at 7.62 0 180)
+					(length 2.54)
+					(name "~"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "1"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+			)
+			(symbol "LM2904_2_1"
+				(polyline
+					(pts
+						(xy -5.08 5.08) (xy 5.08 0) (xy -5.08 -5.08) (xy -5.08 5.08)
+					)
+					(stroke
+						(width 0.254)
+						(type default)
+					)
+					(fill
+						(type background)
+					)
+				)
+				(pin input line
+					(at -7.62 2.54 0)
+					(length 2.54)
+					(name "+"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "5"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin input line
+					(at -7.62 -2.54 0)
+					(length 2.54)
+					(name "-"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "6"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin output line
+					(at 7.62 0 180)
+					(length 2.54)
+					(name "~"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "7"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+			)
+			(symbol "LM2904_3_1"
+				(pin power_in line
+					(at -2.54 7.62 270)
+					(length 3.81)
+					(name "V+"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "8"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin power_in line
+					(at -2.54 -7.62 90)
+					(length 3.81)
+					(name "V-"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "4"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+			)
+			(embedded_fonts no)
+		)
+		(symbol "power:+5V"
+			(power)
+			(pin_numbers
+				(hide yes)
+			)
+			(pin_names
+				(offset 0)
+				(hide yes)
+			)
+			(exclude_from_sim no)
+			(in_bom yes)
+			(on_board yes)
+			(property "Reference" "#PWR"
+				(at 0 -3.81 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "Value" "+5V"
+				(at 0 3.556 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Footprint" ""
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "Datasheet" ""
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "Description" "Power symbol creates a global label with name \"+5V\""
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "ki_keywords" "global power"
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(symbol "+5V_0_1"
+				(polyline
+					(pts
+						(xy -0.762 1.27) (xy 0 2.54)
+					)
+					(stroke
+						(width 0)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+				(polyline
+					(pts
+						(xy 0 2.54) (xy 0.762 1.27)
+					)
+					(stroke
+						(width 0)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+				(polyline
+					(pts
+						(xy 0 0) (xy 0 2.54)
+					)
+					(stroke
+						(width 0)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+			)
+			(symbol "+5V_1_1"
+				(pin power_in line
+					(at 0 0 90)
+					(length 0)
+					(name "~"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "1"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+			)
+			(embedded_fonts no)
+		)
+		(symbol "power:GND"
+			(power)
+			(pin_numbers
+				(hide yes)
+			)
+			(pin_names
+				(offset 0)
+				(hide yes)
+			)
+			(exclude_from_sim no)
+			(in_bom yes)
+			(on_board yes)
+			(property "Reference" "#PWR"
+				(at 0 -6.35 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "Value" "GND"
+				(at 0 -3.81 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Footprint" ""
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "Datasheet" ""
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "Description" "Power symbol creates a global label with name \"GND\" , ground"
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "ki_keywords" "global power"
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(symbol "GND_0_1"
+				(polyline
+					(pts
+						(xy 0 0) (xy 0 -1.27) (xy 1.27 -1.27) (xy 0 -2.54) (xy -1.27 -1.27) (xy 0 -1.27)
+					)
+					(stroke
+						(width 0)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+			)
+			(symbol "GND_1_1"
+				(pin power_in line
+					(at 0 0 270)
+					(length 0)
+					(name "~"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "1"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+			)
+			(embedded_fonts no)
+		)
+	)
+	(symbol (lib_id "Amplifier_Operational:LM2904") (at 50 50 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "11f3efae-837e-56e5-bc71-4090cc800896") (property "Reference" "U1" (at 50 50 0) (effects (font (size 1.27 1.27)))) (property "Value" "LM2904" (at 50 50 0) (effects (font (size 1.27 1.27)))) (property "Footprint" "" (at 50 50 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Datasheet" "" (at 50 50 0) (effects (font (size 1.27 1.27)) (hide yes)))  (instances (project "multi_unit" (path "/89a93c90-86d0-5ce2-82d5-ccc382164e84" (reference "U1") (unit 1)))))
+	(symbol (lib_id "Amplifier_Operational:LM2904") (at 100 50 0) (unit 2) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "53c7ed56-95a6-52bb-8322-95c415cd74c6") (property "Reference" "U1" (at 100 50 0) (effects (font (size 1.27 1.27)))) (property "Value" "LM2904" (at 100 50 0) (effects (font (size 1.27 1.27)))) (property "Footprint" "" (at 100 50 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Datasheet" "" (at 100 50 0) (effects (font (size 1.27 1.27)) (hide yes)))  (instances (project "multi_unit" (path "/89a93c90-86d0-5ce2-82d5-ccc382164e84" (reference "U1") (unit 2)))))
+	(symbol (lib_id "Amplifier_Operational:LM2904") (at 150 50 0) (unit 3) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "9905333e-953a-5aef-9d98-77c6763babbc") (property "Reference" "U1" (at 150 50 0) (effects (font (size 1.27 1.27)))) (property "Value" "LM2904" (at 150 50 0) (effects (font (size 1.27 1.27)))) (property "Footprint" "" (at 150 50 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Datasheet" "" (at 150 50 0) (effects (font (size 1.27 1.27)) (hide yes)))  (instances (project "multi_unit" (path "/89a93c90-86d0-5ce2-82d5-ccc382164e84" (reference "U1") (unit 3)))))
+	(symbol (lib_id "Amplifier_Operational:LM2904") (at 50 100 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "5853965c-5db1-547a-a72c-f85f6a95956e") (property "Reference" "U2" (at 50 100 0) (effects (font (size 1.27 1.27)))) (property "Value" "LM2904" (at 50 100 0) (effects (font (size 1.27 1.27)))) (property "Footprint" "" (at 50 100 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Datasheet" "" (at 50 100 0) (effects (font (size 1.27 1.27)) (hide yes)))  (instances (project "multi_unit" (path "/89a93c90-86d0-5ce2-82d5-ccc382164e84" (reference "U2") (unit 1)))))
+	(wire (pts (xy 57.62 50) (xy 92.38 47.46)) (stroke (width 0) (type default)) (uuid "417fcd8f-346e-52bb-931b-b5d697a8ca84"))
+	(symbol (lib_id "power:+5V") (at 147.46 42.38 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "093b86a0-96bf-5a2c-9a04-2eda5e377c4a") (property "Reference" "#PWR01" (at 147.46 42.38 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Value" "+5V" (at 147.46 42.38 0) (effects (font (size 1.27 1.27)))) (property "Footprint" "" (at 147.46 42.38 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Datasheet" "" (at 147.46 42.38 0) (effects (font (size 1.27 1.27)) (hide yes)))  (instances (project "multi_unit" (path "/89a93c90-86d0-5ce2-82d5-ccc382164e84" (reference "#PWR01") (unit 1)))))
+	(symbol (lib_id "power:GND") (at 147.46 57.62 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "ec384f52-cf41-550a-8b90-5b1a9b127020") (property "Reference" "#PWR02" (at 147.46 57.62 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Value" "GND" (at 147.46 57.62 0) (effects (font (size 1.27 1.27)))) (property "Footprint" "" (at 147.46 57.62 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Datasheet" "" (at 147.46 57.62 0) (effects (font (size 1.27 1.27)) (hide yes)))  (instances (project "multi_unit" (path "/89a93c90-86d0-5ce2-82d5-ccc382164e84" (reference "#PWR02") (unit 1)))))
+	(label "FEEDBACK" (at 92.38 52.54 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "109bbf66-7a0e-54f1-852e-4ed261852501"))
+	(label "FEEDBACK" (at 107.62 50 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "0139baea-6f1e-5af2-bb39-0534b36c659f"))
+	(sheet_instances (path "/" (page "1")))
+	(embedded_fonts no)
+)

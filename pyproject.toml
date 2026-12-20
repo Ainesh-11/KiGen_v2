@@ -1,22 +1,30 @@
-
 [build-system]
 requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "kigen"
-version = "0.1.0"
-description = "Programmatic KiCad 9 schematic generation framework"
+version = "0.2.0"
+description = "Programmatic KiCad 9 schematic analysis and generation framework"
+readme = "README.md"
 requires-python = ">=3.12"
-dependencies = [
-    "lark",
-    "rich",
-]
+# The core library is pure Python with no runtime dependencies.
+dependencies = []
 
 [project.optional-dependencies]
 dev = [
-    "pytest",
+    "pytest>=8",
 ]
+
+[project.scripts]
+kigen-nets = "kigen.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["src"]
+markers = [
+    "kicad: needs a real kicad-cli (set KIGEN_KICAD_CLI, or have kicad-cli / docker kicad/kicad:9.0 available)",
+]

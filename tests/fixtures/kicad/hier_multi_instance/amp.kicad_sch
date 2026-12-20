@@ -1,0 +1,246 @@
+(kicad_sch
+	(version 20250114)
+	(generator "eeschema")
+	(generator_version "9.0")
+	(uuid "85c718d3-6a4f-5ca9-8caf-228b9bb0ae78")
+	(paper "A4")
+	(lib_symbols
+		(symbol "Device:R"
+			(pin_numbers
+				(hide yes)
+			)
+			(pin_names
+				(offset 0)
+			)
+			(exclude_from_sim no)
+			(in_bom yes)
+			(on_board yes)
+			(property "Reference" "R"
+				(at 2.032 0 90)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Value" "R"
+				(at 0 0 90)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Footprint" ""
+				(at -1.778 0 90)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "Datasheet" "~"
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "Description" "Resistor"
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "ki_keywords" "R res resistor"
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "ki_fp_filters" "R_*"
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(symbol "R_0_1"
+				(rectangle
+					(start -1.016 -2.54)
+					(end 1.016 2.54)
+					(stroke
+						(width 0.254)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+			)
+			(symbol "R_1_1"
+				(pin passive line
+					(at 0 3.81 270)
+					(length 1.27)
+					(name "~"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "1"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin passive line
+					(at 0 -3.81 90)
+					(length 1.27)
+					(name "~"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "2"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+			)
+			(embedded_fonts no)
+		)
+		(symbol "power:GND"
+			(power)
+			(pin_numbers
+				(hide yes)
+			)
+			(pin_names
+				(offset 0)
+				(hide yes)
+			)
+			(exclude_from_sim no)
+			(in_bom yes)
+			(on_board yes)
+			(property "Reference" "#PWR"
+				(at 0 -6.35 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "Value" "GND"
+				(at 0 -3.81 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Footprint" ""
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "Datasheet" ""
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "Description" "Power symbol creates a global label with name \"GND\" , ground"
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "ki_keywords" "global power"
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(symbol "GND_0_1"
+				(polyline
+					(pts
+						(xy 0 0) (xy 0 -1.27) (xy 1.27 -1.27) (xy 0 -2.54) (xy -1.27 -1.27) (xy 0 -1.27)
+					)
+					(stroke
+						(width 0)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+			)
+			(symbol "GND_1_1"
+				(pin power_in line
+					(at 0 0 270)
+					(length 0)
+					(name "~"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "1"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+			)
+			(embedded_fonts no)
+		)
+	)
+	(symbol (lib_id "Device:R") (at 60 60 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "7ef09887-069e-531d-923e-837237ac7a3b") (property "Reference" "R101" (at 60 60 0) (effects (font (size 1.27 1.27)))) (property "Value" "10k" (at 60 60 0) (effects (font (size 1.27 1.27)))) (property "Footprint" "" (at 60 60 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Datasheet" "" (at 60 60 0) (effects (font (size 1.27 1.27)) (hide yes))) (pin "1" (uuid "591adc95-b490-544d-b489-01d401a468ab")) (pin "2" (uuid "45dba4e6-91ec-5c06-9882-273d9e8e1fa1")) (instances (project "hier_multi_instance" (path "/6ea0f327-009c-5a26-8056-9a20954b2a86/a40de4a8-4ae5-57e6-b763-7984896bc8d3" (reference "R101") (unit 1)) (path "/6ea0f327-009c-5a26-8056-9a20954b2a86/9cfcfc0d-1ecd-564b-a785-b6d503265ec5" (reference "R201") (unit 1)))))
+	(symbol (lib_id "Device:R") (at 90 67.62 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "4784a606-8f8c-5107-b625-22ffc23a3704") (property "Reference" "R102" (at 90 67.62 0) (effects (font (size 1.27 1.27)))) (property "Value" "10k" (at 90 67.62 0) (effects (font (size 1.27 1.27)))) (property "Footprint" "" (at 90 67.62 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Datasheet" "" (at 90 67.62 0) (effects (font (size 1.27 1.27)) (hide yes))) (pin "1" (uuid "ed8d9d5c-ab51-5476-942c-6980b5423dbb")) (pin "2" (uuid "1e51941b-4797-5302-bad9-85a3ace7406c")) (instances (project "hier_multi_instance" (path "/6ea0f327-009c-5a26-8056-9a20954b2a86/a40de4a8-4ae5-57e6-b763-7984896bc8d3" (reference "R102") (unit 1)) (path "/6ea0f327-009c-5a26-8056-9a20954b2a86/9cfcfc0d-1ecd-564b-a785-b6d503265ec5" (reference "R202") (unit 1)))))
+	(wire (pts (xy 40 56.19) (xy 60 56.19)) (stroke (width 0) (type default)) (uuid "70f0558e-abc7-5382-ae54-af68a4688c9b"))
+	(hierarchical_label "IN" (shape input) (at 40 56.19 180) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "3583553b-a9ff-54b7-9c23-d7e2ec261f42"))
+	(wire (pts (xy 60 63.81) (xy 90 63.81)) (stroke (width 0) (type default)) (uuid "a5134761-ae02-5d1b-b207-da9e26deaea4"))
+	(label "MID" (at 60 63.81 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "3d17d668-4408-57c7-9f12-07c7abf4465e"))
+	(symbol (lib_id "power:GND") (at 90 71.43 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "e8fabc49-06e6-5e2c-91e2-e095c51a90db") (property "Reference" "#PWR0101" (at 90 71.43 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Value" "GND" (at 90 71.43 0) (effects (font (size 1.27 1.27)))) (property "Footprint" "" (at 90 71.43 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Datasheet" "" (at 90 71.43 0) (effects (font (size 1.27 1.27)) (hide yes)))  (instances (project "hier_multi_instance" (path "/6ea0f327-009c-5a26-8056-9a20954b2a86/a40de4a8-4ae5-57e6-b763-7984896bc8d3" (reference "#PWR0101") (unit 1)) (path "/6ea0f327-009c-5a26-8056-9a20954b2a86/9cfcfc0d-1ecd-564b-a785-b6d503265ec5" (reference "#PWR0101") (unit 1)))))
+	(symbol (lib_id "Device:R") (at 120 60 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "98c86c29-f85f-57e9-a136-269d06d2f8d1") (property "Reference" "R103" (at 120 60 0) (effects (font (size 1.27 1.27)))) (property "Value" "10k" (at 120 60 0) (effects (font (size 1.27 1.27)))) (property "Footprint" "" (at 120 60 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Datasheet" "" (at 120 60 0) (effects (font (size 1.27 1.27)) (hide yes))) (pin "1" (uuid "030a64ab-7989-59b6-a917-694bb9defacb")) (pin "2" (uuid "b61ddb10-4280-5073-93f1-9455168dd305")) (instances (project "hier_multi_instance" (path "/6ea0f327-009c-5a26-8056-9a20954b2a86/a40de4a8-4ae5-57e6-b763-7984896bc8d3" (reference "R103") (unit 1)) (path "/6ea0f327-009c-5a26-8056-9a20954b2a86/9cfcfc0d-1ecd-564b-a785-b6d503265ec5" (reference "R203") (unit 1)))))
+	(wire (pts (xy 120 56.19) (xy 125.08 56.19)) (stroke (width 0) (type default)) (uuid "a55c067d-c71b-5b81-a534-4968c3e7dc25"))
+	(global_label "VREF" (shape bidirectional) (at 125.08 56.19 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "706bf6c8-b4ef-5156-a275-ef3685f5e1cd"))
+	(symbol (lib_id "power:GND") (at 120 63.81 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "ef83aec3-74e4-599b-8f5d-f6b90d4a5f03") (property "Reference" "#PWR0102" (at 120 63.81 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Value" "GND" (at 120 63.81 0) (effects (font (size 1.27 1.27)))) (property "Footprint" "" (at 120 63.81 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Datasheet" "" (at 120 63.81 0) (effects (font (size 1.27 1.27)) (hide yes)))  (instances (project "hier_multi_instance" (path "/6ea0f327-009c-5a26-8056-9a20954b2a86/a40de4a8-4ae5-57e6-b763-7984896bc8d3" (reference "#PWR0102") (unit 1)) (path "/6ea0f327-009c-5a26-8056-9a20954b2a86/9cfcfc0d-1ecd-564b-a785-b6d503265ec5" (reference "#PWR0102") (unit 1)))))
+	(embedded_fonts no)
+)

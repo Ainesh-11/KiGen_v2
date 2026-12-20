@@ -1,0 +1,141 @@
+(kicad_sch
+	(version 20250114)
+	(generator "eeschema")
+	(generator_version "9.0")
+	(uuid "78d686d1-6ebf-503a-b9d5-46d6cfec0909")
+	(paper "A4")
+	(lib_symbols
+		(symbol "Device:R"
+			(pin_numbers
+				(hide yes)
+			)
+			(pin_names
+				(offset 0)
+			)
+			(exclude_from_sim no)
+			(in_bom yes)
+			(on_board yes)
+			(property "Reference" "R"
+				(at 2.032 0 90)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Value" "R"
+				(at 0 0 90)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Footprint" ""
+				(at -1.778 0 90)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "Datasheet" "~"
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "Description" "Resistor"
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "ki_keywords" "R res resistor"
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "ki_fp_filters" "R_*"
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(symbol "R_0_1"
+				(rectangle
+					(start -1.016 -2.54)
+					(end 1.016 2.54)
+					(stroke
+						(width 0.254)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+			)
+			(symbol "R_1_1"
+				(pin passive line
+					(at 0 3.81 270)
+					(length 1.27)
+					(name "~"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "1"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin passive line
+					(at 0 -3.81 90)
+					(length 1.27)
+					(name "~"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "2"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+			)
+			(embedded_fonts no)
+		)
+	)
+	(symbol (lib_id "Device:R") (at 50 50 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "9e239b30-b846-55fa-b292-d9ab01f11ec9") (property "Reference" "R1" (at 50 50 0) (effects (font (size 1.27 1.27)))) (property "Value" "1k" (at 50 50 0) (effects (font (size 1.27 1.27)))) (property "Footprint" "" (at 50 50 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Datasheet" "" (at 50 50 0) (effects (font (size 1.27 1.27)) (hide yes))) (pin "1" (uuid "b8f4ab06-cb38-5a71-9d05-bc28f631c288")) (pin "2" (uuid "23c16cdc-4992-5af8-9387-e750e3c9d849")) (instances (project "cli_tee_junction_unsplit" (path "/78d686d1-6ebf-503a-b9d5-46d6cfec0909" (reference "R1") (unit 1)))))
+	(symbol (lib_id "Device:R") (at 80 50 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "fe6f6952-0e7b-53fb-9cd0-88b25dcdc3c7") (property "Reference" "R2" (at 80 50 0) (effects (font (size 1.27 1.27)))) (property "Value" "1k" (at 80 50 0) (effects (font (size 1.27 1.27)))) (property "Footprint" "" (at 80 50 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Datasheet" "" (at 80 50 0) (effects (font (size 1.27 1.27)) (hide yes))) (pin "1" (uuid "b948125c-9bc1-5c33-85a0-3486bdc137b9")) (pin "2" (uuid "a67b5844-5646-51d3-94c6-f8864237e764")) (instances (project "cli_tee_junction_unsplit" (path "/78d686d1-6ebf-503a-b9d5-46d6cfec0909" (reference "R2") (unit 1)))))
+	(symbol (lib_id "Device:R") (at 65 70 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "cdb7d650-7eda-5274-9a06-58461bdb6377") (property "Reference" "R3" (at 65 70 0) (effects (font (size 1.27 1.27)))) (property "Value" "1k" (at 65 70 0) (effects (font (size 1.27 1.27)))) (property "Footprint" "" (at 65 70 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Datasheet" "" (at 65 70 0) (effects (font (size 1.27 1.27)) (hide yes))) (pin "1" (uuid "964f1e21-aaeb-5438-b560-7cc05ed2f04c")) (pin "2" (uuid "24e62bba-1008-5f3a-b20e-040260c63633")) (instances (project "cli_tee_junction_unsplit" (path "/78d686d1-6ebf-503a-b9d5-46d6cfec0909" (reference "R3") (unit 1)))))
+	(wire (pts (xy 50 53.81) (xy 80 53.81)) (stroke (width 0) (type default)) (uuid "50d241bf-558a-57c1-8d5d-8641b9016462"))
+	(wire (pts (xy 65 53.81) (xy 65 66.19)) (stroke (width 0) (type default)) (uuid "56f6dad5-7a80-5d96-a25d-8bb34b5ceaeb"))
+	(junction (at 65 53.81) (diameter 0) (color 0 0 0 0) (uuid "55b916e5-a3a9-50c5-a1d4-be5faabda4e8"))
+	(sheet_instances (path "/" (page "1")))
+	(embedded_fonts no)
+)

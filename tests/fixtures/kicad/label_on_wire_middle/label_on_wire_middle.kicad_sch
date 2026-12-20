@@ -1,0 +1,142 @@
+(kicad_sch
+	(version 20250114)
+	(generator "eeschema")
+	(generator_version "9.0")
+	(uuid "5a3d1564-a15a-592a-bf97-d684013e40ff")
+	(paper "A4")
+	(lib_symbols
+		(symbol "Device:R"
+			(pin_numbers
+				(hide yes)
+			)
+			(pin_names
+				(offset 0)
+			)
+			(exclude_from_sim no)
+			(in_bom yes)
+			(on_board yes)
+			(property "Reference" "R"
+				(at 2.032 0 90)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Value" "R"
+				(at 0 0 90)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Footprint" ""
+				(at -1.778 0 90)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "Datasheet" "~"
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "Description" "Resistor"
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "ki_keywords" "R res resistor"
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "ki_fp_filters" "R_*"
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(symbol "R_0_1"
+				(rectangle
+					(start -1.016 -2.54)
+					(end 1.016 2.54)
+					(stroke
+						(width 0.254)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+			)
+			(symbol "R_1_1"
+				(pin passive line
+					(at 0 3.81 270)
+					(length 1.27)
+					(name "~"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "1"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin passive line
+					(at 0 -3.81 90)
+					(length 1.27)
+					(name "~"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "2"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+			)
+			(embedded_fonts no)
+		)
+	)
+	(symbol (lib_id "Device:R") (at 50 50 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "da35090c-fb61-50ba-a770-c8757a9239db") (property "Reference" "R1" (at 50 50 0) (effects (font (size 1.27 1.27)))) (property "Value" "1k" (at 50 50 0) (effects (font (size 1.27 1.27)))) (property "Footprint" "" (at 50 50 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Datasheet" "" (at 50 50 0) (effects (font (size 1.27 1.27)) (hide yes))) (pin "1" (uuid "0f712791-622b-564a-9900-6823ee571d16")) (pin "2" (uuid "0135553f-86ba-54d0-8597-c6a8778b3683")) (instances (project "label_on_wire_middle" (path "/5a3d1564-a15a-592a-bf97-d684013e40ff" (reference "R1") (unit 1)))))
+	(symbol (lib_id "Device:R") (at 80 50 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "4e53d014-589e-5136-8ae0-26328b423db8") (property "Reference" "R2" (at 80 50 0) (effects (font (size 1.27 1.27)))) (property "Value" "1k" (at 80 50 0) (effects (font (size 1.27 1.27)))) (property "Footprint" "" (at 80 50 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Datasheet" "" (at 80 50 0) (effects (font (size 1.27 1.27)) (hide yes))) (pin "1" (uuid "e8da419d-28fe-5ce8-82b9-378f9ed8f64d")) (pin "2" (uuid "4d50883e-ea77-5e21-853d-f83b600d85bd")) (instances (project "label_on_wire_middle" (path "/5a3d1564-a15a-592a-bf97-d684013e40ff" (reference "R2") (unit 1)))))
+	(symbol (lib_id "Device:R") (at 110 50 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "9f006b98-6a50-5703-930d-7939e2597e9b") (property "Reference" "R3" (at 110 50 0) (effects (font (size 1.27 1.27)))) (property "Value" "1k" (at 110 50 0) (effects (font (size 1.27 1.27)))) (property "Footprint" "" (at 110 50 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Datasheet" "" (at 110 50 0) (effects (font (size 1.27 1.27)) (hide yes))) (pin "1" (uuid "19de2ad0-d808-52ff-bc44-39ce1a9a603e")) (pin "2" (uuid "0895cec9-643f-5de4-bd9f-f9505cb1ca2b")) (instances (project "label_on_wire_middle" (path "/5a3d1564-a15a-592a-bf97-d684013e40ff" (reference "R3") (unit 1)))))
+	(wire (pts (xy 50 53.81) (xy 80 53.81)) (stroke (width 0) (type default)) (uuid "ac36c60c-94bf-5b76-93c5-1700e74f66aa"))
+	(label "MID" (at 65 53.81 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "2d80ccef-4883-5aa0-996d-e1e0bc232ef9"))
+	(wire (pts (xy 110 53.81) (xy 120 53.81)) (stroke (width 0) (type default)) (uuid "ff824d7d-27d0-5036-8fb5-4534c8763cfb"))
+	(label "MID" (at 115 53.81 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "778d4c67-820f-5099-b2db-7518dd8afb8f"))
+	(sheet_instances (path "/" (page "1")))
+	(embedded_fonts no)
+)

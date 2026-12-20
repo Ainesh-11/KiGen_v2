@@ -1,0 +1,166 @@
+(kicad_sch
+	(version 20250114)
+	(generator "eeschema")
+	(generator_version "9.0")
+	(uuid "801bb816-b9eb-5ef6-8196-cba917b1c65c")
+	(paper "A4")
+	(lib_symbols
+		(symbol "Device:R"
+			(pin_numbers
+				(hide yes)
+			)
+			(pin_names
+				(offset 0)
+			)
+			(exclude_from_sim no)
+			(in_bom yes)
+			(on_board yes)
+			(property "Reference" "R"
+				(at 2.032 0 90)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Value" "R"
+				(at 0 0 90)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Footprint" ""
+				(at -1.778 0 90)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "Datasheet" "~"
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "Description" "Resistor"
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "ki_keywords" "R res resistor"
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "ki_fp_filters" "R_*"
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(symbol "R_0_1"
+				(rectangle
+					(start -1.016 -2.54)
+					(end 1.016 2.54)
+					(stroke
+						(width 0.254)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+			)
+			(symbol "R_1_1"
+				(pin passive line
+					(at 0 3.81 270)
+					(length 1.27)
+					(name "~"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "1"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin passive line
+					(at 0 -3.81 90)
+					(length 1.27)
+					(name "~"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "2"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+			)
+			(embedded_fonts no)
+		)
+	)
+	(bus (pts (xy 40 30) (xy 160 30)) (stroke (width 0) (type default)) (uuid "5081e541-7e8f-5808-a550-3b3d8ddd15bb"))
+	(label "D[0..3]" (at 45 30 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "060e01e6-b930-5162-a8a9-0dbca9320edc"))
+	(bus_entry (at 60 30) (size 2.54 2.54) (stroke (width 0) (type default)) (uuid "2721f1e8-68cc-52ad-9cc1-9dc0d2ce0bf9"))
+	(symbol (lib_id "Device:R") (at 62.54 40 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "47639de1-467a-5ae9-bfee-2d308b840d55") (property "Reference" "R1" (at 62.54 40 0) (effects (font (size 1.27 1.27)))) (property "Value" "1k" (at 62.54 40 0) (effects (font (size 1.27 1.27)))) (property "Footprint" "" (at 62.54 40 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Datasheet" "" (at 62.54 40 0) (effects (font (size 1.27 1.27)) (hide yes))) (pin "1" (uuid "cb423777-996a-536a-ad8f-19edccf8a0fa")) (pin "2" (uuid "16081fda-459d-589a-b9da-9f8959f8c741")) (instances (project "bus_vector_and_group" (path "/801bb816-b9eb-5ef6-8196-cba917b1c65c" (reference "R1") (unit 1)))))
+	(wire (pts (xy 62.54 32.54) (xy 62.54 36.19)) (stroke (width 0) (type default)) (uuid "ad812ddd-9f5b-5cd8-bb5f-f71b49b108ca"))
+	(label "D0" (at 62.54 34 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "04025924-930e-5b76-93e7-3157cfeb6331"))
+	(bus_entry (at 85 30) (size 2.54 2.54) (stroke (width 0) (type default)) (uuid "938f4ab4-486a-5a86-8126-4d97b12e25e0"))
+	(symbol (lib_id "Device:R") (at 87.54 40 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "414a6d0d-2652-5468-928f-82f4eab0c4fa") (property "Reference" "R2" (at 87.54 40 0) (effects (font (size 1.27 1.27)))) (property "Value" "1k" (at 87.54 40 0) (effects (font (size 1.27 1.27)))) (property "Footprint" "" (at 87.54 40 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Datasheet" "" (at 87.54 40 0) (effects (font (size 1.27 1.27)) (hide yes))) (pin "1" (uuid "72ea4b8c-2650-5eb4-be0a-3847f2b034ac")) (pin "2" (uuid "2469ec62-4d8e-5479-8d56-fe111d4bb14e")) (instances (project "bus_vector_and_group" (path "/801bb816-b9eb-5ef6-8196-cba917b1c65c" (reference "R2") (unit 1)))))
+	(wire (pts (xy 87.54 32.54) (xy 87.54 36.19)) (stroke (width 0) (type default)) (uuid "ad66f6f8-be52-52d6-98df-d2cd5755a006"))
+	(label "D1" (at 87.54 34 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "2b74f194-db31-55f8-ad49-2cf82d97a4e8"))
+	(bus_entry (at 110 30) (size 2.54 2.54) (stroke (width 0) (type default)) (uuid "140f18e5-d027-54b5-bfa8-80117b353f1a"))
+	(symbol (lib_id "Device:R") (at 112.54 40 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "df0e46b4-d2bd-5a22-817b-0a83bd9cf50b") (property "Reference" "R3" (at 112.54 40 0) (effects (font (size 1.27 1.27)))) (property "Value" "1k" (at 112.54 40 0) (effects (font (size 1.27 1.27)))) (property "Footprint" "" (at 112.54 40 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Datasheet" "" (at 112.54 40 0) (effects (font (size 1.27 1.27)) (hide yes))) (pin "1" (uuid "812ee6a9-f546-56ba-8eed-254c6d76d85c")) (pin "2" (uuid "adde39ad-a54c-5e6b-849e-5478621ea610")) (instances (project "bus_vector_and_group" (path "/801bb816-b9eb-5ef6-8196-cba917b1c65c" (reference "R3") (unit 1)))))
+	(wire (pts (xy 112.54 32.54) (xy 112.54 36.19)) (stroke (width 0) (type default)) (uuid "c06a3345-5b9c-5ae2-bc4f-e19f38202cc7"))
+	(label "D2" (at 112.54 34 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "8ad6c8d5-5053-5b25-a730-9e71ad4ff17b"))
+	(bus_entry (at 135 30) (size 2.54 2.54) (stroke (width 0) (type default)) (uuid "a23aa23f-1c4f-519f-a488-ccb726fefd9d"))
+	(symbol (lib_id "Device:R") (at 137.54 40 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "142ac73a-6d2f-59fe-82b1-2094e7d19278") (property "Reference" "R4" (at 137.54 40 0) (effects (font (size 1.27 1.27)))) (property "Value" "1k" (at 137.54 40 0) (effects (font (size 1.27 1.27)))) (property "Footprint" "" (at 137.54 40 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Datasheet" "" (at 137.54 40 0) (effects (font (size 1.27 1.27)) (hide yes))) (pin "1" (uuid "85c9f077-17ed-5e4b-a66d-5730eb7ce3e8")) (pin "2" (uuid "ff1227d1-6d41-54d6-a7ee-64102036a18d")) (instances (project "bus_vector_and_group" (path "/801bb816-b9eb-5ef6-8196-cba917b1c65c" (reference "R4") (unit 1)))))
+	(wire (pts (xy 137.54 32.54) (xy 137.54 36.19)) (stroke (width 0) (type default)) (uuid "183044a8-a1df-5d96-91dd-2422101d7fee"))
+	(symbol (lib_id "Device:R") (at 60 80 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "a3acd1c4-0a47-520b-af0d-aa48fa4bf17e") (property "Reference" "R11" (at 60 80 0) (effects (font (size 1.27 1.27)))) (property "Value" "1k" (at 60 80 0) (effects (font (size 1.27 1.27)))) (property "Footprint" "" (at 60 80 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Datasheet" "" (at 60 80 0) (effects (font (size 1.27 1.27)) (hide yes))) (pin "1" (uuid "734a34d5-394e-5679-b7cf-b0e23e1a6425")) (pin "2" (uuid "1738e5a1-2692-5353-a9ca-6dc16e0982ec")) (instances (project "bus_vector_and_group" (path "/801bb816-b9eb-5ef6-8196-cba917b1c65c" (reference "R11") (unit 1)))))
+	(wire (pts (xy 60 83.81) (xy 65.08 83.81)) (stroke (width 0) (type default)) (uuid "51596543-397d-55c0-8aae-a62281a1328b"))
+	(label "D0" (at 65.08 83.81 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "f29141df-9d0d-53bd-a58c-49a1dfa6e27a"))
+	(symbol (lib_id "Device:R") (at 85 80 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "66a70842-b393-5913-830e-6d9c34ae0309") (property "Reference" "R12" (at 85 80 0) (effects (font (size 1.27 1.27)))) (property "Value" "1k" (at 85 80 0) (effects (font (size 1.27 1.27)))) (property "Footprint" "" (at 85 80 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Datasheet" "" (at 85 80 0) (effects (font (size 1.27 1.27)) (hide yes))) (pin "1" (uuid "2b014b26-c870-521b-8e5b-1353d2d26980")) (pin "2" (uuid "c1c459df-89bf-567c-86e8-4ab854d8d03e")) (instances (project "bus_vector_and_group" (path "/801bb816-b9eb-5ef6-8196-cba917b1c65c" (reference "R12") (unit 1)))))
+	(wire (pts (xy 85 83.81) (xy 90.08 83.81)) (stroke (width 0) (type default)) (uuid "eba9a550-33b4-58e1-bf6d-0d8c27cc1149"))
+	(label "D1" (at 90.08 83.81 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "8d530d87-d2e8-5454-b8af-383c7bb3f77e"))
+	(bus (pts (xy 40 110) (xy 160 110)) (stroke (width 0) (type default)) (uuid "91e048f4-56df-5aad-b75e-69e1100f05ff"))
+	(label "CTRL{CLK EN}" (at 45 110 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "8903c61e-0c2a-5f0e-aa66-390b48aa9d44"))
+	(symbol (lib_id "Device:R") (at 60 120 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "95c6bcc4-dcf0-59b5-9235-815da4b4653a") (property "Reference" "R21" (at 60 120 0) (effects (font (size 1.27 1.27)))) (property "Value" "1k" (at 60 120 0) (effects (font (size 1.27 1.27)))) (property "Footprint" "" (at 60 120 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Datasheet" "" (at 60 120 0) (effects (font (size 1.27 1.27)) (hide yes))) (pin "1" (uuid "df2476a8-4a9e-501d-8a00-7262c1fe0e99")) (pin "2" (uuid "0b012fd2-114e-5dfe-b5e2-5ce3904ca3b6")) (instances (project "bus_vector_and_group" (path "/801bb816-b9eb-5ef6-8196-cba917b1c65c" (reference "R21") (unit 1)))))
+	(wire (pts (xy 60 123.81) (xy 65.08 123.81)) (stroke (width 0) (type default)) (uuid "3adc1175-4b47-53ef-9802-02d5266d5adc"))
+	(label "CTRL.CLK" (at 65.08 123.81 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "5fbf64ab-e310-5cd4-a87e-aec95add8ded"))
+	(symbol (lib_id "Device:R") (at 90 120 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "9f9bf1b7-13df-5a8f-8dbc-03c164a74353") (property "Reference" "R22" (at 90 120 0) (effects (font (size 1.27 1.27)))) (property "Value" "1k" (at 90 120 0) (effects (font (size 1.27 1.27)))) (property "Footprint" "" (at 90 120 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Datasheet" "" (at 90 120 0) (effects (font (size 1.27 1.27)) (hide yes))) (pin "1" (uuid "fce2cfd4-1847-5808-9b91-db71b8cbfaf0")) (pin "2" (uuid "0e6dcc31-c62f-52f8-83bb-ee12beb93c0a")) (instances (project "bus_vector_and_group" (path "/801bb816-b9eb-5ef6-8196-cba917b1c65c" (reference "R22") (unit 1)))))
+	(wire (pts (xy 90 123.81) (xy 95.08 123.81)) (stroke (width 0) (type default)) (uuid "d3898d13-cafd-5497-82cb-271c83e7df2f"))
+	(label "CTRL.CLK" (at 95.08 123.81 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "50d1e320-63ab-5b31-9683-6fedca14d714"))
+	(sheet_instances (path "/" (page "1")))
+	(embedded_fonts no)
+)

@@ -1,0 +1,102 @@
+"""Run the real KiCad ``kicad-cli`` to produce reference netlists.
+
+KiGen's connectivity engine is validated against KiCad itself: whatever
+``kicad-cli sch export netlist`` says is connected is the ground truth.
+``kigen-nets --kicad design.kicad_sch`` uses this to check any schematic.
+
+Resolution order for the KiCad executable:
+
+1. ``KIGEN_KICAD_CLI`` environment variable.  Either a path to
+   ``kicad-cli`` or ``docker:<image>`` (e.g. ``docker:kicad/kicad:9.0``).
+2. ``kicad-cli`` on ``PATH``.
+3. Docker with the ``kicad/kicad:9.0`` image already pulled.
+"""
+
+from __future__ import annotations
+
+import os
+import shutil
+import subprocess
+from pathlib import Path
+
+DEFAULT_IMAGE = "kicad/kicad:9.0"
+
+
+def _docker_image_available(image: str) -> bool:
+    if shutil.which("docker") is None:
+        return False
+
+    result = subprocess.run(
+        ["docker", "image", "inspect", image],
+        capture_output=True,
+        check=False,
+    )
+    return result.returncode == 0
+
+
+def find_kicad_cli() -> str | None:
+    """Return ``"<path>"`` or ``"docker:<image>"``, or ``None``."""
+    configured = os.environ.get("KIGEN_KICAD_CLI")
+
+    if configured:
+        return configured
+
+    native = shutil.which("kicad-cli")
+
+    if native:
+        return native
+
+    if _docker_image_available(DEFAULT_IMAGE):
+        return f"docker:{DEFAULT_IMAGE}"
+
+    return None
+
+
+def _run(cli: str, args: list[str], workdir: Path) -> subprocess.CompletedProcess:
+    if cli.startswith("docker:"):
+        image = cli.removeprefix("docker:")
+        command = [
+            "docker", "run", "--rm", "-u", "root",
+            "-v", f"{workdir.resolve()}:/w", "-w", "/w",
+            image, "kicad-cli", *args,
+        ]
+    else:
+        command = [cli, *args]
+
+    return subprocess.run(command, cwd=workdir, capture_output=True, text=True, check=False)
+
+
+def export_netlist(schematic: Path, output: Path | None = None, cli: str | None = None) -> Path:
+    """Export a KiCad s-expression netlist for ``schematic``.
+
+    The schematic's directory is used as the working directory so that
+    sub-sheet file references resolve exactly as they do in KiCad.
+    """
+    cli = cli or find_kicad_cli()
+
+    if cli is None:
+        raise RuntimeError("kicad-cli not found (set KIGEN_KICAD_CLI)")
+
+    schematic = Path(schematic).resolve()
+    workdir = schematic.parent
+    output = Path(output).resolve() if output else schematic.with_suffix(".net")
+
+    # Inside docker only the schematic directory is mounted, so write the
+    # netlist there first and move it afterwards.
+    temp_name = schematic.stem + ".kigen-oracle.net"
+    result = _run(
+        cli,
+        ["sch", "export", "netlist", "--format", "kicadsexpr", "-o", temp_name, schematic.name],
+        workdir,
+    )
+    produced = workdir / temp_name
+
+    if result.returncode != 0 or not produced.exists():
+        raise RuntimeError(
+            f"kicad-cli failed for {schematic}:\n{result.stdout}\n{result.stderr}"
+        )
+
+    if produced != output:
+        shutil.move(str(produced), output)
+
+    return output

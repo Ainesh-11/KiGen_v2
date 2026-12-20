@@ -1,0 +1,162 @@
+(kicad_sch
+	(version 20250114)
+	(generator "eeschema")
+	(generator_version "9.0")
+	(uuid "4ea09111-166d-5c32-88f1-115442956590")
+	(paper "A4")
+	(lib_symbols
+		(symbol "Device:R"
+			(pin_numbers
+				(hide yes)
+			)
+			(pin_names
+				(offset 0)
+			)
+			(exclude_from_sim no)
+			(in_bom yes)
+			(on_board yes)
+			(property "Reference" "R"
+				(at 2.032 0 90)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Value" "R"
+				(at 0 0 90)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Footprint" ""
+				(at -1.778 0 90)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "Datasheet" "~"
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "Description" "Resistor"
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "ki_keywords" "R res resistor"
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "ki_fp_filters" "R_*"
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(symbol "R_0_1"
+				(rectangle
+					(start -1.016 -2.54)
+					(end 1.016 2.54)
+					(stroke
+						(width 0.254)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+			)
+			(symbol "R_1_1"
+				(pin passive line
+					(at 0 3.81 270)
+					(length 1.27)
+					(name "~"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "1"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin passive line
+					(at 0 -3.81 90)
+					(length 1.27)
+					(name "~"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "2"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+			)
+			(embedded_fonts no)
+		)
+	)
+	(symbol (lib_id "Device:R") (at 30 50 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "5969eb10-04d9-51e5-8cb1-b574823eb6f7") (property "Reference" "R1" (at 30 50 0) (effects (font (size 1.27 1.27)))) (property "Value" "1k" (at 30 50 0) (effects (font (size 1.27 1.27)))) (property "Footprint" "" (at 30 50 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Datasheet" "" (at 30 50 0) (effects (font (size 1.27 1.27)) (hide yes))) (pin "1" (uuid "2506d63f-2574-5be0-8cb5-8121ef4c4dcd")) (pin "2" (uuid "ac335dd3-c9d5-55d4-9337-6cc1f60cf727")) (instances (project "label_merging" (path "/4ea09111-166d-5c32-88f1-115442956590" (reference "R1") (unit 1)))))
+	(symbol (lib_id "Device:R") (at 55 50 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "7ace3693-7e87-54b4-83b9-c26874a6a45e") (property "Reference" "R2" (at 55 50 0) (effects (font (size 1.27 1.27)))) (property "Value" "1k" (at 55 50 0) (effects (font (size 1.27 1.27)))) (property "Footprint" "" (at 55 50 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Datasheet" "" (at 55 50 0) (effects (font (size 1.27 1.27)) (hide yes))) (pin "1" (uuid "6c1a0cc9-b68d-501b-9420-642ffc84b32b")) (pin "2" (uuid "260d8f55-1d60-5b2f-9ae4-197d85b493b2")) (instances (project "label_merging" (path "/4ea09111-166d-5c32-88f1-115442956590" (reference "R2") (unit 1)))))
+	(symbol (lib_id "Device:R") (at 80 50 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "5b7ee251-1407-5ae2-9260-20c97d485289") (property "Reference" "R3" (at 80 50 0) (effects (font (size 1.27 1.27)))) (property "Value" "1k" (at 80 50 0) (effects (font (size 1.27 1.27)))) (property "Footprint" "" (at 80 50 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Datasheet" "" (at 80 50 0) (effects (font (size 1.27 1.27)) (hide yes))) (pin "1" (uuid "7eca0ebd-7eed-535d-af26-40d81d0ccedd")) (pin "2" (uuid "aafd2a4c-dac1-5243-9441-76a02328e90c")) (instances (project "label_merging" (path "/4ea09111-166d-5c32-88f1-115442956590" (reference "R3") (unit 1)))))
+	(symbol (lib_id "Device:R") (at 105 50 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "160d6e08-90d6-5b67-b094-94f6264761a9") (property "Reference" "R4" (at 105 50 0) (effects (font (size 1.27 1.27)))) (property "Value" "1k" (at 105 50 0) (effects (font (size 1.27 1.27)))) (property "Footprint" "" (at 105 50 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Datasheet" "" (at 105 50 0) (effects (font (size 1.27 1.27)) (hide yes))) (pin "1" (uuid "0c6bf6c4-a444-596b-9be7-fd72361c6195")) (pin "2" (uuid "89ef9bf5-3014-565a-bedd-1dc7151ed06b")) (instances (project "label_merging" (path "/4ea09111-166d-5c32-88f1-115442956590" (reference "R4") (unit 1)))))
+	(symbol (lib_id "Device:R") (at 130 50 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "b9b0cfff-2fe9-572e-b813-2b070c374da6") (property "Reference" "R5" (at 130 50 0) (effects (font (size 1.27 1.27)))) (property "Value" "1k" (at 130 50 0) (effects (font (size 1.27 1.27)))) (property "Footprint" "" (at 130 50 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Datasheet" "" (at 130 50 0) (effects (font (size 1.27 1.27)) (hide yes))) (pin "1" (uuid "0336056e-1987-5bd1-8284-b9360d7192e8")) (pin "2" (uuid "1500b06c-14f0-5c65-b0b1-1c5cee9e8d77")) (instances (project "label_merging" (path "/4ea09111-166d-5c32-88f1-115442956590" (reference "R5") (unit 1)))))
+	(symbol (lib_id "Device:R") (at 155 50 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "ee65f2ec-c6c9-5b1a-8ec9-2224e46a5d26") (property "Reference" "R6" (at 155 50 0) (effects (font (size 1.27 1.27)))) (property "Value" "1k" (at 155 50 0) (effects (font (size 1.27 1.27)))) (property "Footprint" "" (at 155 50 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Datasheet" "" (at 155 50 0) (effects (font (size 1.27 1.27)) (hide yes))) (pin "1" (uuid "1fd2e7d8-d9fb-57fa-8aa6-0dd65bb096fd")) (pin "2" (uuid "ccd50011-394d-5c63-9fc8-1728d12beab1")) (instances (project "label_merging" (path "/4ea09111-166d-5c32-88f1-115442956590" (reference "R6") (unit 1)))))
+	(symbol (lib_id "Device:R") (at 180 50 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "f176df32-028e-5ecd-845a-b9eaa6bfe1e1") (property "Reference" "R7" (at 180 50 0) (effects (font (size 1.27 1.27)))) (property "Value" "1k" (at 180 50 0) (effects (font (size 1.27 1.27)))) (property "Footprint" "" (at 180 50 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Datasheet" "" (at 180 50 0) (effects (font (size 1.27 1.27)) (hide yes))) (pin "1" (uuid "474aac73-8262-50b5-bc15-cad2ca82a4c6")) (pin "2" (uuid "cdc324f7-0aec-52a7-9ea8-3285d00a1303")) (instances (project "label_merging" (path "/4ea09111-166d-5c32-88f1-115442956590" (reference "R7") (unit 1)))))
+	(symbol (lib_id "Device:R") (at 205 50 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "a8d18db8-8bbb-5f8e-99ba-7d6a9167e398") (property "Reference" "R8" (at 205 50 0) (effects (font (size 1.27 1.27)))) (property "Value" "1k" (at 205 50 0) (effects (font (size 1.27 1.27)))) (property "Footprint" "" (at 205 50 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Datasheet" "" (at 205 50 0) (effects (font (size 1.27 1.27)) (hide yes))) (pin "1" (uuid "da0d50d1-7e30-5317-9dbf-7d5f5b00812d")) (pin "2" (uuid "20da902c-b24d-52d6-8abb-2e0929de6080")) (instances (project "label_merging" (path "/4ea09111-166d-5c32-88f1-115442956590" (reference "R8") (unit 1)))))
+	(wire (pts (xy 30 53.81) (xy 35.08 53.81)) (stroke (width 0) (type default)) (uuid "e4aeaf58-d3fb-536e-8320-9391c9c930cd"))
+	(label "SDA" (at 35.08 53.81 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a97eae32-b221-5298-8575-d6fe0b991d5e"))
+	(wire (pts (xy 55 53.81) (xy 60.08 53.81)) (stroke (width 0) (type default)) (uuid "760b8034-fb72-5612-890e-ad30aeb5a95e"))
+	(label "SDA" (at 60.08 53.81 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "4f299fb2-c32e-5d5f-b992-f2f511089cf1"))
+	(wire (pts (xy 80 53.81) (xy 85.08 53.81)) (stroke (width 0) (type default)) (uuid "3fe7b6b5-9b57-5672-af08-c973786586cf"))
+	(label "SCL" (at 85.08 53.81 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "0f236391-25cf-5eaf-abf0-d2002aaf554c"))
+	(wire (pts (xy 105 53.81) (xy 110.08 53.81)) (stroke (width 0) (type default)) (uuid "623033ef-fb3f-5333-87be-b16d5eec00e9"))
+	(global_label "SCL" (shape bidirectional) (at 110.08 53.81 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a16c90d6-95ea-5287-8d14-f037cfae0bd7"))
+	(wire (pts (xy 130 53.81) (xy 135.08 53.81)) (stroke (width 0) (type default)) (uuid "e8ceece3-185d-5a21-a28f-532e8f194405"))
+	(label "Y" (at 135.08 53.81 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "e50cf4de-463b-59db-858a-9688b91b4529"))
+	(label "X" (at 132.54 53.81 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "292f009f-d3e9-541d-ba6a-47832ff7db1b"))
+	(wire (pts (xy 155 53.81) (xy 160.08 53.81)) (stroke (width 0) (type default)) (uuid "3c9a0581-a72c-504c-8664-f15d8b336224"))
+	(global_label "B_NET" (shape bidirectional) (at 160.08 53.81 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "f8c2b357-d917-57b5-b2c5-3432390e4319"))
+	(global_label "A_NET" (shape bidirectional) (at 157.54 53.81 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "bebcffb8-8021-50b5-a3eb-5053c26cf022"))
+	(wire (pts (xy 180 53.81) (xy 185.08 53.81)) (stroke (width 0) (type default)) (uuid "40d3f6ac-50cc-5ce2-af36-7af848e96ac3"))
+	(global_label "B_NET" (shape bidirectional) (at 185.08 53.81 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "6f12c1ca-4f69-5278-8d9c-558ba5a814d3"))
+	(wire (pts (xy 205 53.81) (xy 210.08 53.81)) (stroke (width 0) (type default)) (uuid "530300c9-91ee-5a29-b4f9-6968433a202e"))
+	(label "LOCAL_LOSES" (at 210.08 53.81 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "f6eec79b-2f9c-5e4b-9c46-3186fa6ee73e"))
+	(global_label "GLOBAL_WINS" (shape bidirectional) (at 207.54 53.81 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "93d49a3b-570c-51e7-98fb-c6dc39240655"))
+	(sheet_instances (path "/" (page "1")))
+	(embedded_fonts no)
+)

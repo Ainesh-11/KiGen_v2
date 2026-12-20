@@ -1,0 +1,156 @@
+(kicad_sch
+	(version 20250114)
+	(generator "eeschema")
+	(generator_version "9.0")
+	(uuid "da4297c4-746f-5dfa-89b2-5a655576320a")
+	(paper "A4")
+	(lib_symbols
+		(symbol "Device:R"
+			(pin_numbers
+				(hide yes)
+			)
+			(pin_names
+				(offset 0)
+			)
+			(exclude_from_sim no)
+			(in_bom yes)
+			(on_board yes)
+			(property "Reference" "R"
+				(at 2.032 0 90)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Value" "R"
+				(at 0 0 90)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Footprint" ""
+				(at -1.778 0 90)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "Datasheet" "~"
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "Description" "Resistor"
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "ki_keywords" "R res resistor"
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "ki_fp_filters" "R_*"
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(symbol "R_0_1"
+				(rectangle
+					(start -1.016 -2.54)
+					(end 1.016 2.54)
+					(stroke
+						(width 0.254)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+			)
+			(symbol "R_1_1"
+				(pin passive line
+					(at 0 3.81 270)
+					(length 1.27)
+					(name "~"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "1"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin passive line
+					(at 0 -3.81 90)
+					(length 1.27)
+					(name "~"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "2"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+			)
+			(embedded_fonts no)
+		)
+	)
+	(bus (pts (xy 60 50) (xy 120 50)) (stroke (width 0) (type default)) (uuid "2a0d15e4-1c9c-57c9-abd3-cf5d4d3c945f"))
+	(label "DATA[0..3]" (at 70 50 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "06b484ad-c8be-5629-b7a5-9d6ec4b5eeb6"))
+	(symbol (lib_id "Device:R") (at 30 20 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "489e16d5-648a-5e50-bdac-7318ab93a7b1") (property "Reference" "R1" (at 30 20 0) (effects (font (size 1.27 1.27)))) (property "Value" "1k" (at 30 20 0) (effects (font (size 1.27 1.27)))) (property "Footprint" "" (at 30 20 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Datasheet" "" (at 30 20 0) (effects (font (size 1.27 1.27)) (hide yes))) (pin "1" (uuid "bba6e58b-63ed-5ebd-a580-d5492a65e8d9")) (pin "2" (uuid "100e8df1-ad09-58f4-8423-85e746a135e2")) (instances (project "bus_hierarchy" (path "/da4297c4-746f-5dfa-89b2-5a655576320a" (reference "R1") (unit 1)))))
+	(wire (pts (xy 30 23.81) (xy 35.08 23.81)) (stroke (width 0) (type default)) (uuid "6d92a9a6-87e7-5b93-a2e5-adc20d75b1ef"))
+	(label "DATA0" (at 35.08 23.81 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "e2edcec8-47bf-5559-916d-5b495197e1bc"))
+	(symbol (lib_id "Device:R") (at 50 20 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "03c6fc98-7487-5127-a84d-d2e96cd25bf6") (property "Reference" "R2" (at 50 20 0) (effects (font (size 1.27 1.27)))) (property "Value" "1k" (at 50 20 0) (effects (font (size 1.27 1.27)))) (property "Footprint" "" (at 50 20 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Datasheet" "" (at 50 20 0) (effects (font (size 1.27 1.27)) (hide yes))) (pin "1" (uuid "33e9a946-fa25-502d-b18d-6a4e22842ba7")) (pin "2" (uuid "1f162497-c07a-5448-8618-6689c67c6d24")) (instances (project "bus_hierarchy" (path "/da4297c4-746f-5dfa-89b2-5a655576320a" (reference "R2") (unit 1)))))
+	(wire (pts (xy 50 23.81) (xy 55.08 23.81)) (stroke (width 0) (type default)) (uuid "7578e832-d6ca-5ce9-9ff3-2adb0ce377be"))
+	(label "DATA1" (at 55.08 23.81 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "32c990ef-edcb-5333-a761-647b290f2999"))
+	(symbol (lib_id "Device:R") (at 70 20 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "efd68b0b-d7f4-5896-8153-69286307567e") (property "Reference" "R3" (at 70 20 0) (effects (font (size 1.27 1.27)))) (property "Value" "1k" (at 70 20 0) (effects (font (size 1.27 1.27)))) (property "Footprint" "" (at 70 20 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Datasheet" "" (at 70 20 0) (effects (font (size 1.27 1.27)) (hide yes))) (pin "1" (uuid "1d383380-ceaa-5704-81aa-5c89169a8854")) (pin "2" (uuid "9056c935-aa3f-5817-9835-e85df7f45d3c")) (instances (project "bus_hierarchy" (path "/da4297c4-746f-5dfa-89b2-5a655576320a" (reference "R3") (unit 1)))))
+	(wire (pts (xy 70 23.81) (xy 75.08 23.81)) (stroke (width 0) (type default)) (uuid "d3b423a1-af51-560a-b9d2-4bb8e8c045fb"))
+	(label "DATA2" (at 75.08 23.81 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "e2dd35b1-af39-59b2-b5db-4bf9b417f3c6"))
+	(symbol (lib_id "Device:R") (at 90 20 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "a8b953e3-4657-50e3-866c-3d2aba8067ed") (property "Reference" "R4" (at 90 20 0) (effects (font (size 1.27 1.27)))) (property "Value" "1k" (at 90 20 0) (effects (font (size 1.27 1.27)))) (property "Footprint" "" (at 90 20 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Datasheet" "" (at 90 20 0) (effects (font (size 1.27 1.27)) (hide yes))) (pin "1" (uuid "8d03d8e7-dcff-5de6-bdc3-1b8dc10801ff")) (pin "2" (uuid "8d1dd0c1-7147-5d1e-ba54-187cfe82a455")) (instances (project "bus_hierarchy" (path "/da4297c4-746f-5dfa-89b2-5a655576320a" (reference "R4") (unit 1)))))
+	(wire (pts (xy 90 23.81) (xy 95.08 23.81)) (stroke (width 0) (type default)) (uuid "02c33bc5-b8cd-5267-a41c-476c24fe524c"))
+	(label "DATA3" (at 95.08 23.81 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "671542a2-be99-5033-a8f2-b40d299ce43a"))
+	(bus (pts (xy 60 70) (xy 120 70)) (stroke (width 0) (type default)) (uuid "8a24020b-9f25-5c86-bdf9-01de51acf6f9"))
+	(label "{SPI}" (at 70 70 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "d32233df-4d58-503e-b552-31750bd2839f"))
+	(bus_alias "SPI" (members "MOSI" "MISO" "SCK"))
+	(symbol (lib_id "Device:R") (at 30 100 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "a2dce6fb-ff08-5228-a8ac-ca09c6380f59") (property "Reference" "R5" (at 30 100 0) (effects (font (size 1.27 1.27)))) (property "Value" "1k" (at 30 100 0) (effects (font (size 1.27 1.27)))) (property "Footprint" "" (at 30 100 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Datasheet" "" (at 30 100 0) (effects (font (size 1.27 1.27)) (hide yes))) (pin "1" (uuid "a17fd448-2365-5490-a878-6f7177494019")) (pin "2" (uuid "8ae36c27-ad6d-596e-af3c-08a28d19233d")) (instances (project "bus_hierarchy" (path "/da4297c4-746f-5dfa-89b2-5a655576320a" (reference "R5") (unit 1)))))
+	(wire (pts (xy 30 103.81) (xy 35.08 103.81)) (stroke (width 0) (type default)) (uuid "819ef351-081b-5d9e-b505-350c56044726"))
+	(label "MOSI" (at 35.08 103.81 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "2ada5563-a313-5e1b-bf2f-e6dafaa2acc4"))
+	(sheet (at 120 40) (size 30 40) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (stroke (width 0.1524) (type solid)) (fill (color 0 0 0 0.0000)) (uuid "2bf8ae92-4b63-545e-a6c4-645dd42d52e3") (property "Sheetname" "child" (at 120 39.3 0) (effects (font (size 1.27 1.27)) (justify left bottom))) (property "Sheetfile" "child.kicad_sch" (at 120 80.6 0) (effects (font (size 1.27 1.27)) (justify left top))) (pin "D[0..3]" bidirectional (at 120 50 180) (uuid "bf0349b9-f9e5-5a98-b10b-ac50fc93bc47") (effects (font (size 1.27 1.27)) (justify left))) (pin "{SPI}" bidirectional (at 120 70 180) (uuid "d7369e9b-d98d-5348-a267-18feceeeb5ba") (effects (font (size 1.27 1.27)) (justify left))) (instances (project "bus_hierarchy" (path "/da4297c4-746f-5dfa-89b2-5a655576320a" (page "2")))))
+	(sheet_instances (path "/" (page "1")))
+	(embedded_fonts no)
+)

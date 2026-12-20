@@ -1,0 +1,144 @@
+(kicad_sch
+	(version 20250114)
+	(generator "eeschema")
+	(generator_version "9.0")
+	(uuid "ac6fdb5f-0435-5464-afd6-c0e3e89547e5")
+	(paper "A4")
+	(lib_symbols
+		(symbol "Device:R"
+			(pin_numbers
+				(hide yes)
+			)
+			(pin_names
+				(offset 0)
+			)
+			(exclude_from_sim no)
+			(in_bom yes)
+			(on_board yes)
+			(property "Reference" "R"
+				(at 2.032 0 90)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Value" "R"
+				(at 0 0 90)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Footprint" ""
+				(at -1.778 0 90)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "Datasheet" "~"
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "Description" "Resistor"
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "ki_keywords" "R res resistor"
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "ki_fp_filters" "R_*"
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(symbol "R_0_1"
+				(rectangle
+					(start -1.016 -2.54)
+					(end 1.016 2.54)
+					(stroke
+						(width 0.254)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+			)
+			(symbol "R_1_1"
+				(pin passive line
+					(at 0 3.81 270)
+					(length 1.27)
+					(name "~"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "1"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin passive line
+					(at 0 -3.81 90)
+					(length 1.27)
+					(name "~"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "2"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+			)
+			(embedded_fonts no)
+		)
+	)
+	(symbol (lib_id "Device:R") (at 70 46.19 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "7d834a6d-d63a-59c0-9c02-663c3d2f2a47") (property "Reference" "R1" (at 70 46.19 0) (effects (font (size 1.27 1.27)))) (property "Value" "1k" (at 70 46.19 0) (effects (font (size 1.27 1.27)))) (property "Footprint" "" (at 70 46.19 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Datasheet" "" (at 70 46.19 0) (effects (font (size 1.27 1.27)) (hide yes))) (pin "1" (uuid "8f55b0b9-9f50-5415-bb91-26be050076e2")) (pin "2" (uuid "f80b9c98-d304-56a1-a6d4-2891d686ca11")) (instances (project "hier_edge_cases" (path "/ac6fdb5f-0435-5464-afd6-c0e3e89547e5" (reference "R1") (unit 1)))))
+	(wire (pts (xy 70 50) (xy 95 50)) (stroke (width 0) (type default)) (uuid "a73d5c82-172e-58ea-b10d-4ced7d365429"))
+	(wire (pts (xy 95 50) (xy 100 50)) (stroke (width 0) (type default)) (uuid "42c67358-4b19-5d33-9edc-e55c2bbffa84"))
+	(wire (pts (xy 95 50) (xy 95 60)) (stroke (width 0) (type default)) (uuid "4be4e999-4492-5ba9-889c-0a232c9e75af"))
+	(wire (pts (xy 95 60) (xy 100 60)) (stroke (width 0) (type default)) (uuid "1f5463e2-8686-507b-a0ff-085d139f50d1"))
+	(junction (at 95 50) (diameter 0) (color 0 0 0 0) (uuid "825ded2c-c8a6-503c-ad99-76201abf7a9f"))
+	(symbol (lib_id "Device:R") (at 70 66.19 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "d795bd94-4e31-528a-bba0-5ceb17b7d992") (property "Reference" "R2" (at 70 66.19 0) (effects (font (size 1.27 1.27)))) (property "Value" "1k" (at 70 66.19 0) (effects (font (size 1.27 1.27)))) (property "Footprint" "" (at 70 66.19 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Datasheet" "" (at 70 66.19 0) (effects (font (size 1.27 1.27)) (hide yes))) (pin "1" (uuid "93701e7d-3346-556e-93bb-7ca1ba22dda2")) (pin "2" (uuid "34d1091d-f811-56f6-954c-b9144e2236e8")) (instances (project "hier_edge_cases" (path "/ac6fdb5f-0435-5464-afd6-c0e3e89547e5" (reference "R2") (unit 1)))))
+	(wire (pts (xy 70 70) (xy 100 70)) (stroke (width 0) (type default)) (uuid "9ab4f60c-d3cc-5fe6-9853-bea99ad2f375"))
+	(sheet (at 100 40) (size 30 40) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (stroke (width 0.1524) (type solid)) (fill (color 0 0 0 0.0000)) (uuid "5b630611-1adc-58ea-817c-d59ab65beeac") (property "Sheetname" "child" (at 100 39.3 0) (effects (font (size 1.27 1.27)) (justify left bottom))) (property "Sheetfile" "child.kicad_sch" (at 100 80.6 0) (effects (font (size 1.27 1.27)) (justify left top))) (pin "A" input (at 100 50 180) (uuid "2ce65158-dd2f-51f4-8a9a-0611525855e6") (effects (font (size 1.27 1.27)) (justify left))) (pin "B" output (at 100 60 180) (uuid "6864dafe-8d8e-59fb-87d4-c593f6114ecc") (effects (font (size 1.27 1.27)) (justify left))) (pin "ORPHAN" input (at 100 70 180) (uuid "6478aed2-8c88-5597-bc9c-82c4fb84a3fd") (effects (font (size 1.27 1.27)) (justify left))) (instances (project "hier_edge_cases" (path "/ac6fdb5f-0435-5464-afd6-c0e3e89547e5" (page "2")))))
+	(sheet_instances (path "/" (page "1")))
+	(embedded_fonts no)
+)

@@ -127,6 +127,13 @@ def point_on_segment(
     wire: WireSegment,
     tolerance: float = 0.001,
 ) -> bool:
+    """Geometric test: does ``(x, y)`` lie on ``wire`` (mm, with tolerance)?
+
+    This is NOT KiCad's connection rule.  KiCad connects pins and wires only
+    at wire *end points*, on exact 100 nm coordinates; only labels attach to
+    the middle of a wire.  Use :mod:`kigen.connectivity` to decide what is
+    connected.
+    """
     x1 = wire.x1
     y1 = wire.y1
     x2 = wire.x2

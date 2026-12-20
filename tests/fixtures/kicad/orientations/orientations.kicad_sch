@@ -1,0 +1,397 @@
+(kicad_sch
+	(version 20250114)
+	(generator "eeschema")
+	(generator_version "9.0")
+	(uuid "b8d862e0-9525-50d4-8077-8497360dc979")
+	(paper "A4")
+	(lib_symbols
+		(symbol "Transistor_BJT:Q_NPN_BCE"
+			(pin_names
+				(offset 0)
+				(hide yes)
+			)
+			(exclude_from_sim no)
+			(in_bom yes)
+			(on_board yes)
+			(property "Reference" "Q"
+				(at 5.08 1.27 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(justify left)
+				)
+			)
+			(property "Value" "Q_NPN_BCE"
+				(at 5.08 -1.27 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(justify left)
+				)
+			)
+			(property "Footprint" ""
+				(at 5.08 2.54 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "Datasheet" "~"
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "Description" "NPN transistor, base/collector/emitter"
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "Sim.Device" "NPN"
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "Sim.Pins" "1=B 2=C 3=E"
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "ki_keywords" "BJT"
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(symbol "Q_NPN_BCE_0_1"
+				(polyline
+					(pts
+						(xy -2.54 0) (xy 0.635 0)
+					)
+					(stroke
+						(width 0)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+				(polyline
+					(pts
+						(xy 0.635 1.905) (xy 0.635 -1.905)
+					)
+					(stroke
+						(width 0.508)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+				(circle
+					(center 1.27 0)
+					(radius 2.8194)
+					(stroke
+						(width 0.254)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+			)
+			(symbol "Q_NPN_BCE_1_1"
+				(polyline
+					(pts
+						(xy 0.635 0.635) (xy 2.54 2.54)
+					)
+					(stroke
+						(width 0)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+				(polyline
+					(pts
+						(xy 0.635 -0.635) (xy 2.54 -2.54)
+					)
+					(stroke
+						(width 0)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+				(polyline
+					(pts
+						(xy 1.27 -1.778) (xy 1.778 -1.27) (xy 2.286 -2.286) (xy 1.27 -1.778)
+					)
+					(stroke
+						(width 0)
+						(type default)
+					)
+					(fill
+						(type outline)
+					)
+				)
+				(pin input line
+					(at -5.08 0 0)
+					(length 2.54)
+					(name "B"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "1"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin passive line
+					(at 2.54 5.08 270)
+					(length 2.54)
+					(name "C"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "2"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin passive line
+					(at 2.54 -5.08 90)
+					(length 2.54)
+					(name "E"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "3"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+			)
+			(embedded_fonts no)
+		)
+		(symbol "Device:R"
+			(pin_numbers
+				(hide yes)
+			)
+			(pin_names
+				(offset 0)
+			)
+			(exclude_from_sim no)
+			(in_bom yes)
+			(on_board yes)
+			(property "Reference" "R"
+				(at 2.032 0 90)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Value" "R"
+				(at 0 0 90)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Footprint" ""
+				(at -1.778 0 90)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "Datasheet" "~"
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "Description" "Resistor"
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "ki_keywords" "R res resistor"
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "ki_fp_filters" "R_*"
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(symbol "R_0_1"
+				(rectangle
+					(start -1.016 -2.54)
+					(end 1.016 2.54)
+					(stroke
+						(width 0.254)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+			)
+			(symbol "R_1_1"
+				(pin passive line
+					(at 0 3.81 270)
+					(length 1.27)
+					(name "~"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "1"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin passive line
+					(at 0 -3.81 90)
+					(length 1.27)
+					(name "~"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "2"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+			)
+			(embedded_fonts no)
+		)
+	)
+	(symbol (lib_id "Transistor_BJT:Q_NPN_BCE") (at 30 40 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "ba3d9fce-c43c-58d6-9b13-3aa9faa1b51f") (property "Reference" "Q1" (at 30 40 0) (effects (font (size 1.27 1.27)))) (property "Value" "Q_NPN_BCE" (at 30 40 0) (effects (font (size 1.27 1.27)))) (property "Footprint" "" (at 30 40 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Datasheet" "" (at 30 40 0) (effects (font (size 1.27 1.27)) (hide yes))) (pin "1" (uuid "3b84fca7-2ac8-50bb-98a5-dc24cc8ba0f7")) (pin "2" (uuid "43ddd515-6eb8-5bf3-8a53-8010d140a193")) (pin "3" (uuid "ecedd5a0-c09c-535b-abb0-9f1289449c09")) (instances (project "orientations" (path "/b8d862e0-9525-50d4-8077-8497360dc979" (reference "Q1") (unit 1)))))
+	(label "Q1_B" (at 24.92 40 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "69f16e77-e446-5b01-8501-67cd84852806"))
+	(label "Q1_C" (at 32.54 34.92 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "f4e24d32-dac7-5fdd-89ac-f3a14715a71f"))
+	(label "Q1_E" (at 32.54 45.08 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "fa3a6431-3dc9-59b7-9852-de0221361e4a"))
+	(symbol (lib_id "Transistor_BJT:Q_NPN_BCE") (at 60 40 90) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "55c77d78-5cba-562b-97a7-840cfc0fe9cb") (property "Reference" "Q2" (at 60 40 0) (effects (font (size 1.27 1.27)))) (property "Value" "Q_NPN_BCE" (at 60 40 0) (effects (font (size 1.27 1.27)))) (property "Footprint" "" (at 60 40 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Datasheet" "" (at 60 40 0) (effects (font (size 1.27 1.27)) (hide yes))) (pin "1" (uuid "10ae30a1-7ae1-525d-87f2-fd4530d70bfb")) (pin "2" (uuid "ecbeffc8-c3ba-533d-9232-78a91cf30c2c")) (pin "3" (uuid "a509df71-f6cc-5bf0-9614-b67e12fe5603")) (instances (project "orientations" (path "/b8d862e0-9525-50d4-8077-8497360dc979" (reference "Q2") (unit 1)))))
+	(label "Q2_B" (at 60 45.08 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "e8c08cc2-6d5f-5fc8-8409-3dec6b681085"))
+	(label "Q2_C" (at 54.92 37.46 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "ab51c6b2-d3d1-57b5-a1c8-7106421ea16e"))
+	(label "Q2_E" (at 65.08 37.46 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "8e191193-f8db-5ebb-b903-3e291a3e80f5"))
+	(symbol (lib_id "Transistor_BJT:Q_NPN_BCE") (at 90 40 180) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "7f8f11eb-b3bc-52f1-8919-9ce6673158bd") (property "Reference" "Q3" (at 90 40 0) (effects (font (size 1.27 1.27)))) (property "Value" "Q_NPN_BCE" (at 90 40 0) (effects (font (size 1.27 1.27)))) (property "Footprint" "" (at 90 40 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Datasheet" "" (at 90 40 0) (effects (font (size 1.27 1.27)) (hide yes))) (pin "1" (uuid "09341048-1010-57b2-aa54-dc3c775c4653")) (pin "2" (uuid "7bf779f8-8943-583a-9444-e9a1329ade1d")) (pin "3" (uuid "10d678aa-8d8b-5885-a827-a455b10e8b14")) (instances (project "orientations" (path "/b8d862e0-9525-50d4-8077-8497360dc979" (reference "Q3") (unit 1)))))
+	(label "Q3_B" (at 95.08 40 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "1729d0d2-1e4d-5cd3-a75a-0ff1b2c27917"))
+	(label "Q3_C" (at 87.46 45.08 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "b9f597f3-b84e-5e7c-aaee-2d69c3d80f35"))
+	(label "Q3_E" (at 87.46 34.92 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "071935c0-827e-5327-9c71-b1ef99815154"))
+	(symbol (lib_id "Transistor_BJT:Q_NPN_BCE") (at 120 40 270) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "768a2ca8-f724-56fb-906c-2f31e2266d7e") (property "Reference" "Q4" (at 120 40 0) (effects (font (size 1.27 1.27)))) (property "Value" "Q_NPN_BCE" (at 120 40 0) (effects (font (size 1.27 1.27)))) (property "Footprint" "" (at 120 40 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Datasheet" "" (at 120 40 0) (effects (font (size 1.27 1.27)) (hide yes))) (pin "1" (uuid "a9e4484e-3357-5711-b121-a1843e3f6b7e")) (pin "2" (uuid "66f00ef1-ecf9-5806-8383-5466eba05355")) (pin "3" (uuid "d40a4757-d853-502e-9754-77dfab0dac20")) (instances (project "orientations" (path "/b8d862e0-9525-50d4-8077-8497360dc979" (reference "Q4") (unit 1)))))
+	(label "Q4_B" (at 120 34.92 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "dd422086-7a66-5a33-92f8-bf15a409eaf8"))
+	(label "Q4_C" (at 125.08 42.54 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a51cbb96-3a63-5311-818e-f91c9d44939c"))
+	(label "Q4_E" (at 114.92 42.54 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a9121755-26b5-5694-bc3d-e79f9b2d51c0"))
+	(symbol (lib_id "Transistor_BJT:Q_NPN_BCE") (at 30 80 0) (mirror x) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "e3afc004-f413-5507-a681-7152de77282b") (property "Reference" "Q5" (at 30 80 0) (effects (font (size 1.27 1.27)))) (property "Value" "Q_NPN_BCE" (at 30 80 0) (effects (font (size 1.27 1.27)))) (property "Footprint" "" (at 30 80 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Datasheet" "" (at 30 80 0) (effects (font (size 1.27 1.27)) (hide yes))) (pin "1" (uuid "cb62887c-7824-57d4-a5d9-0608a90fc954")) (pin "2" (uuid "a9e63749-bf75-5b6d-8889-f61f6aa985a1")) (pin "3" (uuid "a93e47c2-3b89-593a-8e8a-4006660a475d")) (instances (project "orientations" (path "/b8d862e0-9525-50d4-8077-8497360dc979" (reference "Q5") (unit 1)))))
+	(label "Q5_B" (at 24.92 80 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "4e333e75-0dec-5def-814c-8acc43138946"))
+	(label "Q5_C" (at 32.54 85.08 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "80d115a8-1ae6-5772-8aeb-dd4f49eb1fe1"))
+	(label "Q5_E" (at 32.54 74.92 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "120be70b-ccb3-5ba0-9669-1ba43a168e33"))
+	(symbol (lib_id "Transistor_BJT:Q_NPN_BCE") (at 60 80 90) (mirror x) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "051548c7-cd0f-5a9c-bb37-ff26f881789e") (property "Reference" "Q6" (at 60 80 0) (effects (font (size 1.27 1.27)))) (property "Value" "Q_NPN_BCE" (at 60 80 0) (effects (font (size 1.27 1.27)))) (property "Footprint" "" (at 60 80 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Datasheet" "" (at 60 80 0) (effects (font (size 1.27 1.27)) (hide yes))) (pin "1" (uuid "d77d2f00-88a6-5a46-8dff-c7b9c4debccf")) (pin "2" (uuid "044524a7-de76-56b7-94a1-782a28700c93")) (pin "3" (uuid "400ed169-5ebe-5ec8-8973-b850c8d954f5")) (instances (project "orientations" (path "/b8d862e0-9525-50d4-8077-8497360dc979" (reference "Q6") (unit 1)))))
+	(label "Q6_B" (at 60 74.92 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "0f18c1cd-f01a-54d9-8e09-de1af05adaaf"))
+	(label "Q6_C" (at 54.92 82.54 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "eb081219-718e-5cfe-9f89-aac1bb5594a1"))
+	(label "Q6_E" (at 65.08 82.54 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "64e335c4-0f95-5eaa-af6b-9b7037c18a98"))
+	(symbol (lib_id "Transistor_BJT:Q_NPN_BCE") (at 90 80 180) (mirror x) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "9241a556-c9ce-5a8d-ba16-0df9b4e236bf") (property "Reference" "Q7" (at 90 80 0) (effects (font (size 1.27 1.27)))) (property "Value" "Q_NPN_BCE" (at 90 80 0) (effects (font (size 1.27 1.27)))) (property "Footprint" "" (at 90 80 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Datasheet" "" (at 90 80 0) (effects (font (size 1.27 1.27)) (hide yes))) (pin "1" (uuid "f06c6bf8-b582-5a4d-9c7f-23a21263b854")) (pin "2" (uuid "a5a89210-234a-5ff4-bf2b-8d2313e5797e")) (pin "3" (uuid "c11dc41e-1c09-51d7-9856-d59b0886c635")) (instances (project "orientations" (path "/b8d862e0-9525-50d4-8077-8497360dc979" (reference "Q7") (unit 1)))))
+	(label "Q7_B" (at 95.08 80 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "59d8c66e-597b-5acc-ad7a-63ef7c1df4bb"))
+	(label "Q7_C" (at 87.46 74.92 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "0e97aba0-02f1-5e3f-825d-9d99f033be00"))
+	(label "Q7_E" (at 87.46 85.08 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "ec8d9beb-db4e-5f35-b1cb-fc4810cffc8b"))
+	(symbol (lib_id "Transistor_BJT:Q_NPN_BCE") (at 120 80 270) (mirror x) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "3141c17c-60bd-5122-9b31-af00dd0ee8a9") (property "Reference" "Q8" (at 120 80 0) (effects (font (size 1.27 1.27)))) (property "Value" "Q_NPN_BCE" (at 120 80 0) (effects (font (size 1.27 1.27)))) (property "Footprint" "" (at 120 80 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Datasheet" "" (at 120 80 0) (effects (font (size 1.27 1.27)) (hide yes))) (pin "1" (uuid "5bbed163-a771-544e-ac71-b85adc0a1396")) (pin "2" (uuid "f763c24c-d0dd-59f7-a262-9178ae54ad36")) (pin "3" (uuid "8181d0cf-be9f-5da2-9434-55a875bf8067")) (instances (project "orientations" (path "/b8d862e0-9525-50d4-8077-8497360dc979" (reference "Q8") (unit 1)))))
+	(label "Q8_B" (at 120 85.08 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "065323b0-addc-5799-8adf-3d97caf3421e"))
+	(label "Q8_C" (at 125.08 77.46 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "64cf5776-6f9b-586e-89fe-4f32bf1938c4"))
+	(label "Q8_E" (at 114.92 77.46 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "bdb2c48d-cc35-564d-8de7-daa50861d32d"))
+	(symbol (lib_id "Transistor_BJT:Q_NPN_BCE") (at 30 120 0) (mirror y) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "24bba646-ac1d-50ec-945f-c224092ed83b") (property "Reference" "Q9" (at 30 120 0) (effects (font (size 1.27 1.27)))) (property "Value" "Q_NPN_BCE" (at 30 120 0) (effects (font (size 1.27 1.27)))) (property "Footprint" "" (at 30 120 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Datasheet" "" (at 30 120 0) (effects (font (size 1.27 1.27)) (hide yes))) (pin "1" (uuid "3a2c540b-d741-599a-bdff-4797f1e32410")) (pin "2" (uuid "3d5d18cc-3456-5898-86c3-53f5f7fedc61")) (pin "3" (uuid "e26cade0-99a4-56ef-a911-a7b01429e97d")) (instances (project "orientations" (path "/b8d862e0-9525-50d4-8077-8497360dc979" (reference "Q9") (unit 1)))))
+	(label "Q9_B" (at 35.08 120 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "ae3d5ee6-da60-5637-8cc3-98e5b99ac19d"))
+	(label "Q9_C" (at 27.46 114.92 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "96433dd3-2bff-5cd2-b34d-917ccf18d1a7"))
+	(label "Q9_E" (at 27.46 125.08 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "ce3c28bf-2cde-5bfc-822d-5f4f2c27c0d3"))
+	(symbol (lib_id "Transistor_BJT:Q_NPN_BCE") (at 60 120 90) (mirror y) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "b54e64e1-2b75-5706-ae1e-f0d5946400e6") (property "Reference" "Q10" (at 60 120 0) (effects (font (size 1.27 1.27)))) (property "Value" "Q_NPN_BCE" (at 60 120 0) (effects (font (size 1.27 1.27)))) (property "Footprint" "" (at 60 120 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Datasheet" "" (at 60 120 0) (effects (font (size 1.27 1.27)) (hide yes))) (pin "1" (uuid "aaee63b3-6bea-55d2-9cce-de64c430ff09")) (pin "2" (uuid "2a241f65-3606-53b5-bd62-cf99a97742fa")) (pin "3" (uuid "38bdc5f9-3dce-5310-ade0-9795ed347d63")) (instances (project "orientations" (path "/b8d862e0-9525-50d4-8077-8497360dc979" (reference "Q10") (unit 1)))))
+	(label "Q10_B" (at 60 125.08 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "1ee49e44-f59b-5826-921d-2ff3dfbe46ef"))
+	(label "Q10_C" (at 65.08 117.46 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "fbaa92db-2e1e-5e82-befe-cecd9d17aff7"))
+	(label "Q10_E" (at 54.92 117.46 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "dfaa490b-9c74-5d4d-be8b-587dce33ee44"))
+	(symbol (lib_id "Transistor_BJT:Q_NPN_BCE") (at 90 120 180) (mirror y) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "d4ab266d-8366-5352-99b4-64fbcd4d25ca") (property "Reference" "Q11" (at 90 120 0) (effects (font (size 1.27 1.27)))) (property "Value" "Q_NPN_BCE" (at 90 120 0) (effects (font (size 1.27 1.27)))) (property "Footprint" "" (at 90 120 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Datasheet" "" (at 90 120 0) (effects (font (size 1.27 1.27)) (hide yes))) (pin "1" (uuid "7369e4f2-7342-5baa-b1f5-2ee99a06d61a")) (pin "2" (uuid "e2c7ad1d-08ce-5363-a953-0938c1ab9f00")) (pin "3" (uuid "5b486c54-c49b-5e63-86d5-369329af4e15")) (instances (project "orientations" (path "/b8d862e0-9525-50d4-8077-8497360dc979" (reference "Q11") (unit 1)))))
+	(label "Q11_B" (at 84.92 120 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "dc5c2733-c190-5844-b668-602196527543"))
+	(label "Q11_C" (at 92.54 125.08 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "802c5251-7a6f-58d0-bcdc-a2dacc540ae9"))
+	(label "Q11_E" (at 92.54 114.92 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "4495e262-c19b-5d67-a846-efac3867dd75"))
+	(symbol (lib_id "Transistor_BJT:Q_NPN_BCE") (at 120 120 270) (mirror y) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "1f3dd4b5-9ec4-52d9-bde9-e2563e87aff9") (property "Reference" "Q12" (at 120 120 0) (effects (font (size 1.27 1.27)))) (property "Value" "Q_NPN_BCE" (at 120 120 0) (effects (font (size 1.27 1.27)))) (property "Footprint" "" (at 120 120 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Datasheet" "" (at 120 120 0) (effects (font (size 1.27 1.27)) (hide yes))) (pin "1" (uuid "ee8df930-53d6-5910-9d25-fe9ce724a5bb")) (pin "2" (uuid "0d99a0a1-4ee0-5f24-a954-902ff6b133e5")) (pin "3" (uuid "5bc972ef-9880-5b6c-94d9-6a3d124c82c8")) (instances (project "orientations" (path "/b8d862e0-9525-50d4-8077-8497360dc979" (reference "Q12") (unit 1)))))
+	(label "Q12_B" (at 120 114.92 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a3944166-948f-5acd-8ef0-b29a69932c63"))
+	(label "Q12_C" (at 114.92 122.54 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "ba6a8194-8aa7-58ae-8fe1-fbd02ab7e524"))
+	(label "Q12_E" (at 125.08 122.54 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a854769b-83f4-572a-bf53-5ae193ace998"))
+	(symbol (lib_id "Device:R") (at 33.17 141.93 90) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "cb1cbb71-36de-51b5-8ef8-bfaf9c104f5e") (property "Reference" "R1" (at 33.17 141.93 0) (effects (font (size 1.27 1.27)))) (property "Value" "1k" (at 33.17 141.93 0) (effects (font (size 1.27 1.27)))) (property "Footprint" "" (at 33.17 141.93 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Datasheet" "" (at 33.17 141.93 0) (effects (font (size 1.27 1.27)) (hide yes))) (pin "1" (uuid "7ad3ddf2-df22-5941-ba53-fa11fd5955a2")) (pin "2" (uuid "717353e1-bee6-5070-84d0-8857a67297bd")) (instances (project "orientations" (path "/b8d862e0-9525-50d4-8077-8497360dc979" (reference "R1") (unit 1)))))
+	(label "R1_1" (at 29.36 141.93 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "8324c70c-169d-5d8f-9e00-d0fd4eabcc11"))
+	(label "R1_2" (at 36.98 141.93 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "a3d52652-a155-53ed-8822-d1396114edf8"))
+	(sheet_instances (path "/" (page "1")))
+	(embedded_fonts no)
+)

@@ -1,0 +1,144 @@
+(kicad_sch
+	(version 20250114)
+	(generator "eeschema")
+	(generator_version "9.0")
+	(uuid "beeef392-77ac-5fd1-8b2e-1bd91df7ab57")
+	(paper "A4")
+	(lib_symbols
+		(symbol "Device:R"
+			(pin_numbers
+				(hide yes)
+			)
+			(pin_names
+				(offset 0)
+			)
+			(exclude_from_sim no)
+			(in_bom yes)
+			(on_board yes)
+			(property "Reference" "R"
+				(at 2.032 0 90)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Value" "R"
+				(at 0 0 90)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Footprint" ""
+				(at -1.778 0 90)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "Datasheet" "~"
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "Description" "Resistor"
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "ki_keywords" "R res resistor"
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "ki_fp_filters" "R_*"
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(symbol "R_0_1"
+				(rectangle
+					(start -1.016 -2.54)
+					(end 1.016 2.54)
+					(stroke
+						(width 0.254)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+			)
+			(symbol "R_1_1"
+				(pin passive line
+					(at 0 3.81 270)
+					(length 1.27)
+					(name "~"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "1"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin passive line
+					(at 0 -3.81 90)
+					(length 1.27)
+					(name "~"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "2"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+			)
+			(embedded_fonts no)
+		)
+	)
+	(symbol (lib_id "Device:R") (at 50 50 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "b8054459-b935-5129-a57b-71c0b979e5ed") (property "Reference" "R1" (at 50 50 0) (effects (font (size 1.27 1.27)))) (property "Value" "1k" (at 50 50 0) (effects (font (size 1.27 1.27)))) (property "Footprint" "" (at 50 50 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Datasheet" "" (at 50 50 0) (effects (font (size 1.27 1.27)) (hide yes))) (pin "1" (uuid "ed034152-c90a-5089-bc86-ba159906f101")) (pin "2" (uuid "0dcfa73b-608b-5681-9e6c-d69f7b43cb2f")) (instances (project "annotation_and_exclusion" (path "/beeef392-77ac-5fd1-8b2e-1bd91df7ab57" (reference "R1") (unit 1)))))
+	(symbol (lib_id "Device:R") (at 50 70 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "07dd29c7-c7fe-5648-8205-a52e09b8ed64") (property "Reference" "R?" (at 50 70 0) (effects (font (size 1.27 1.27)))) (property "Value" "1k" (at 50 70 0) (effects (font (size 1.27 1.27)))) (property "Footprint" "" (at 50 70 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Datasheet" "" (at 50 70 0) (effects (font (size 1.27 1.27)) (hide yes))) (pin "1" (uuid "8ac0dff9-2a08-58fb-9509-16f28515c867")) (pin "2" (uuid "d7b2e0ba-4354-52c5-b4c2-cc5e078d34d0")) (instances (project "annotation_and_exclusion" (path "/beeef392-77ac-5fd1-8b2e-1bd91df7ab57" (reference "R?") (unit 1)))))
+	(wire (pts (xy 50 53.81) (xy 50 66.19)) (stroke (width 0) (type default)) (uuid "ae0e3ee7-5a39-5973-927d-197a40761bf7"))
+	(symbol (lib_id "Device:R") (at 90 50 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board no) (dnp no) (uuid "1349efa3-ade2-5df8-9827-52dcbe6685e1") (property "Reference" "R3" (at 90 50 0) (effects (font (size 1.27 1.27)))) (property "Value" "1k" (at 90 50 0) (effects (font (size 1.27 1.27)))) (property "Footprint" "" (at 90 50 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Datasheet" "" (at 90 50 0) (effects (font (size 1.27 1.27)) (hide yes))) (pin "1" (uuid "92161827-d611-561b-8055-bd6807cace68")) (pin "2" (uuid "0dbab8e8-683c-5dff-a586-f8d90072c516")) (instances (project "annotation_and_exclusion" (path "/beeef392-77ac-5fd1-8b2e-1bd91df7ab57" (reference "R3") (unit 1)))))
+	(symbol (lib_id "Device:R") (at 90 70 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "85a3405d-ee9e-53bb-899a-b8fc72a5ff72") (property "Reference" "R4" (at 90 70 0) (effects (font (size 1.27 1.27)))) (property "Value" "1k" (at 90 70 0) (effects (font (size 1.27 1.27)))) (property "Footprint" "" (at 90 70 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Datasheet" "" (at 90 70 0) (effects (font (size 1.27 1.27)) (hide yes))) (pin "1" (uuid "ef21fb0c-04f0-51a5-a8e2-140d9400ffb8")) (pin "2" (uuid "b2036f70-2890-5355-84ff-dd753a35a734")) (instances (project "annotation_and_exclusion" (path "/beeef392-77ac-5fd1-8b2e-1bd91df7ab57" (reference "R4") (unit 1)))))
+	(wire (pts (xy 90 53.81) (xy 90 66.19)) (stroke (width 0) (type default)) (uuid "9829d04c-6ecf-5895-9f69-53a2102503f1"))
+	(symbol (lib_id "Device:R") (at 130 50 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp yes) (uuid "10cda5ef-e729-51bb-b6f7-ffb82698a368") (property "Reference" "R5" (at 130 50 0) (effects (font (size 1.27 1.27)))) (property "Value" "1k" (at 130 50 0) (effects (font (size 1.27 1.27)))) (property "Footprint" "" (at 130 50 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Datasheet" "" (at 130 50 0) (effects (font (size 1.27 1.27)) (hide yes))) (pin "1" (uuid "07022fb9-47de-5ada-a5b2-f040a837c5f2")) (pin "2" (uuid "8b9b0433-ed71-5fd5-9dc9-b2a9bba18d35")) (instances (project "annotation_and_exclusion" (path "/beeef392-77ac-5fd1-8b2e-1bd91df7ab57" (reference "R5") (unit 1)))))
+	(symbol (lib_id "Device:R") (at 130 70 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "e27e94b4-6f34-516c-b094-4aae4deea8d7") (property "Reference" "R6" (at 130 70 0) (effects (font (size 1.27 1.27)))) (property "Value" "1k" (at 130 70 0) (effects (font (size 1.27 1.27)))) (property "Footprint" "" (at 130 70 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Datasheet" "" (at 130 70 0) (effects (font (size 1.27 1.27)) (hide yes))) (pin "1" (uuid "2acb1043-632d-5b69-8d46-dfb816098262")) (pin "2" (uuid "4e2ff2f1-5018-591b-ae8a-253829d49303")) (instances (project "annotation_and_exclusion" (path "/beeef392-77ac-5fd1-8b2e-1bd91df7ab57" (reference "R6") (unit 1)))))
+	(wire (pts (xy 130 53.81) (xy 130 66.19)) (stroke (width 0) (type default)) (uuid "ee7939d6-8343-527f-8f12-6165129674f3"))
+	(sheet_instances (path "/" (page "1")))
+	(embedded_fonts no)
+)

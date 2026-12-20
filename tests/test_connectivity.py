@@ -1,6 +1,10 @@
 from pathlib import Path
+import pytest
+
 from kigen.connectivity import (
+    ConnectivityError,
     Net,
+    analyze_connectivity,
     build_nets,
     find_coincident_pins,
     find_global_label_connections,
@@ -520,6 +524,17 @@ def test_junction_connects_two_wires():
     assert len(connections) == 2
 
 
+def _wire_only_subgraphs(schematic):
+    result = analyze_connectivity(schematic)
+
+    return [
+        subgraph
+        for subgraph in result.subgraphs
+        if not subgraph.pins
+        and any(item.kind == "wire" for item in subgraph.items)
+    ]
+
+
 def test_build_nets_with_junction():
     schematic = _schematic_with_wires(
         wires=[
@@ -531,17 +546,14 @@ def test_build_nets_with_junction():
         ],
     )
 
+    # KiCad only creates nets for groups with pins: wires alone form a
+    # connected group (a "subgraph") but no net.  The two R1 nets remain.
     nets = build_nets(schematic)
 
-    assert len(nets) == 3
+    assert len(nets) == 2
 
-    synthetic_nets = [
-        net
-        for net in nets
-        if net.pins == []
-    ]
-
-    assert len(synthetic_nets) == 1
+    # The junction splits both wires at (100, 100): one group of four wires.
+    assert len(_wire_only_subgraphs(schematic)) == 1
 
 
 def test_build_nets_crossing_wires_without_junction():
@@ -554,15 +566,10 @@ def test_build_nets_crossing_wires_without_junction():
 
     nets = build_nets(schematic)
 
-    assert len(nets) == 4
+    assert len(nets) == 2
 
-    synthetic_nets = [
-        net
-        for net in nets
-        if net.pins == []
-    ]
-
-    assert len(synthetic_nets) == 2
+    # Crossing wires without a junction do not connect: two separate groups.
+    assert len(_wire_only_subgraphs(schematic)) == 2
 
 def test_parse_label():
     node = SExprParser(
@@ -608,9 +615,7 @@ def test_parse_label_rejects_wrong_node():
 
 
 def test_parse_labels_from_schematic():
-    schematic = KiCadSchematic.load(
-        Path("examples/KiGenTest.kicad_sch")
-    )
+    schematic = KiCadSchematic.load(SCHEMATIC)
 
     label = ListNode(
         [
@@ -632,9 +637,7 @@ def test_parse_labels_from_schematic():
     assert labels[0].y == 80.0
     
 def test_find_label_connections_to_pin():
-    schematic = KiCadSchematic.load(
-        Path("examples/KiGenTest.kicad_sch")
-    )
+    schematic = KiCadSchematic.load(SCHEMATIC)
 
     pins = resolve_all_pins(schematic)
 
@@ -695,9 +698,7 @@ def test_find_label_connections_to_wire():
 
 
 def test_label_names_net():
-    schematic = KiCadSchematic.load(
-        Path("examples/KiGenTest.kicad_sch")
-    )
+    schematic = KiCadSchematic.load(SCHEMATIC)
 
     assert schematic.root is not None
 
@@ -737,12 +738,60 @@ def test_label_names_net():
     ]
 
     assert len(matching) == 1
-    assert matching[0].name == "SDA"
-    
-def test_label_names_connected_wire_net():
-    schematic = KiCadSchematic.load(
-        Path("examples/KiGenTest.kicad_sch")
+
+    # R1.1 also carries the +5V power symbol.  In KiCad a power pin
+    # (priority 5) outranks a local label (priority 4), so the net keeps the
+    # name "+5V"; KiCad's ERC reports "multiple_net_names" and so does KiGen.
+    # (Verified against kicad-cli: tests/fixtures/kicad/power_symbols.)
+    assert matching[0].name == "+5V"
+    assert "SDA" in matching[0].labels
+
+    result = analyze_connectivity(schematic)
+
+    assert any(
+        diagnostic.code == "multiple_net_names"
+        for diagnostic in result.diagnostics
     )
+
+
+def _without_power_symbols(schematic):
+    schematic.root.items[:] = [
+        item
+        for item in schematic.root.items
+        if not (
+            isinstance(item, ListNode)
+            and item.items
+            and getattr(item.items[0], "value", None) == "symbol"
+            and any(
+                isinstance(child, ListNode)
+                and len(child.items) > 1
+                and getattr(child.items[0], "value", None) == "lib_id"
+                and child.items[1].value.startswith("power:")
+                for child in item.items
+            )
+        )
+    ]
+
+    return schematic
+
+
+def test_label_names_net_without_power_symbol():
+    schematic = _without_power_symbols(KiCadSchematic.load(SCHEMATIC))
+    target = next(
+        pin for pin in resolve_all_pins(schematic) if pin.reference == "R1" and pin.number == "1"
+    )
+    schematic.root.items.append(
+        SExprParser(f'(label "SDA" (at {target.x} {target.y} 0))').parse()
+    )
+
+    net = analyze_connectivity(schematic).net_for_pin("R1", "1")
+
+    # Local labels are sheet-scoped: KiCad prefixes the sheet path.
+    assert net.name == "/SDA"
+
+
+def test_label_names_connected_wire_net():
+    schematic = KiCadSchematic.load(SCHEMATIC)
 
     assert schematic.root is not None
 
@@ -819,7 +868,9 @@ def test_label_names_connected_wire_net():
 
     net = matching[0]
 
-    assert net.name == "SDA"
+    # The +5V power pin outranks the local label (see test_label_names_net).
+    assert net.name == "+5V"
+    assert "SDA" in net.labels
 
     connected = {
         (pin.symbol.reference, pin.number)
@@ -1151,18 +1202,28 @@ def test_build_nets_rejects_conflicting_global_labels():
         ]
     )
 
-    try:
-        build_nets(schematic)
-    except ValueError as exc:
-        assert str(exc) == (
-            "Conflicting labels on the same net: "
-            "SPI_MOSI, SPI_MISO"
-        )
-    else:
-        raise AssertionError(
-            "Expected conflicting global labels "
-            "to raise ValueError"
-        )
+    # KiCad does not reject this: the net is named by the best driver (two
+    # global labels tie on priority, so the alphabetically first wins) and
+    # ERC warns.  KiGen does the same, and raises only in strict mode.
+    # (Verified against kicad-cli: tests/fixtures/kicad/label_merging.)
+    nets = build_nets(schematic)
+    net = next(
+        net
+        for net in nets
+        if any(pin.reference == "R1" and pin.number == "1" for pin in net.pins)
+    )
+
+    assert net.name == "SPI_MISO"
+    assert sorted(net.global_labels) == ["SPI_MISO", "SPI_MOSI"]
+
+    with pytest.raises(ConnectivityError) as error:
+        build_nets(schematic, strict=True)
+
+    assert isinstance(error.value, ValueError)
+    assert any(
+        diagnostic.code == "multiple_net_names"
+        for diagnostic in error.value.diagnostics
+    )
         
 def test_parse_hierarchical_label():
     from kigen.hierarchical_labels import (
