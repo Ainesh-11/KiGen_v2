@@ -244,6 +244,8 @@ class Subgraph:
     # A virtual net created for one member of a bus label (KiCad's
     # generateBusAliasMembers); it has no items of its own.
     is_bus_member: bool = False
+    # ``GetNameForDriver`` of each final driver, by ``id(item)``.
+    driver_names: dict[int, str] = field(default_factory=dict)
     # The sheet-pin subgraph on the parent sheet this one was reached from
     # during hierarchy propagation (KiCad's m_hier_parent).
     hier_parent: "Subgraph | None" = None
@@ -1447,9 +1449,10 @@ def _collect_items(
     lines = _normalise_lines(lines, break_points, sheet, diagnostics, cli_semantics)
     bus_grid = _SegmentGrid()
 
-    for line in lines:
+    for index, line in enumerate(lines):
         kind = "bus" if line.is_bus else "wire"
-        item = _Item(kind, [line.start, line.end], sheet, start=line.start, end=line.end)
+        # Lines keep their file order (wires, then buses) in ``order``.
+        item = _Item(kind, [line.start, line.end], sheet, start=line.start, end=line.end, order=index)
         items.append(item)
 
         if line.is_bus:
@@ -1844,6 +1847,8 @@ class _Engine:
 
         if subgraph.strong:
             subgraph.drivers = strong_drivers
+
+        subgraph.driver_names = {id(item): self.driver_name(item, subgraph) for item in subgraph.drivers}
 
         if subgraph.driver is not None:
             connection = self.item_connection(subgraph.driver)

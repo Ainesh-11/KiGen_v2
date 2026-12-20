@@ -1,0 +1,287 @@
+(kicad_sch
+	(version 20250114)
+	(generator "eeschema")
+	(generator_version "9.0")
+	(uuid "71f01733-e2b8-5a7a-aeb4-1999b4b31854")
+	(paper "A4")
+	(lib_symbols
+		(symbol "Device:R"
+			(pin_numbers
+				(hide yes)
+			)
+			(pin_names
+				(offset 0)
+			)
+			(exclude_from_sim no)
+			(in_bom yes)
+			(on_board yes)
+			(property "Reference" "R"
+				(at 2.032 0 90)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Value" "R"
+				(at 0 0 90)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Footprint" ""
+				(at -1.778 0 90)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "Datasheet" "~"
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "Description" "Resistor"
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "ki_keywords" "R res resistor"
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "ki_fp_filters" "R_*"
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(symbol "R_0_1"
+				(rectangle
+					(start -1.016 -2.54)
+					(end 1.016 2.54)
+					(stroke
+						(width 0.254)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+			)
+			(symbol "R_1_1"
+				(pin passive line
+					(at 0 3.81 270)
+					(length 1.27)
+					(name "~"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "1"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin passive line
+					(at 0 -3.81 90)
+					(length 1.27)
+					(name "~"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "2"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+			)
+			(embedded_fonts no)
+		)
+		(symbol "power:+5V"
+			(power)
+			(pin_numbers
+				(hide yes)
+			)
+			(pin_names
+				(offset 0)
+				(hide yes)
+			)
+			(exclude_from_sim no)
+			(in_bom yes)
+			(on_board yes)
+			(property "Reference" "#PWR"
+				(at 0 -3.81 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "Value" "+5V"
+				(at 0 3.556 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Footprint" ""
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "Datasheet" ""
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "Description" "Power symbol creates a global label with name \"+5V\""
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "ki_keywords" "global power"
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(symbol "+5V_0_1"
+				(polyline
+					(pts
+						(xy -0.762 1.27) (xy 0 2.54)
+					)
+					(stroke
+						(width 0)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+				(polyline
+					(pts
+						(xy 0 2.54) (xy 0.762 1.27)
+					)
+					(stroke
+						(width 0)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+				(polyline
+					(pts
+						(xy 0 0) (xy 0 2.54)
+					)
+					(stroke
+						(width 0)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+			)
+			(symbol "+5V_1_1"
+				(pin power_in line
+					(at 0 0 90)
+					(length 0)
+					(name "~"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "1"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+			)
+			(embedded_fonts no)
+		)
+	)
+	(bus (pts (xy 40 30) (xy 60 30)) (stroke (width 0) (type default)) (uuid "47c1e608-1ab0-5e86-8bfa-66c16c1043a8"))
+	(bus (pts (xy 60 30) (xy 85 30)) (stroke (width 0) (type default)) (uuid "8a4b4efb-7add-547b-ab5b-cca5fe9a9c59"))
+	(bus (pts (xy 85 30) (xy 110 30)) (stroke (width 0) (type default)) (uuid "82442e10-c57b-5593-a759-bea1d8bccffb"))
+	(bus (pts (xy 110 30) (xy 135 30)) (stroke (width 0) (type default)) (uuid "352eb5b4-1c78-51bd-8480-b1be3341595a"))
+	(bus (pts (xy 135 30) (xy 160 30)) (stroke (width 0) (type default)) (uuid "4736c0be-c1ba-589a-89bd-ae0ec5b95fe7"))
+	(label "D[0..3]" (at 45 30 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "2ffb2bea-74d7-5034-9faa-cc2bd7a9691c"))
+	(bus_entry (at 60 30) (size 2.54 2.54) (stroke (width 0) (type default)) (uuid "8c25b135-1cd4-5713-a780-0d2b5684449f"))
+	(symbol (lib_id "Device:R") (at 62.54 40 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "984cf142-45bd-5033-a7f0-ba3051c23395") (property "Reference" "R1" (at 62.54 40 0) (effects (font (size 1.27 1.27)))) (property "Value" "1k" (at 62.54 40 0) (effects (font (size 1.27 1.27)))) (property "Footprint" "" (at 62.54 40 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Datasheet" "" (at 62.54 40 0) (effects (font (size 1.27 1.27)) (hide yes))) (pin "1" (uuid "f85f86e4-8c11-5544-bfa6-05a253074f80")) (pin "2" (uuid "24aa1bd5-a5bf-593c-85fc-94dd09a68e47")) (instances (project "erc_bus_checks" (path "/71f01733-e2b8-5a7a-aeb4-1999b4b31854" (reference "R1") (unit 1)))))
+	(wire (pts (xy 62.54 32.54) (xy 62.54 36.19)) (stroke (width 0) (type default)) (uuid "a60b4d85-7443-5b89-932c-68517716449f"))
+	(label "D1" (at 62.54 34 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "e96ee069-5873-5023-9891-168a80e58fdb"))
+	(bus_entry (at 85 30) (size 2.54 2.54) (stroke (width 0) (type default)) (uuid "9ed369b2-381a-5b75-92b2-44d8f6c063d3"))
+	(symbol (lib_id "Device:R") (at 87.54 40 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "4c8e6185-f911-5ce2-b090-e295c2451071") (property "Reference" "R2" (at 87.54 40 0) (effects (font (size 1.27 1.27)))) (property "Value" "1k" (at 87.54 40 0) (effects (font (size 1.27 1.27)))) (property "Footprint" "" (at 87.54 40 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Datasheet" "" (at 87.54 40 0) (effects (font (size 1.27 1.27)) (hide yes))) (pin "1" (uuid "3cae297c-00ee-5c5f-a5eb-e12021ee7572")) (pin "2" (uuid "c7c5e4d5-fa0f-5f45-b980-3eeafa6c3529")) (instances (project "erc_bus_checks" (path "/71f01733-e2b8-5a7a-aeb4-1999b4b31854" (reference "R2") (unit 1)))))
+	(wire (pts (xy 87.54 32.54) (xy 87.54 36.19)) (stroke (width 0) (type default)) (uuid "d05b9f95-2ea8-536c-97a4-51935b873744"))
+	(label "X" (at 87.54 34 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "353e06c5-1222-52c7-870b-23a89c947ead"))
+	(bus_entry (at 110 30) (size 2.54 2.54) (stroke (width 0) (type default)) (uuid "21323b9a-a774-568b-acb3-494f3868b5bd"))
+	(symbol (lib_id "Device:R") (at 112.54 40 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "cf07d904-f2bd-5a15-b548-be344a023905") (property "Reference" "R3" (at 112.54 40 0) (effects (font (size 1.27 1.27)))) (property "Value" "1k" (at 112.54 40 0) (effects (font (size 1.27 1.27)))) (property "Footprint" "" (at 112.54 40 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Datasheet" "" (at 112.54 40 0) (effects (font (size 1.27 1.27)) (hide yes))) (pin "1" (uuid "dad640d5-dc7b-5501-82ec-6871a44f1632")) (pin "2" (uuid "6f352df0-8a85-5001-9ba4-f4bdb7c32be7")) (instances (project "erc_bus_checks" (path "/71f01733-e2b8-5a7a-aeb4-1999b4b31854" (reference "R3") (unit 1)))))
+	(wire (pts (xy 112.54 32.54) (xy 112.54 36.19)) (stroke (width 0) (type default)) (uuid "1a55516e-44f4-5aec-b6b8-556278289212"))
+	(bus_entry (at 135 30) (size 2.54 2.54) (stroke (width 0) (type default)) (uuid "6df1a7e6-35b3-592b-977c-a2191acc3fc1"))
+	(wire (pts (xy 137.54 32.54) (xy 137.54 40)) (stroke (width 0) (type default)) (uuid "506837e9-ebf9-54fa-b4d6-df6f37f8ef97"))
+	(symbol (lib_id "power:+5V") (at 137.54 40 180) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "213da346-bf3b-587d-9da0-561f011a5aef") (property "Reference" "#PWR01" (at 137.54 40 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Value" "+5V" (at 137.54 40 0) (effects (font (size 1.27 1.27)))) (property "Footprint" "" (at 137.54 40 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Datasheet" "" (at 137.54 40 0) (effects (font (size 1.27 1.27)) (hide yes)))  (instances (project "erc_bus_checks" (path "/71f01733-e2b8-5a7a-aeb4-1999b4b31854" (reference "#PWR01") (unit 1)))))
+	(bus (pts (xy 40 70) (xy 100 70)) (stroke (width 0) (type default)) (uuid "d0d28473-70b4-5844-a357-a51c0ab927dd"))
+	(global_label "{A B}" (shape bidirectional) (at 50 70 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "22d29832-717a-591c-98ed-7d37f1b61afc"))
+	(bus (pts (xy 40 100) (xy 100 100)) (stroke (width 0) (type default)) (uuid "776d0e28-7d7a-5f90-b334-2d023ff0da44"))
+	(global_label "{A B}" (shape bidirectional) (at 50 100 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "e7ebad2a-a617-5f5c-8456-54e70e94f0b6"))
+	(bus (pts (xy 40 90) (xy 100 90)) (stroke (width 0) (type default)) (uuid "f8874d5b-a270-508e-8845-f4ab76aac741"))
+	(label "T{P Q}" (at 50 90 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "d7be8966-b4c6-52cf-a938-41a1028957ad"))
+	(sheet (at 100 60) (size 30 50) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (stroke (width 0.1524) (type solid)) (fill (color 0 0 0 0.0000)) (uuid "c38f5803-89f2-58b7-bc27-4570023df8d1") (property "Sheetname" "child" (at 100 59.3 0) (effects (font (size 1.27 1.27)) (justify left bottom))) (property "Sheetfile" "child.kicad_sch" (at 100 110.6 0) (effects (font (size 1.27 1.27)) (justify left top))) (pin "{C D}" bidirectional (at 100 70 180) (uuid "3a18374b-421c-5b92-a4d2-61faff15b5e9") (effects (font (size 1.27 1.27)) (justify left))) (pin "{A B}" bidirectional (at 100 100 180) (uuid "6b8cbe50-9d1e-5183-b3a9-c99ccaea9ba3") (effects (font (size 1.27 1.27)) (justify left))) (pin "S{P Q}" bidirectional (at 100 90 180) (uuid "0f43e99e-b337-5cfd-9c4d-668d9874b5cf") (effects (font (size 1.27 1.27)) (justify left))) (instances (project "erc_bus_checks" (path "/71f01733-e2b8-5a7a-aeb4-1999b4b31854" (page "2")))))
+	(sheet_instances (path "/" (page "1")))
+	(embedded_fonts no)
+)

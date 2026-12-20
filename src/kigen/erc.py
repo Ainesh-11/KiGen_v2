@@ -11,6 +11,9 @@ design (symbol and footprint library tables, simulation models, the drawing
 sheet) are not run: ``lib_symbol_issues``, ``lib_symbol_mismatch``,
 ``footprint_link_issues``, ``footprint_filter``, ``simulation_model_issue``.
 
+``bus_to_bus_conflict`` is not run either: KiCad 9 never reports it (see
+``_Erc.run_connection_graph_checks``).
+
 Usage::
 
     from kigen.erc import run_erc
@@ -336,6 +339,7 @@ DEFAULT_MESSAGES = {
     "multiple_net_names": "More than one name given to this bus or net",
     "net_not_bus_member": "Net is graphically connected to a bus but not a bus member",
     "bus_to_net_conflict": "Invalid connection between bus and net items",
+    "bus_to_bus_conflict": "Buses are graphically connected but share no bus members",
     "wire_dangling": "Wires not connected to anything",
     "duplicate_sheet_names": "Duplicate sheet names within a given sheet",
     "endpoint_off_grid": "Symbol pin or wire end off connection grid",
@@ -720,6 +724,12 @@ class _Erc:
 
             self.check_multiple_drivers(subgraph)
             self.check_bus_to_net(subgraph)
+            self.check_bus_entry_membership(subgraph)
+            # ``ercCheckBusToBusConflicts`` needs a global label and a sheet
+            # pin / hierarchical label whose *item* connections are buses,
+            # but during ERC only the driver's connection is typed, so KiCad 9
+            # never reports bus_to_bus_conflict (checked with kicad-cli on
+            # group and vector buses); KiGen does not either.
             self.check_floating_wires(subgraph)
             self.check_dangling_wire_endpoints(subgraph)
             self.check_no_connects(subgraph)
@@ -742,8 +752,8 @@ class _Erc:
             if driver.kind in {"global_label", "hier_label", "label"} or (
                 driver.kind == "pin" and driver.pin.is_global_power
             ):
-                primary = engine_name(subgraph.driver)
-                secondary = engine_name(driver)
+                primary = engine_name(subgraph.driver, subgraph)
+                secondary = engine_name(driver, subgraph)
 
                 if primary == secondary:
                     continue
@@ -759,8 +769,12 @@ class _Erc:
                 return
 
     @staticmethod
-    def _driver_name(item: _Item) -> str:
-        """``CONNECTION_SUBGRAPH::GetNameForDriver`` (the engine caches it)."""
+    def _driver_name(item: _Item, subgraph: Subgraph | None = None) -> str:
+        """``CONNECTION_SUBGRAPH::GetNameForDriver`` (the engine records it
+        for a subgraph's drivers)."""
+        if subgraph is not None and id(item) in subgraph.driver_names:
+            return subgraph.driver_names[id(item)]
+
         if item.kind == "pin" and item.pin.is_global_power:
             # ``SCH_PIN::GetDefaultNetName``: a power symbol's value, else the
             # hidden power pin's own name.
@@ -791,6 +805,98 @@ class _Erc:
 
         if net_item is not None and bus_item is not None:
             self.report("bus_to_net_conflict", subgraph.sheet.kiid_path, [net_item, bus_item], _position(net_item))
+
+    def _connected_bus(self, entry: _Item) -> _Item | None:
+        """``SCH_BUS_WIRE_ENTRY::m_connected_bus_item``: at each end of the
+        entry, the last bus line (in file order) ending there, else a bus
+        line passing through it; the later end wins."""
+        if entry.source is None:
+            return None
+
+        buses = sorted(
+            (item for item in self.items_by_sheet.get(entry.sheet.kiid_path, []) if item.kind == "bus"),
+            key=lambda item: item.order,
+        )
+        connected = None
+
+        for point in (entry.source.start, entry.source.end):
+            ending = [bus for bus in buses if point in (bus.start, bus.end)]
+
+            if ending:
+                connected = ending[-1]
+                continue
+
+            crossing = next((bus for bus in buses if segment_hit(point, bus.start, bus.end, 0)), None)
+
+            if crossing is not None:
+                connected = crossing
+
+        return connected
+
+    def _erc_net_name(self, subgraph: Subgraph) -> str:
+        """``m_driver_connection->Name()`` during ERC: ``RunERC`` re-resolves
+        each subgraph's driver first, which renames its connection after the
+        driver alone (a lone pin gives ``Net-(...)``, not ``unconnected-``)."""
+        if subgraph.driver is None:
+            return subgraph.connection.full_name if subgraph.connection is not None else ""
+
+        connection = _Conn(subgraph.sheet, subgraph.driver)
+        connection.configure(self._driver_name(subgraph.driver, subgraph), self.aliases)
+        connection.set_driver(subgraph.driver)
+        return connection.full_name
+
+    def check_bus_entry_membership(self, subgraph: Subgraph) -> None:
+        """``ercCheckBusToBusEntryConflicts``: a net drawn onto a bus through a
+        bus entry must be one of the bus's members."""
+        if not self.settings.enabled("net_not_bus_member") or subgraph.connection is None:
+            return
+
+        entry = next((item for item in subgraph.items if item.kind == "bus_entry"), None)
+        bus = self._connected_bus(entry) if entry is not None else None
+
+        if bus is None:
+            return
+
+        bus_graph = self.subgraph_of.get(id(bus))
+        bus_connection = bus_graph.connection if bus_graph is not None else None
+
+        if bus_connection is None:
+            return
+
+        def full_local_name(connection: _Conn) -> str:
+            return connection.local_prefix + connection.local_name + connection.suffix
+
+        # The entry's connection keeps the local name it was given when first
+        # cloned from the driver connection, before hierarchy propagation
+        # renamed the net (``SCH_CONNECTION::Clone`` only sets an empty one).
+        entry_connection = _Conn(subgraph.sheet)
+
+        if subgraph.driver is not None:
+            entry_connection.configure(self._driver_name(subgraph.driver, subgraph), self.aliases)
+
+        names = {full_local_name(entry_connection)}
+        base = subgraph.sheet.human_path
+
+        for driver in subgraph.drivers:
+            names.add(base + self._driver_name(driver, subgraph))
+
+        for member in bus_connection.members:
+            candidates = member.members if member.type in {"bus", "group"} else [member]
+
+            if any(full_local_name(candidate) in names for candidate in candidates):
+                return
+
+        if subgraph.driver is not None and _priority(subgraph.driver) >= Priority.POWER_PIN:
+            return
+
+        self.report(
+            "net_not_bus_member",
+            subgraph.sheet.kiid_path,
+            [entry, bus],
+            _position(entry),
+            f"Net {unescape_net_name(self._erc_net_name(subgraph))} is graphically connected to bus "
+            f"{unescape_net_name(bus_connection.full_name)} but is not a member of that bus",
+        )
 
     def check_floating_wires(self, subgraph: Subgraph) -> None:
         if subgraph.driver is not None:

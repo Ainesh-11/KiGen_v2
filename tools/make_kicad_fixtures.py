@@ -711,6 +711,60 @@ def _(f: Fixture) -> None:
     b.label("CTRL.CLK", *stub(b, g))
 
 
+@fixture("erc_bus_checks")
+def _(f: Fixture) -> None:
+    """ERC bus checks: nets on bus entries that are or are not bus members
+    (a power net is exempt), and buses whose global label and sheet pin
+    share no member.  Buses end at every entry, as the editor saves them."""
+    b = f.root
+    xs = [60, 85, 110, 135]
+    points = [40, *xs, 160]
+    for start, end in zip(points, points[1:]):
+        b.bus(start, 30, end, 30)
+    b.label("D[0..3]", 45, 30)
+    for index, x in enumerate(xs):
+        b.bus_entry(x, 30, 2.54, 2.54)
+        if index == 3:
+            b.wire(x + 2.54, 32.54, x + 2.54, 40)
+            b.power("+5V", "#PWR01", x + 2.54, 40, rotation=180)
+            continue
+        top, _ = resistor(b, f"R{index + 1}", x + 2.54, 40)
+        b.wire(x + 2.54, 32.54, *top)
+        if index == 0:
+            b.label("D1", x + 2.54, 34)
+        elif index == 1:
+            b.label("X", x + 2.54, 34)
+    sheet_uuid = b.sheet(
+        "child", "child.kicad_sch", 100, 60, 30, 50,
+        pins=[
+            ("{C D}", "bidirectional", 100, 70, 180),
+            ("{A B}", "bidirectional", 100, 100, 180),
+            ("S{P Q}", "bidirectional", 100, 90, 180),
+        ],
+    )
+    b.bus(40, 70, 100, 70)
+    b.global_label("{A B}", 50, 70)
+    b.bus(40, 100, 100, 100)
+    b.global_label("{A B}", 50, 100)
+    b.bus(40, 90, 100, 90)
+    b.label("T{P Q}", 50, 90)
+    child = f.child("child.kicad_sch", [f"/{b.file_uuid}/{sheet_uuid}"])
+    child.bus(40, 50, 60, 50)
+    child.hierarchical_label("{C D}", 40, 50, rotation=180)
+    child.bus(40, 80, 60, 80)
+    child.hierarchical_label("{A B}", 40, 80, rotation=180)
+    # A group bus renamed by its parent (T{P Q}): the member net S.P drawn
+    # onto it through an entry is still a member (KiCad compares the names
+    # the entry had before the rename).
+    child.bus(40, 110, 70, 110)
+    child.bus(70, 110, 100, 110)
+    child.hierarchical_label("S{P Q}", 40, 110, rotation=180)
+    child.bus_entry(70, 110, 2.54, 2.54)
+    top, _ = resistor(child, "R30", 72.54, 120)
+    child.wire(72.54, 112.54, *top)
+    child.label("S.P", 72.54, 114)
+
+
 @fixture("bus_hierarchy")
 def _(f: Fixture) -> None:
     """Buses through sheet pins: vector members match by index (DATA0 <-> D0),

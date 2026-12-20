@@ -1,0 +1,145 @@
+(kicad_sch
+	(version 20250114)
+	(generator "eeschema")
+	(generator_version "9.0")
+	(uuid "9ff78a25-8e9e-5c6d-af16-12fbc6f79934")
+	(paper "A4")
+	(lib_symbols
+		(symbol "Device:R"
+			(pin_numbers
+				(hide yes)
+			)
+			(pin_names
+				(offset 0)
+			)
+			(exclude_from_sim no)
+			(in_bom yes)
+			(on_board yes)
+			(property "Reference" "R"
+				(at 2.032 0 90)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Value" "R"
+				(at 0 0 90)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+				)
+			)
+			(property "Footprint" ""
+				(at -1.778 0 90)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "Datasheet" "~"
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "Description" "Resistor"
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "ki_keywords" "R res resistor"
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(property "ki_fp_filters" "R_*"
+				(at 0 0 0)
+				(effects
+					(font
+						(size 1.27 1.27)
+					)
+					(hide yes)
+				)
+			)
+			(symbol "R_0_1"
+				(rectangle
+					(start -1.016 -2.54)
+					(end 1.016 2.54)
+					(stroke
+						(width 0.254)
+						(type default)
+					)
+					(fill
+						(type none)
+					)
+				)
+			)
+			(symbol "R_1_1"
+				(pin passive line
+					(at 0 3.81 270)
+					(length 1.27)
+					(name "~"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "1"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+				(pin passive line
+					(at 0 -3.81 90)
+					(length 1.27)
+					(name "~"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+					(number "2"
+						(effects
+							(font
+								(size 1.27 1.27)
+							)
+						)
+					)
+				)
+			)
+			(embedded_fonts no)
+		)
+	)
+	(bus (pts (xy 40 50) (xy 60 50)) (stroke (width 0) (type default)) (uuid "8871930a-c616-5a99-9b15-7a633c9bae6e"))
+	(hierarchical_label "{C D}" (shape bidirectional) (at 40 50 180) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "ee32b239-9c74-5b81-8289-991f93be7f6b"))
+	(bus (pts (xy 40 80) (xy 60 80)) (stroke (width 0) (type default)) (uuid "e281d6fe-ec5a-5a10-bd82-52097fd4ffc6"))
+	(hierarchical_label "{A B}" (shape bidirectional) (at 40 80 180) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "9148169a-2c15-5715-8be9-ae8b0c009db7"))
+	(bus (pts (xy 40 110) (xy 70 110)) (stroke (width 0) (type default)) (uuid "340d4d4b-69c7-5d19-98bb-f3594f021608"))
+	(bus (pts (xy 70 110) (xy 100 110)) (stroke (width 0) (type default)) (uuid "6fe803ed-6b07-5555-8d37-093227bfd692"))
+	(hierarchical_label "S{P Q}" (shape bidirectional) (at 40 110 180) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "4aeccbc8-0c76-5d2b-8bf6-b1b0e2365d15"))
+	(bus_entry (at 70 110) (size 2.54 2.54) (stroke (width 0) (type default)) (uuid "591868b8-db55-55d6-9122-7c7cf83bfddf"))
+	(symbol (lib_id "Device:R") (at 72.54 120 0) (unit 1) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid "dabad9ff-e3d1-5197-9079-ea6f75ebdce9") (property "Reference" "R30" (at 72.54 120 0) (effects (font (size 1.27 1.27)))) (property "Value" "1k" (at 72.54 120 0) (effects (font (size 1.27 1.27)))) (property "Footprint" "" (at 72.54 120 0) (effects (font (size 1.27 1.27)) (hide yes))) (property "Datasheet" "" (at 72.54 120 0) (effects (font (size 1.27 1.27)) (hide yes))) (pin "1" (uuid "409767e9-52fb-5569-981b-6c35e70961ea")) (pin "2" (uuid "c738e6ab-0e23-5c0e-a128-cfbde529e382")) (instances (project "erc_bus_checks" (path "/71f01733-e2b8-5a7a-aeb4-1999b4b31854/c38f5803-89f2-58b7-bc27-4570023df8d1" (reference "R30") (unit 1)))))
+	(wire (pts (xy 72.54 112.54) (xy 72.54 116.19)) (stroke (width 0) (type default)) (uuid "d29f130b-ed2d-5180-9730-9c976fcf357f"))
+	(label "S.P" (at 72.54 114 0) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "d12b5804-a3d5-5288-847a-9748df6f485f"))
+	(embedded_fonts no)
+)

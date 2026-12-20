@@ -14,11 +14,11 @@ to that board.
 | S-expression reader/writer | Done. Tested on 167 KiCad files: the parsed trees match exactly. |
 | Schematic model: symbols, library cache, pins, wires, buses, junctions, labels, sheets | Done |
 | Pin geometry: rotation, mirror, units, De Morgan body style, alternate pin functions, hidden power pins | Done. Checked against KiCad on every orientation. |
-| **Connectivity and net naming (KiCad 9 rules)** | **Done. The netlist is identical to KiCad's on 36/36 KiCad demo projects and 29/29 golden fixtures.** |
+| **Connectivity and net naming (KiCad 9 rules)** | **Done. The netlist is identical to KiCad's on 36/36 KiCad demo projects and 30/30 golden fixtures.** |
 | Hierarchy: nested sheets, multi-instance sheets, sheet pins, buses through sheets, bus aliases | Done (same validation) |
 | Connectivity diagnostics (T without junction, pin on wire, conflicting names, …) | Done |
 | KiCad netlist reader and diff, `kigen-nets` CLI | Done |
-| **Electrical rules check (KiCad 9 ERC)** | **Done for every check that does not depend on installed libraries. The report is identical to `kicad-cli sch erc` on 35/36 demo projects (about 2,400 violations) and 29/29 fixtures. See [ERC](#electrical-rules-check-erc).** |
+| **Electrical rules check (KiCad 9 ERC)** | **Done for every check that does not depend on installed libraries. The report is identical to `kicad-cli sch erc` on 35/36 demo projects (about 2,400 violations) and 30/30 fixtures. See [ERC](#electrical-rules-check-erc).** |
 | Schematic generation, component selection, footprints, PCB, DFM | Not started |
 
 ## Install
@@ -86,7 +86,8 @@ report.to_kicad_json()                  # kicad-cli's report format
 the checks, their order and default severities, and the project's
 `rule_severities`, pin conflict map and connection grid from `.kicad_pro`.
 
-* **Connection checks:** multiple net names, bus/net conflicts, floating
+* **Connection checks:** multiple net names, bus/net conflicts, nets drawn
+  onto a bus through an entry that are not bus members, floating
   wires, unconnected wire ends and bus entries, unconnected pins,
   no-connect flags (connected or dangling), dangling local, global and
   netclass labels (rule areas included), hierarchical label/sheet pin
@@ -112,6 +113,13 @@ KiCad quirks that KiGen reproduces, each confirmed with kicad-cli:
   instance in sheet order first, because an `unordered_map` iterates in
   reverse.
 * Among equally good driver labels, KiCad picks the one first in the file.
+* A net on a bus entry is checked against the bus members under the names
+  both had before a parent sheet renamed them, so a group bus member stays a
+  member after the rename.
+* `bus_to_bus_conflict` (a bus label and a sheet pin or hierarchical label
+  sharing no member) is never reported by KiCad 9: during ERC only the
+  driver's connection is typed as a bus, so the check never sees two buses
+  (probed with group and vector buses). KiGen does not report it either.
 * KiCad's report merges markers that lie at *different* points the same
   distance from the origin. `CompareMarkers` compares positions with
   `VECTOR2::operator<`, which compares vector lengths. So, for example, a
@@ -197,7 +205,7 @@ with kicad-cli output; `kigen-erc --kicad` and `--compare` turn it on.
 Everything is checked against real KiCad 9 (`kicad-cli 9.0.9`), never against
 hand-written expectations.
 
-* `tests/fixtures/kicad/`: 29 small schematics, one per rule (wires,
+* `tests/fixtures/kicad/`: 30 small schematics, one per rule (wires,
   junctions, labels, power, rounding, orientations, multi-unit, De Morgan,
   hidden power and NC pins, STM32H753 alternate pin functions, escaping,
   hierarchy, multi-instance, buses, bus aliases). Each has a golden `.net`
