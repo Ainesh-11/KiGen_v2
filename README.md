@@ -19,7 +19,8 @@ to that board.
 | Connectivity diagnostics (T without junction, pin on wire, conflicting names, …) | Done |
 | KiCad netlist reader and diff, `kigen-nets` CLI | Done |
 | **Electrical rules check (KiCad 9 ERC)** | **Done for every check that does not depend on installed libraries. The report is identical to `kicad-cli sch erc` on 35/36 demo projects (about 2,400 violations) and 30/30 fixtures. See [ERC](#electrical-rules-check-erc).** |
-| Schematic generation, component selection, footprints, PCB, DFM | Not started |
+| **Schematic writer** | **Single sheet: place library symbols, connect pins by net, mark no-connects, verify. Every saved file is read back and must give exactly the intended nets. KiCad accepts the cached symbols for about 1,750 library symbols (1,330 derived) from 221 KiCad libraries, plus all 100 power symbols. See [Writing schematics](#writing-schematics).** |
+| Hierarchical sheets in the writer, component selection, footprints, PCB, DFM | Not started |
 
 ## Install
 
@@ -62,6 +63,72 @@ analyze_connectivity("board.kicad_sch", strict=True)  # raises ConnectivityError
 wire-only groups that form no net). `kigen.netlist.netlist_from_connectivity`
 gives the exact view KiCad's netlist exporter writes: no `#` power symbols,
 no off-board symbols, `pinfunction` and `pintype` included.
+
+## Writing schematics
+
+`kigen.writer` turns an explicit design intent into a KiCad 9 schematic: you
+say which pins go on which net, and it draws them.
+
+```python
+from kigen import Schematic, SymbolLibraries
+
+libs = SymbolLibraries("/usr/share/kicad/symbols")    # KiCad's library directory
+sch = Schematic("uart_demo", libs)
+mcu = sch.place("MCU_ST_STM32H7:STM32H753VITx", value="STM32H753VIT6",
+                footprint="Package_QFP:LQFP-100_14x14mm_P0.5mm")
+uart = sch.place("Connector_Generic:Conn_01x04")
+sch.power_net("+3V3")
+sch.power_net("GND")
+sch.connect("UART_TX", mcu.use_alternate("PA9", "USART1_TX"), uart[1])
+sch.connect("UART_RX", mcu.use_alternate("PA10", "USART1_RX"), uart[2])
+sch.connect("+3V3", mcu.pins_named("VDD"), mcu["VDDA"], mcu["VBAT"], uart[3])
+sch.connect("GND", mcu.pins_named("VSS"), mcu["VSSA"], uart[4])
+sch.power_flag("+3V3")
+sch.power_flag("GND")
+sch.no_connect(sch.unassigned_pins())   # everything else deliberately unused
+sch.save("uart_demo/uart_demo.kicad_sch", project=True)
+sch.verify(kicad=True).raise_for_problems()
+```
+
+Rules that keep it from guessing:
+
+* Symbols come from real KiCad libraries. Derived symbols (`extends`) are
+  flattened with KiCad's rules (`LIB_SYMBOL::Flatten`). With the libraries
+  configured, KiCad's own ERC finds no difference between the cached symbol
+  and its library copy.
+* A pin is addressed by number, or by name only when the name is unique on
+  the placed unit. `mcu["VDD"]` is an error when there are five VDD pins (use
+  `pins_named`), as is a pin the package does not have (no `VDD33USB` on
+  LQFP-100), or an alternate function given as a pin name.
+* Alternate pin functions must exist in the library (`use_alternate`).
+* A pin goes on one net only, and cannot be both connected and no-connect.
+  Net names with whitespace, bus syntax or `/` are rejected.
+* Stacked pins (one visible pin with hidden pins at the same place, common in
+  KiCad's MCU symbols) are connected together, because KiCad joins them by
+  position. A hidden pin with no visible pin at its place cannot be wired:
+  KiCad connects a hidden power input to the net of its name, and
+  `verify()` lists those under `implicit_connections`.
+* Power nets use power symbols named after the net. `power:<net>` is used
+  when it exists, otherwise `power:GND` or `power:VCC` with the net name as
+  its value (KiCad names power nets after the value).
+
+Each connected pin gets a 2.54 mm wire stub pointing away from the body,
+ending in a net label or a power symbol. Wires never cross or meet except at
+their own pin, so the drawing cannot create a connection by accident.
+Positions are optional: parts without one are packed in rows, and the
+smallest paper size that fits (A4 to A0) is chosen. Output is deterministic:
+the same design always gives the same bytes.
+
+`verify()` reads the saved file back with KiGen's KiCad-exact connectivity
+and fails when any of these hold:
+
+* an intended net is split, merged with another, or misnamed;
+* a net picks up a pin nobody asked for, e.g. because two parts were placed
+  so that one's stub touches the other's pin;
+* with `strict` (the default), a visible pin is neither connected nor
+  marked no-connect;
+* with `erc` (the default), KiGen's ERC reports an error;
+* with `kicad=True`, kicad-cli's netlist differs from KiGen's.
 
 ## Electrical rules check (ERC)
 
@@ -270,9 +337,10 @@ src/kigen/
   connectivity.py    KiCad 9 connectivity engine and diagnostics
   netlist.py         KiCad netlist reader, exporter-equivalent view, diff
   erc.py             KiCad 9 electrical rules check, KiCad report comparison
+  writer.py          schematic writer: libraries, placement, nets, verification
   kicad_cli.py       runs kicad-cli (native or docker): netlists, ERC reports
   cli.py             kigen-nets, kigen-erc
-tools/               fixture builder and generator, demo validator, inspector
-tests/               unit tests plus golden tests against KiCad
+tools/               fixture builder and generator, demo validator, inspector, test-library extractor
+tests/               unit tests plus golden tests against KiCad (fixtures/symbols: excerpts of KiCad's libraries)
 examples/            blank and minimal KiCad 9 schematics, KiGenTest
 ```
