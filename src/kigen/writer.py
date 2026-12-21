@@ -781,6 +781,11 @@ class Schematic:
     def _try_layout(self, pending: list[Part], width: int, height: int) -> dict[Part, Point] | None:
         occupied = [self._extent(part, part.at) for part in self.parts if part.at is not None]
 
+        # The PWR_FLAGs go along the top margin (see _render_flag).
+        for count in range(1, len(self.power_flags) + 1):
+            x, top = _flag_spot(count)
+            occupied.append((x - to_iu(5.08), top - to_iu(7.62), x + to_iu(5.08), top + STUB + to_iu(7.62)))
+
         for box in occupied:
             if box[2] > width - _MARGIN or box[3] > height - _MARGIN:
                 return None
@@ -957,7 +962,8 @@ class Schematic:
             f"(property \"Reference\" {_q(reference)} (at {_fmt(x)} {_fmt(y)} 0) "
             f"(effects (font (size 1.27 1.27)) (hide yes))) "
             f"(property \"Value\" {_q(value)} (at {_fmt(x + direction[0] * to_iu(3.81))} "
-            f"{_fmt(y + direction[1] * to_iu(3.81))} 0) (effects (font (size 1.27 1.27)))) "
+            f"{_fmt(y + direction[1] * to_iu(3.81))} 90) (effects (font (size 1.27 1.27)) "
+            f"(justify {_value_justify(rotation, direction)}))) "
             f"(property \"Footprint\" \"\" (at {_fmt(x)} {_fmt(y)} 0) (effects (font (size 1.27 1.27)) (hide yes))) "
             f"(property \"Datasheet\" \"\" (at {_fmt(x)} {_fmt(y)} 0) (effects (font (size 1.27 1.27)) (hide yes))) "
             f"(pin {_q(pin.number)} (uuid {_q(self._drawn_uuid())})) "
@@ -969,8 +975,7 @@ class Schematic:
         in a free spot along the top margin."""
         flag = self.libraries.symbol("power:PWR_FLAG")
         power = self.libraries.symbol(self.power_nets[net])
-        x = _MARGIN + to_iu(15.24) * (count - 1)
-        top = to_iu(10.16)
+        x, top = _flag_spot(count)
         bottom = top + STUB
         wire = (
             f"\t(wire (pts (xy {_fmt(x)} {_fmt(top)}) (xy {_fmt(x)} {_fmt(bottom)})) "
@@ -1154,6 +1159,19 @@ class Schematic:
             verification.kicad_netlist_differences = [str(difference) for difference in comparison.differences]
 
         return verification
+
+
+def _flag_spot(count: int) -> Point:
+    """Where the ``count``-th PWR_FLAG's pin goes: along the top margin."""
+    return _MARGIN + to_iu(15.24) * (count - 1), _MARGIN
+
+
+def _value_justify(rotation: int, direction: Point) -> str:
+    """Justification of a power symbol's value so that the text runs away
+    from the pin.  The field (angle 90) turns with the symbol: ``left`` runs
+    along local (0, -1) and ``right`` along (0, 1), rotated as the symbol is
+    (KiCad keeps text readable without changing the side it is on)."""
+    return "left" if symbol_transform(rotation).apply(0, -1) == direction else "right"
 
 
 def _unit_suffix(name: str) -> tuple[int, int]:

@@ -319,3 +319,29 @@ def test_kicad_accepts_the_cached_symbols(libs, tmp_path):
     assert any(violation["type"] == "pin_not_connected" for sheet in report["sheets"] for violation in sheet["violations"])
     # ... and every cached symbol equals its library copy.
     assert not library_issues
+
+
+@pytest.mark.parametrize(
+    ("rotation", "direction", "justify"),
+    [
+        # Checked on kicad-cli renders: the value runs away from the pin.
+        (0, (0, -1), "left"),     # +3V3 above a pin
+        (0, (0, 1), "right"),     # GND below a pin
+        (270, (-1, 0), "right"),  # GND left of a pin
+        (90, (-1, 0), "left"),    # +3V3 left of a pin
+        (180, (0, 1), "left"),    # +3V3 below a pin
+    ],
+)
+def test_power_values_run_away_from_the_pin(rotation, direction, justify):
+    from kigen.writer import _value_justify
+
+    assert _value_justify(rotation, direction) == justify
+
+
+def test_power_flags_stay_inside_the_frame(libs, tmp_path):
+    sch = _led_circuit(libs)
+    text = sch.save(tmp_path / "led.kicad_sch").read_text()
+    flags = [line for line in text.splitlines() if 'lib_id "power:PWR_FLAG"' in line]
+
+    assert len(flags) == 2
+    assert all(float(line.split("(at ")[1].split()[1]) >= 25.4 for line in flags)
