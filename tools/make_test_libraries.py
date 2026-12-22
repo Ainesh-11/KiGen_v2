@@ -40,6 +40,7 @@ SYMBOLS = {
     "Power_Protection": ["USBLC6-2SC6"],
     "Connector": ["USB_C_Receptacle_USB2.0_16P", "Micro_SD_Card_Det_Hirose_DM3AT"],
     "Device+": ["Crystal_GND24"],
+    "Transistor_FET": ["CSD17581Q3A"],  # drawing template for the bridge MOSFET
 }
 
 _HEADER = '(kicad_symbol_lib\n\t(version 20241209)\n\t(generator "kicad_symbol_editor")\n\t(generator_version "9.0")\n'

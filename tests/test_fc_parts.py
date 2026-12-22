@@ -13,6 +13,7 @@ from kigen.writer import SymbolLibraries
 
 ROOT = Path(__file__).resolve().parent.parent
 SYMBOLS = Path(__file__).parent / "fixtures" / "symbols"
+FC_SYMBOLS = ROOT / "designs" / "fc_h753_aio" / "symbols"
 
 
 def _load_parts():
@@ -28,7 +29,7 @@ fc = _load_parts()
 
 @pytest.fixture(scope="module")
 def libs() -> SymbolLibraries:
-    return SymbolLibraries(SYMBOLS)
+    return SymbolLibraries(SYMBOLS, FC_SYMBOLS)
 
 
 def test_every_part_names_its_source():
@@ -47,12 +48,15 @@ def test_library_parts_exist_in_kicad(libs, key):
         assert library_footprint in ("", part.footprint), f"{key}: library says {library_footprint}"
 
 
-def test_parts_without_symbols_have_pin_tables():
-    without = {part.mpn for part in fc.PARTS.values() if part.lib_id is None}
-    names = {"ICM-42688-P", "BMP390", "DRV8328CRUYR", "BSZ018N04LS6ATMA1"}
+def test_every_part_has_a_symbol():
+    assert all(part.lib_id for part in fc.PARTS.values())
 
-    assert without == names
-    assert set(fc.PIN_TABLES) == {"ICM-42688-P", "BMP390", "DRV8328C", "BSZ018N04LS6"}
+
+def test_own_symbols_are_exactly_the_pin_tables():
+    """KiCad has no symbol for four parts; each is drawn from its table."""
+    own = {part.lib_id.split(":")[1] for part in fc.PARTS.values() if part.lib_id.startswith("KiGen_FC:")}
+
+    assert own == set(fc.PIN_TABLES) == {"ICM-42688-P", "BMP390", "DRV8328C", "BSZ018N04LS6"}
 
 
 @pytest.mark.parametrize("name", sorted(fc.PIN_TABLES))

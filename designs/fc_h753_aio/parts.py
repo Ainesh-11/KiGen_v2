@@ -46,7 +46,7 @@ class Part:
     manufacturer: str
     quantity: int
     source: Source
-    lib_id: str | None = None  # KiCad library symbol; None: symbol to be made
+    lib_id: str | None = None  # KiCad symbol (KiGen_FC: made here from PIN_TABLES)
     footprint: str | None = None
     # Ratings checked by the tests (volts, amps, ohms ...).
     ratings: dict[str, float] = field(default_factory=dict)
@@ -69,7 +69,8 @@ PARTS: dict[str, Part] = {
         mpn="ICM-42688-P",
         manufacturer="TDK InvenSense",
         quantity=1,
-        footprint="LGA-14 2.5 x 3.0 x 0.91 mm",
+        lib_id="KiGen_FC:ICM-42688-P",
+        footprint="Package_LGA:LGA-14_3x2.5mm_P0.5mm_LayoutBorder3x4y",
         source=Source(
             "TDK DS-000347 rev 1.8",
             "https://invensense.tdk.com/?p=9240",
@@ -98,7 +99,8 @@ PARTS: dict[str, Part] = {
         mpn="BMP390",
         manufacturer="Bosch Sensortec",
         quantity=1,
-        footprint="LGA-10 2.0 x 2.0 x 0.75 mm",
+        lib_id="KiGen_FC:BMP390",
+        footprint="LGA-10 2.0 x 2.0 x 0.75 mm (no KiCad footprint; to be made)",
         source=Source(
             "Bosch BST-BMP390-DS002-07",
             "https://www.bosch-sensortec.com/media/boschsensortec/downloads/datasheets/bst-bmp390-ds002.pdf",
@@ -228,7 +230,8 @@ PARTS: dict[str, Part] = {
         mpn="DRV8328CRUYR",
         manufacturer="Texas Instruments",
         quantity=MOTORS,
-        footprint="WQFN-28 4 x 4 mm (RUY)",
+        lib_id="KiGen_FC:DRV8328C",
+        footprint="Package_DFN_QFN:WQFN-28-1EP_4x4mm_P0.4mm_EP2.7x2.7mm",
         source=Source("TI SLVSFF3C", "https://www.ti.com/lit/ds/symlink/drv8328.pdf"),
         ratings={"pvdd_max": 60.0, "gvdd_max": 15.0, "gvdd_min": 11.8, "avdd_ma": 80.0},
         why="6x PWM inputs (matches G0_A's separate high/low lines), runs straight from the battery, makes its own "
@@ -239,7 +242,8 @@ PARTS: dict[str, Part] = {
         mpn="BSZ018N04LS6ATMA1",
         manufacturer="Infineon",
         quantity=6 * MOTORS,
-        footprint="PG-TSDSON-8 FL, 3.3 x 3.3 mm",
+        lib_id="KiGen_FC:BSZ018N04LS6",
+        footprint="PG-TSDSON-8 FL, 3.3 x 3.3 mm (no KiCad footprint; to be made)",
         source=Source("Infineon BSZ018N04LS6 datasheet rev 2.1", "https://www.infineon.com/assets/row/public/documents/24/49/infineon-bsz018n04ls6-datasheet-en.pdf"),
         ratings={"vds_max": 40.0, "vgs_max": 20.0, "rds_on_max_10v": 0.0018, "qg_10v_nc": 31.0},
         why="40 V, 1.8 mOhm max at 10 V in 3.3 x 3.3 mm: the lowest-loss 40 V part in the package that fits four "
@@ -267,7 +271,7 @@ AM32_G0_A = {
     "PA6": ("voltage sense", "ADC1_IN6"),
 }
 
-# -- pin tables of parts without a KiCad library symbol -------------------------
+# -- pin tables of the parts KiCad has no symbol for (drawn in KiGen_FC) ------
 # (number, name, KiCad electrical type), from the documents named in PARTS.
 
 PIN_TABLES: dict[str, list[tuple[str, str, str]]] = {

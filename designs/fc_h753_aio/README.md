@@ -24,9 +24,9 @@ Bosch and (via a verbatim copy) TDK, plus the PX4 and AM32 source code.
 | Role | Part | KiCad symbol | Why |
 |---|---|---|---|
 | MCU | STM32H753VIT6 (LQFP-100) | `MCU_ST_STM32H7:STM32H753VITx` | Target MCU. PX4's fmu-v6x reference board uses the H753. |
-| IMU 1 | TDK ICM-42688-P (SPI) | to be made | PX4 driver `invensense/icm42688p`. |
+| IMU 1 | TDK ICM-42688-P (SPI) | `KiGen_FC:ICM-42688-P` | PX4 driver `invensense/icm42688p`. |
 | IMU 2 | Bosch BMI088 (SPI) | `Sensor_Motion:BMI088` | PX4 driver `bosch/bmi088`. A second vendor, so the two IMUs don't share failure modes. |
-| Barometer | Bosch **BMP390** (I2C) | to be made | Replaces the BMP388 (see below). |
+| Barometer | Bosch **BMP390** (I2C) | `KiGen_FC:BMP390` | Replaces the BMP388 (see below). |
 | CAN transceiver | TI TCAN334GDCNR | `Interface_CAN_LIN:TCAN334G` | Runs on 3.3 V (3.0-3.6 V), CAN FD at 5 Mbps, SOT-23-8. |
 | 5 V, 3 A | TI LMR33630ADDAR | `Regulator_Switching:LMR33630ADDA` | 36 V input max covers 6S with margin. |
 | 9 V, 2 A (VTX) | TI LMR33630ADDAR | same | Stays in regulation down to a sagging 3S pack (150 mV dropout). |
@@ -42,8 +42,8 @@ Bosch and (via a verbatim copy) TDK, plus the PX4 and AM32 source code.
 | Role | Part | KiCad symbol | Why |
 |---|---|---|---|
 | ESC MCU | STM32G051G8U6 (QFN-28) | `MCU_ST_STM32G0:STM32G051G8Ux` | A shipping AM32 target (`TBS_12S_G051`, hardware group G0_A) uses it. The firmware therefore fixes every pin, and the tests check each one against the symbol. |
-| Gate driver | TI DRV8328CRUYR (WQFN-28, 4 x 4 mm) | to be made | Runs directly from the battery (4.5-60 V). 6x PWM inputs, matching G0_A's separate high and low lines. Makes its own gate supply (GVDD 11.8-15 V). Bootstrap diodes built in, plus a trickle pump for 100% duty. Its 3.3 V / 80 mA LDO powers the ESC MCU. |
-| MOSFETs (x6) | Infineon BSZ018N04LS6 (3.3 x 3.3 mm) | to be made | 40 V, 1.8 mOhm max at 10 V, 31 nC gate charge, ±20 V gate rating. KiCad's 3.3 x 3.3 mm 40 V parts start at 5.8 mOhm. |
+| Gate driver | TI DRV8328CRUYR (WQFN-28, 4 x 4 mm) | `KiGen_FC:DRV8328C` | Runs directly from the battery (4.5-60 V). 6x PWM inputs, matching G0_A's separate high and low lines. Makes its own gate supply (GVDD 11.8-15 V). Bootstrap diodes built in, plus a trickle pump for 100% duty. Its 3.3 V / 80 mA LDO powers the ESC MCU. |
+| MOSFETs (x6) | Infineon BSZ018N04LS6 (3.3 x 3.3 mm) | `KiGen_FC:BSZ018N04LS6` | 40 V, 1.8 mOhm max at 10 V, 31 nC gate charge, ±20 V gate rating. KiCad's 3.3 x 3.3 mm 40 V parts start at 5.8 mOhm. |
 
 AM32 G0_A pins on the ESC MCU:
 - Phases: A high PA10 (TIM1_CH3), A low PB1 (TIM1_CH3N); B high PA9 (TIM1_CH2), B low PB0 (TIM1_CH2N); C high PA8 (TIM1_CH1), C low PA7 (TIM1_CH1N).
@@ -66,4 +66,21 @@ See `OPEN_ITEMS` in `parts.py`:
 - The crystal part number.
 - Connector part numbers.
 
-Four parts need KiCad symbols made from the pin tables in `parts.py`: ICM-42688-P, BMP390, DRV8328C and BSZ018N04LS6.
+## Own symbols (`symbols/KiGen_FC.kicad_sym`)
+
+KiCad has no symbols for four of the parts. `symbols.py` draws them from the
+datasheet pin tables in `parts.py`. To regenerate:
+`python designs/fc_h753_aio/symbols.py`. A test fails if the committed
+library differs from the generator's output.
+
+| Symbol | Drawing | Stacked pins (one net) | Footprint |
+|---|---|---|---|
+| ICM-42688-P | Box. SPI left, interrupts right, VDD/VDDIO top, GND/RESV bottom. | RESV 2, 3, 7, 10, 11. TDK says pin 7 must go to GND and the others may, so all five go to GND. | `Package_LGA:LGA-14_3x2.5mm_P0.5mm_LayoutBorder3x4y`. Same pin order; pad centres at ±1.1625/±0.9125 mm, as TDK's drawing gives. |
+| BMP390 | Box. SPI/I2C left, INT right. | VSS 3, 8, 9 | None yet. KiCad's 2 x 2 mm LGA-10 footprints have 3 pads on the top and bottom edges. The BMP390 has 2 there and 3 on each side. To be made from Bosch's figure 26. |
+| DRV8328C | Box. PWM inputs left; bootstrap, gate and switch-node pins right, grouped by phase. | GND 28 and thermal pad 29 | `Package_DFN_QFN:WQFN-28-1EP_4x4mm_P0.4mm_EP2.7x2.7mm`. Same pin order and 0.4 mm pitch. Its thermal pad is 2.7 mm square; TI's land is 2.6 mm (the package's pad is 2.6 ± 0.1 mm). |
+| BSZ018N04LS6 | KiCad's N-MOSFET drawing, taken from `Transistor_FET:CSD17581Q3A`, which has the same S S S G / D D D D pins. | S 1-3, D 5-8 | None yet (PG-TSDSON-8 FL). To be made from Infineon's package drawing. |
+
+The tests check each symbol's pins against its table (number, name, type),
+the exact set of stacked pins, footprint pads against pin numbers, the
+1.27 mm grid, and that pins are at least 2.54 mm apart. kicad-cli loads the
+library, reads the same nets and reports no library violation.

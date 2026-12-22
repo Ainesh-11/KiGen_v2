@@ -12,7 +12,7 @@ from kigen.erc import ErcReport, ErcSettings, Violation, compare_erc_reports, ru
 from kigen.netlist import compare_netlists, compare_with_kicad, netlist_from_connectivity, parse_netlist
 from kigen.writer import DesignError, Schematic, SheetBlock, SheetPin, SymbolLibraries, Verification
 
-__version__ = "0.5.0"
+__version__ = "0.6.0"
 
 __all__ = [
     "ConnectivityError",

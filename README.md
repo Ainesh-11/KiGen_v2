@@ -21,7 +21,9 @@ to that board.
 | **Electrical rules check (KiCad 9 ERC)** | **Done for every check that does not depend on installed libraries. The report is identical to `kicad-cli sch erc` on 35/36 demo projects (about 2,400 violations) and 30/30 fixtures. See [ERC](#electrical-rules-check-erc).** |
 | **Schematic writer** | **Hierarchical: place library symbols, connect pins by net, mark no-connects, build hierarchical sheets (including one design placed several times), verify. Every saved file is read back and must give exactly the intended nets. KiCad accepts the cached symbols for about 1,750 library symbols (1,330 derived) from 221 KiCad libraries, plus all 100 power symbols. See [Writing schematics](#writing-schematics).** |
 | Component selection for the STM32H753 + 4-in-1 ESC board | Parts chosen and checked against datasheets, KiCad libraries and the AM32/PX4 sources. See [designs/fc_h753_aio](designs/fc_h753_aio/README.md). |
-| Custom symbols, schematic of the flight controller, footprints, PCB, DFM | Not started |
+| Symbol generator | Done: IC boxes from a pin table, or a KiCad drawing reused with new pins. KiCad accepts the generated symbols. See [Making symbols](#making-symbols). |
+| Flight controller symbols | Done for the four parts KiCad lacks (ICM-42688-P, BMP390, DRV8328C, BSZ018N04LS6), checked against datasheets and KiCad footprints. |
+| Schematic of the flight controller, footprints, PCB, DFM | Not started |
 
 ## Install
 
@@ -186,6 +188,45 @@ The test suite builds a root with a connector, a power sheet with a nested
 filter sheet, and one channel design placed twice. kicad-cli gives the same
 netlist and finds no ERC violation on any of the five sheets. With the
 libraries configured, that includes every sheet's symbol cache.
+
+### Making symbols
+
+`kigen.symbol_gen` draws library symbols for parts KiCad's libraries lack.
+Its input is the datasheet's pin table: each pin's number, name and KiCad
+electrical type, plus the side of the box each pin goes on.
+
+```python
+from kigen.symbol_gen import PinDef, SymbolDef, box_symbol, library
+
+ldo = SymbolDef(
+    name="MY_LDO", reference="U",
+    pins=[PinDef("1", "IN", "power_in"), PinDef("2", "GND", "power_in"),
+          PinDef("3", "OUT", "power_out"), PinDef("4", "EN", "input"),
+          PinDef("5", "GND", "power_in")],
+    layout={"left": ["1", None, "4"], "right": ["3"], "bottom": ["2", "5"]},
+    footprint="Package_TO_SOT_SMD:SOT-23-5",
+)
+open("My.kicad_sym", "w").write(library([box_symbol(ldo)]))
+```
+
+* Every pin must be placed exactly once. `None` in a side's list leaves a
+  gap. An unknown electrical type is an error.
+* Pins with the same name on the same side are stacked, as in KiCad's own
+  libraries. The first pin stays visible and keeps its type. The rest are
+  hidden and made `passive`, so they join the net by position only, never
+  by name.
+* Pins are placed on the 1.27 mm grid, with names facing inward.
+  Reference and Value sit clear of the pins.
+* `symbol_from_template(node, definition)` reuses an existing drawing,
+  e.g. KiCad's MOSFET symbol. Pins are matched by name, so the template
+  needs one visible pin for each name in the table.
+* The same input always gives the same bytes.
+
+In the tests, kicad-cli loads a generated library through a project
+`sym-lib-table`. It reads the same nets as KiGen and reports no library
+violation. As a control, a library with a moved pin must be reported as
+`lib_symbol_mismatch`. KiCad does not compare pin names, so the tests
+check names against the datasheet table themselves.
 
 ## Electrical rules check (ERC)
 
@@ -395,9 +436,11 @@ src/kigen/
   netlist.py         KiCad netlist reader, exporter-equivalent view, diff
   erc.py             KiCad 9 electrical rules check, KiCad report comparison
   writer.py          schematic writer: libraries, placement, nets, sheets, verification
+  symbol_gen.py      library symbols from pin tables
   kicad_cli.py       runs kicad-cli (native or docker): netlists, ERC reports
   cli.py             kigen-nets, kigen-erc
 tools/               fixture builder and generator, demo validator, inspector, test-library extractor
-tests/               unit tests plus golden tests against KiCad (fixtures/symbols: excerpts of KiCad's libraries)
+tests/               unit tests plus golden tests against KiCad (fixtures/symbols and fixtures/footprints: excerpts of KiCad's libraries)
+designs/             designs built with KiGen (fc_h753_aio: the flight controller)
 examples/            blank and minimal KiCad 9 schematics, KiGenTest
 ```
