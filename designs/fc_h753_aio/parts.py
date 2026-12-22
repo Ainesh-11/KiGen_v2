@@ -298,6 +298,81 @@ AM32_G0_A = {
     "PA6": ("voltage sense", "ADC1_IN6"),
 }
 
+# -- STM32H753VIT6 (LQFP100) pin assignment ------------------------------------
+# Signal -> (pin number, port, function).  Every entry was checked against
+# ST DS12117 Rev 10, table 8 (pin/ball definition: number, name and the
+# alternate functions listed for the pin) and against the alternates of
+# KiCad's MCU_ST_STM32H7:STM32H753VITx; tests/test_fc_parts.py re-checks the
+# KiCad side.  "GPIO" pins need no alternate function; interrupt inputs sit
+# on distinct EXTI lines (the pin number in the port name).
+H753_PINS = {
+    # SPI1: ICM-42688-P
+    "IMU1_SCK": ("29", "PA5", "SPI1_SCK"),
+    "IMU1_MISO": ("30", "PA6", "SPI1_MISO"),
+    "IMU1_MOSI": ("31", "PA7", "SPI1_MOSI"),
+    "IMU1_CS": ("28", "PA4", "GPIO"),
+    "IMU1_INT": ("33", "PC5", "GPIO"),
+    # SPI2: BMI088 (separate accelerometer and gyroscope chip selects)
+    "IMU2_SCK": ("52", "PB13", "SPI2_SCK"),
+    "IMU2_MISO": ("53", "PB14", "SPI2_MISO"),
+    "IMU2_MOSI": ("54", "PB15", "SPI2_MOSI"),
+    "IMU2_CS_ACC": ("57", "PD10", "GPIO"),
+    "IMU2_CS_GYR": ("58", "PD11", "GPIO"),
+    "IMU2_INT_ACC": ("61", "PD14", "GPIO"),
+    "IMU2_INT_GYR": ("62", "PD15", "GPIO"),
+    # I2C2: BMP390
+    "BARO_SCL": ("46", "PB10", "I2C2_SCL"),
+    "BARO_SDA": ("47", "PB11", "I2C2_SDA"),
+    "BARO_INT": ("85", "PD4", "GPIO"),
+    # I2C1: external (GPS compass)
+    "I2C_EXT_SCL": ("95", "PB8", "I2C1_SCL"),
+    "I2C_EXT_SDA": ("96", "PB9", "I2C1_SDA"),
+    # UARTs: GPS, RC receiver, digital VTX, ESC telemetry (receive only)
+    "GPS_TX": ("92", "PB6", "USART1_TX"),
+    "GPS_RX": ("93", "PB7", "USART1_RX"),
+    "RC_TX": ("86", "PD5", "USART2_TX"),
+    "RC_RX": ("87", "PD6", "USART2_RX"),
+    "VTX_TX": ("55", "PD8", "USART3_TX"),
+    "VTX_RX": ("56", "PD9", "USART3_RX"),
+    "ESC_TELEM": ("37", "PE7", "UART7_RX"),
+    # FDCAN1 and the transceiver's standby input
+    "CAN_RX": ("81", "PD0", "FDCAN1_RX"),
+    "CAN_TX": ("82", "PD1", "FDCAN1_TX"),
+    "CAN_STB": ("84", "PD3", "GPIO"),
+    # SDMMC1, 4-bit
+    "SD_D0": ("65", "PC8", "SDMMC1_D0"),
+    "SD_D1": ("66", "PC9", "SDMMC1_D1"),
+    "SD_D2": ("78", "PC10", "SDMMC1_D2"),
+    "SD_D3": ("79", "PC11", "SDMMC1_D3"),
+    "SD_CK": ("80", "PC12", "SDMMC1_CK"),
+    "SD_CMD": ("83", "PD2", "SDMMC1_CMD"),
+    "SD_DET": ("40", "PE10", "GPIO"),
+    # USB OTG FS; VBUS read as a GPIO through a divider
+    "USB_DM": ("70", "PA11", "USB_OTG_FS_DM"),
+    "USB_DP": ("71", "PA12", "USB_OTG_FS_DP"),
+    "USB_VBUS": ("68", "PA9", "GPIO"),
+    # DShot to the four ESCs: TIM1 CH1-4
+    "DSHOT1": ("39", "PE9", "TIM1_CH1"),
+    "DSHOT2": ("41", "PE11", "TIM1_CH2"),
+    "DSHOT3": ("43", "PE13", "TIM1_CH3"),
+    "DSHOT4": ("44", "PE14", "TIM1_CH4"),
+    "ESC_NSLEEP": ("42", "PE12", "GPIO"),
+    "ESC_NFAULT": ("34", "PB0", "GPIO"),
+    # ADC (DS12117 lists both as ADC123_INPx)
+    "VBAT_SENSE": ("15", "PC0", "ADC1_INP10"),
+    "CURRENT": ("16", "PC1", "ADC1_INP11"),
+    # Status LEDs (sinking)
+    "LED_RED": ("2", "PE3", "GPIO"),
+    "LED_GREEN": ("3", "PE4", "GPIO"),
+    "LED_BLUE": ("4", "PE5", "GPIO"),
+    # SWD and the HSE crystal
+    "SWDIO": ("72", "PA13", "DEBUG_JTMS-SWDIO"),
+    "SWCLK": ("76", "PA14", "DEBUG_JTCK-SWCLK"),
+    "HSE_IN": ("12", "PH0", "RCC_OSC_IN"),
+    "HSE_OUT": ("13", "PH1", "RCC_OSC_OUT"),
+}
+H753_INTERRUPTS = ("IMU1_INT", "IMU2_INT_ACC", "IMU2_INT_GYR", "BARO_INT", "SD_DET", "USB_VBUS", "ESC_NFAULT")
+
 # -- pin tables of the parts KiCad has no symbol for (drawn in KiGen_FC) ------
 # (number, name, KiCad electrical type), from the documents named in PARTS.
 
@@ -380,7 +455,9 @@ OPEN_ITEMS = [
     "45 A continuous per motor puts up to ~5.5 W into a conducting MOSFET when hot (45 A^2 x 1.8 mOhm x 1.5): needs "
     "2 oz copper, both sides used for the bridges and prop-wash airflow; derate if a thermal check says so.",
     "Shunt resistor (0.25 mOhm, 180 A peak) and its Kelvin layout.",
-    "Crystal part number and load capacitors (AN2867 gain margin check).",
+    "Crystal part number: the 10 pF load capacitors assume CL = 10 pF and 5 pF stray (AN2867); check the "
+    "chosen crystal's CL and the gain margin.",
+    "Status LED part numbers (1k series resistors assume ~2 V red/green and ~3 V blue).",
     "Connector part numbers (JST-GH: GPS+I2C, CAN, RC receiver, digital VTX; battery and motor pads).",
     "Gate resistors (3.3 ohm) and the one 10 uF per half bridge are start values: TI leaves both to bench "
     "tuning (SLVSFF3C 9.2.1.1.4 and 10.1). Check switch-node ringing and supply ripple on the first boards.",

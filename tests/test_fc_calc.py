@@ -122,3 +122,28 @@ def test_current_sense_range():
 
     assert full_scale < 3.3 - 0.2  # inside the ADC and the INA181 output swing
     assert full_scale == pytest.approx(2.25)
+
+
+def test_h753_support_values():
+    h = calc.H753
+
+    assert h["boot0_vil_max"] > 3.3 * 1e-6 * calc.R_BOOT0  # 1 uA leakage through the pull-down
+    assert calc.hse_load_cap_pf() == pytest.approx(10.0)
+
+
+def test_fc_battery_divider():
+    ratio = calc.vbat_fc_ratio()
+
+    assert calc.V_MAX / ratio < 3.3
+    assert calc.TVS["clamp_max"] / ratio < 3.3  # a clamped spike still reads, without overdriving the pin
+
+
+def test_usb_vbus_sense_levels():
+    vih = calc.H753["vih_frac"] * 3.3
+
+    assert calc.vbus_sense_v(calc.USB_VBUS_MIN) > vih
+    assert calc.vbus_sense_v(calc.USB_VBUS_MAX) < 3.3 + 0.3
+
+
+def test_sd_pullups_in_spec():
+    assert 10e3 <= calc.R_SD_PULLUP <= 100e3

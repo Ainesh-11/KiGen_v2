@@ -117,3 +117,45 @@ def test_driver_has_six_pwm_inputs_for_g0_a():
 
     assert {"INHA", "INHB", "INHC", "INLA", "INLB", "INLC"} <= names
     assert "AVDD" in names  # only the C/D variants have the LDO
+
+
+def test_h753_pins_offer_their_functions(libs):
+    """Each assigned pin has the expected port name at its LQFP100 number
+    and offers the peripheral function used (DS12117 table 8, and the KiCad
+    symbol's alternates)."""
+    symbol = libs.symbol(fc.PARTS["mcu"].lib_id)
+    by_number = {pin.number: pin for pin in symbol.model.pins}
+    numbers = [number for number, _, _ in fc.H753_PINS.values()]
+
+    assert len(numbers) == len(set(numbers)), "a pin is assigned twice"
+
+    for signal, (number, port, function) in fc.H753_PINS.items():
+        pin = by_number[number]
+        assert pin.name.split("_")[0] == port, f"{signal}: pin {number} is {pin.name}, not {port}"
+        assert function == "GPIO" or function in pin.alternates, f"{signal}: {port} has no {function}"
+
+
+def test_h753_interrupts_use_distinct_exti_lines():
+    lines = [int(fc.H753_PINS[signal][1][2:]) for signal in fc.H753_INTERRUPTS]
+
+    assert len(lines) == len(set(lines))
+
+
+def test_h753_peripherals_are_consistent():
+    """A bus's pins all come from one peripheral instance, and no instance
+    serves two buses."""
+    groups = {}
+
+    for signal, (_, _, function) in fc.H753_PINS.items():
+        if function != "GPIO" and "_" in function:
+            bus = signal.rsplit("_", 1)[0]
+            groups.setdefault(bus, set()).add(function.split("_")[0])
+
+    instances = {}
+
+    for bus, peripherals in groups.items():
+        assert len(peripherals) == 1, (bus, peripherals)
+
+        for peripheral in peripherals:
+            if peripheral.startswith(("SPI", "I2C", "USART", "UART", "FDCAN", "SDMMC")):
+                assert instances.setdefault(peripheral, bus) == bus, f"{peripheral} serves {bus} and {instances[peripheral]}"

@@ -395,3 +395,139 @@ def test_kicad_agrees_on_the_power_sheet(libs, tmp_path):
 
     report = json.loads(run_erc_json(path, tmp_path / "erc.json", cli=cli).read_text())
     assert [v["type"] for sheet in report["sheets"] for v in sheet["violations"]] == []
+
+
+# -- MCU sheet ------------------------------------------------------------------
+
+MCU_SUPPLIES = ("GND", "+3V3", "+BATT", "VBUS")
+
+
+def _mcu_bench(libs) -> Schematic:
+    root = Schematic("mcu_bench", libs)
+    supply = root.place("Connector_Generic:Conn_01x04", "J20", "SUPPLY")
+
+    for index, net in enumerate(MCU_SUPPLIES, start=1):
+        root.power_net(net)
+        root.connect(net, supply[index])
+        root.power_flag(net)
+
+    block = root.add_sheet(schematic.mcu(libs), "mcu")
+    nets = list(schematic.MCU_PORTS)
+
+    for start in range(0, len(nets), 8):
+        chunk = nets[start:start + 8]
+        header = root.place(f"Connector_Generic:Conn_01x0{len(chunk)}", f"J{30 + start // 8}", "BUS")
+
+        for index, net in enumerate(chunk, start=1):
+            root.connect(net, header[index], block[net])
+
+    return root
+
+
+@pytest.fixture(scope="module")
+def mcu_bench(libs, tmp_path_factory):
+    root = _mcu_bench(libs)
+    path = root.save(tmp_path_factory.mktemp("mcu") / "mcu_bench.kicad_sch")
+    return root, analyze_connectivity(path)
+
+
+def _mcu_net(signal: str) -> str:
+    return f"/{signal}" if signal in schematic.MCU_PORTS else f"/mcu/{signal}"
+
+
+def test_mcu_bench_verifies(mcu_bench):
+    root, _ = mcu_bench
+    verification = root.verify()
+
+    assert verification.ok, verification.problems()
+    assert not verification.erc_warnings
+    assert not verification.implicit_connections
+
+
+def test_every_assigned_h753_pin_is_on_its_net(mcu_bench):
+    _, result = mcu_bench
+
+    for signal, (number, _, _) in fc.H753_PINS.items():
+        assert ("U1", number) in _nodes(result, _mcu_net(signal)), signal
+
+
+def test_h753_supplies_and_decoupling(mcu_bench):
+    root, result = mcu_bench
+    values = {ref: part.value for ref, part in _parts_of(root, "/mcu/").items()}
+
+    def between(a, b):
+        return _passives_between(result, values, a, b)
+
+    # VDD 11, 27, 50, 75, 100; VBAT 6; VDDA 21; VREF+ 20.
+    assert {("U1", n) for n in ("6", "11", "20", "21", "27", "50", "75", "100")} <= _nodes(result, "+3V3")
+    assert {("U1", n) for n in ("10", "19")} <= _nodes(result, "GND")
+    decoupling = between("+3V3", "GND")
+    assert decoupling.count("100n") >= 5 + 1 + 1  # VDD pins, VDDA/VREF+, SD card
+    assert {"4.7u", "1u"} <= set(decoupling)
+
+    for vcap in ("48", "73"):
+        assert ("U1", vcap) in _nodes(result, f"/mcu/VCAP{vcap}")
+        assert between(f"/mcu/VCAP{vcap}", "GND") == ["2.2u"]
+
+    assert between("/mcu/NRST", "GND") == ["100n"]
+    assert between("/mcu/BOOT0", "GND") == ["10k"]
+    assert between("/mcu/HSE_IN", "GND") == ["10p"] and between("/mcu/HSE_OUT", "GND") == ["10p"]
+
+
+def test_usb_and_sd(mcu_bench):
+    root, result = mcu_bench
+    values = {ref: part.value for ref, part in _parts_of(root, "/mcu/").items()}
+
+    def between(a, b):
+        return _passives_between(result, values, a, b)
+
+    assert between("/mcu/CC1", "GND") == ["5.1k"] and between("/mcu/CC2", "GND") == ["5.1k"]
+    assert between("VBUS", "/mcu/USB_VBUS") == ["20k"] and between("/mcu/USB_VBUS", "GND") == ["33k"]
+    usb = next(ref for ref, value in values.items() if value == "USB-C")
+    assert {(usb, "A6"), (usb, "B6")} <= _nodes(result, "/mcu/USB_DP")
+    assert {(usb, "A7"), (usb, "B7")} <= _nodes(result, "/mcu/USB_DM")
+
+    for net in ("SD_CMD", "SD_D0", "SD_D1", "SD_D2", "SD_D3"):
+        assert between("+3V3", f"/mcu/{net}") == ["47k"], net
+
+    assert between("+BATT", "/mcu/VBAT_SENSE") == ["100k"]
+    assert sorted(between("/mcu/VBAT_SENSE", "GND")) == ["100n", "10k"]
+
+
+def test_unused_h753_pins_are_marked(mcu_bench):
+    root, _ = mcu_bench
+    design = next(design for design, instance in root._hierarchy() if instance.human == "/mcu/")
+    u = next(part for part in design.parts if part.value == fc.PARTS["mcu"].mpn)
+    marked = {pin.number for pin in design.no_connects if pin.part is u}
+    assigned = {number for number, _, _ in fc.H753_PINS.values()}
+
+    assert not marked & assigned
+    assert {"1", "22", "77", "90"} <= marked  # PE2, PA0, PA15, PB4
+
+
+@pytest.mark.kicad
+def test_kicad_agrees_on_the_mcu_sheet(libs, tmp_path):
+    from kigen.kicad_cli import run_erc_json
+    from test_writer import _kicad_cli
+
+    cli = _kicad_cli()
+    root = _mcu_bench(libs)
+    path = root.save(tmp_path / "mcu_bench.kicad_sch", project=True)
+    libraries = ("Device", "power", "Connector_Generic", "Connector", "Power_Protection", "MCU_ST_STM32H7")
+
+    for name in libraries:
+        shutil.copy(SYMBOLS / f"{name}.kicad_sym", tmp_path / f"{name}.kicad_sym")
+
+    (tmp_path / "sym-lib-table").write_text(
+        "(sym_lib_table\n  (version 7)\n"
+        + "".join(
+            f'  (lib (name "{name}")(type "KiCad")(uri "${{KIPRJMOD}}/{name}.kicad_sym")(options "")(descr ""))\n'
+            for name in libraries
+        )
+        + ")\n"
+    )
+    verification = root.verify(kicad=True, cli=cli)
+    assert verification.kicad_checked and verification.ok, verification.problems()
+
+    report = json.loads(run_erc_json(path, tmp_path / "erc.json", cli=cli).read_text())
+    assert [v["type"] for sheet in report["sheets"] for v in sheet["violations"]] == []

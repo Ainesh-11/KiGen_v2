@@ -9,6 +9,8 @@ Sheets:
 
 * ``esc``: one ESC channel (STM32G051 running AM32, DRV8328C, six MOSFETs),
   placed four times.
+* ``mcu``: the STM32H753 with its supplies, crystal, USB-C, microSD, SWD,
+  status LEDs and battery voltage sense; the buses leave it as ports.
 * ``power``: battery input (TVS, bulk capacitor, current shunt), the 5 V
   and 9 V bucks, the USB/5 V power mux, the 3.3 V buck and the sensors'
   3.3 V LDO.
@@ -62,6 +64,9 @@ C_FOOTPRINTS = {
     ("220n", 16): "Capacitor_SMD:C_0402_1005Metric",
     ("1u", 16): "Capacitor_SMD:C_0402_1005Metric",
     ("100u", 16): "Capacitor_SMD:C_1210_3225Metric",
+    ("2.2u", 10): "Capacitor_SMD:C_0402_1005Metric",
+    ("10p", 10): "Capacitor_SMD:C_0402_1005Metric",
+    ("10u", 10): "Capacitor_SMD:C_0603_1608Metric",
 }
 
 
@@ -83,7 +88,10 @@ def _uf(value: float) -> str:
     if value >= 1:
         return f"{value:g}u"
 
-    return f"{value * 1000:g}n"
+    if value >= 1e-3:
+        return f"{value * 1000:g}n"
+
+    return f"{value * 1e6:g}p"
 
 
 def resistor(sch: Schematic, ohms: float, net_1: str, net_2: str):
@@ -348,4 +356,140 @@ def power(libs: SymbolLibraries) -> Schematic:
 
     sch.new_row()
     _buck(sch, calc.RAILS["+3V3"])
+    return sch
+
+
+# -- MCU ------------------------------------------------------------------------
+
+# Port shape of each signal leaving the MCU sheet, seen from the sheet.
+MCU_PORTS = {
+    "IMU1_SCK": "output", "IMU1_MISO": "input", "IMU1_MOSI": "output", "IMU1_CS": "output", "IMU1_INT": "input",
+    "IMU2_SCK": "output", "IMU2_MISO": "input", "IMU2_MOSI": "output", "IMU2_CS_ACC": "output",
+    "IMU2_CS_GYR": "output", "IMU2_INT_ACC": "input", "IMU2_INT_GYR": "input",
+    "BARO_SCL": "output", "BARO_SDA": "bidirectional", "BARO_INT": "input",
+    "I2C_EXT_SCL": "output", "I2C_EXT_SDA": "bidirectional",
+    "GPS_TX": "output", "GPS_RX": "input", "RC_TX": "output", "RC_RX": "input",
+    "VTX_TX": "output", "VTX_RX": "input", "ESC_TELEM": "input",
+    "CAN_RX": "input", "CAN_TX": "output", "CAN_STB": "output",
+    "DSHOT1": "output", "DSHOT2": "output", "DSHOT3": "output", "DSHOT4": "output",
+    "ESC_NSLEEP": "output", "ESC_NFAULT": "input", "CURRENT": "input",
+}
+H753_POWER = {"VDD": "+3V3", "VBAT": "+3V3", "VDDA": "+3V3", "VREF+": "+3V3", "VSS": "GND", "VSSA": "GND"}
+
+
+def mcu(libs: SymbolLibraries) -> Schematic:
+    sch = Schematic("mcu", libs, paper="A2", title="MCU: STM32H753, clock, USB-C, microSD, SWD, LEDs")
+
+    for net in ("GND", "+3V3", "+BATT", "VBUS"):
+        sch.power_net(net)
+
+    for net, shape in MCU_PORTS.items():
+        sch.port(net, shape)
+
+    spec = parts.PARTS["mcu"]
+    u = sch.place(spec.lib_id, value=spec.mpn, footprint=spec.footprint)
+    used = set()
+
+    for signal, (number, _port, function) in parts.H753_PINS.items():
+        pin = u[number] if function == "GPIO" else u.use_alternate(number, function)
+        sch.connect(signal, pin)
+        used.add(number)
+
+    # Supplies (DS12117 figure 14): every VDD, VSS, VDDA, VBAT pin connected;
+    # VREF+ tied to VDDA (figure 90).
+    for pin in u.pins:
+        if pin.name in H753_POWER:
+            sch.connect(H753_POWER[pin.name], pin)
+            used.add(pin.number)
+
+    h = calc.H753
+
+    for _ in range(h["vdd_pins"]):
+        capacitor(sch, h["c_vdd_nf"] / 1000, 3.3, "+3V3", "GND")
+
+    capacitor(sch, h["c_vdd_bulk_uf"], 3.3, "+3V3", "GND")
+
+    for vcap in u.pins_named("VCAP"):
+        sch.connect(f"VCAP{vcap.number}", vcap)
+        capacitor(sch, h["c_vcap_uf"], 3.3, f"VCAP{vcap.number}", "GND")  # VCORE <= 1.4 V
+        used.add(vcap.number)
+
+    for value in h["c_vdda_uf"]:
+        capacitor(sch, value, 3.3, "+3V3", "GND")
+
+    sch.connect("NRST", u["NRST"])
+    capacitor(sch, h["c_nrst_uf"], 3.3, "NRST", "GND")
+    sch.connect("BOOT0", u["BOOT0"])
+    resistor(sch, calc.R_BOOT0, "BOOT0", "GND")
+    used |= {u["NRST"].number, u["BOOT0"].number}
+
+    # Unused I/O: left open (no-connect flags).
+    sch.no_connect(*[pin for pin in u.pins if pin.number not in used])
+
+    # HSE crystal with its load capacitors (AN2867).
+    sch.new_row()
+    crystal = sch.place(parts.PARTS["hse"].lib_id, value="8MHz",
+                        footprint="Crystal:Crystal_SMD_3225-4Pin_3.2x2.5mm",
+                        fields={"Note": "CL to be confirmed (OPEN_ITEMS)"})
+    sch.connect("HSE_IN", crystal[1])
+    sch.connect("HSE_OUT", crystal[3])
+    sch.connect("GND", crystal[2])
+    load = calc.hse_load_cap_pf() * 1e-6
+    capacitor(sch, load, 3.3, "HSE_IN", "GND")
+    capacitor(sch, load, 3.3, "HSE_OUT", "GND")
+
+    # SWD header.
+    swd = sch.place("Connector_Generic:Conn_01x05", value="SWD")
+    for index, net in enumerate(("+3V3", "SWDIO", "SWCLK", "NRST", "GND"), start=1):
+        sch.connect(net, swd[index])
+
+    # Status LEDs, sunk by the MCU.
+    for colour in ("RED", "GREEN", "BLUE"):
+        led = sch.place("Device:LED", value=colour.lower(), footprint="LED_SMD:LED_0603_1608Metric")
+        sch.connect(f"LED_{colour}", led["K"])
+        sch.connect(f"LED_{colour}_A", led["A"])
+        resistor(sch, calc.R_LED, "+3V3", f"LED_{colour}_A")
+
+    # Battery voltage: 100k/10k to PC0, filtered.
+    resistor(sch, calc.R_VBAT_FC[0], "+BATT", "VBAT_SENSE")
+    resistor(sch, calc.R_VBAT_FC[1], "VBAT_SENSE", "GND")
+    capacitor(sch, 0.1, 3.3, "VBAT_SENSE", "GND")
+
+    # USB-C, USB 2.0 sink.
+    sch.new_row()
+    usb = sch.place(parts.PARTS["usb"].lib_id, value="USB-C", footprint=None)
+    sch.connect("VBUS", usb["A4"])  # VBUS: A4, A9, B4, B9 stacked
+    sch.connect("GND", usb["A1"], usb["SHIELD"])  # GND: A1, A12, B1, B12 stacked
+    sch.connect("USB_DP", *usb.pins_named("D+"))
+    sch.connect("USB_DM", *usb.pins_named("D-"))
+    sch.connect("CC1", usb["CC1"])
+    sch.connect("CC2", usb["CC2"])
+    sch.no_connect(usb["SBU1"], usb["SBU2"])
+    resistor(sch, calc.R_CC, "CC1", "GND")
+    resistor(sch, calc.R_CC, "CC2", "GND")
+    esd = sch.place(parts.PARTS["usb_esd"].lib_id, value=parts.PARTS["usb_esd"].mpn)
+    sch.connect("USB_DP", esd[1], esd[6])  # I/O1: flow-through
+    sch.connect("USB_DM", esd[3], esd[4])  # I/O2
+    sch.connect("VBUS", esd["VBUS"])
+    sch.connect("GND", esd["GND"])
+    resistor(sch, calc.R_VBUS_SENSE[0], "VBUS", "USB_VBUS")
+    resistor(sch, calc.R_VBUS_SENSE[1], "USB_VBUS", "GND")
+
+    # microSD on SDMMC1.
+    sd = sch.place(parts.PARTS["sd"].lib_id, value="microSD", footprint=None)
+    for net, pin in (("SD_D0", "DAT0"), ("SD_D1", "DAT1"), ("SD_D2", "DAT2"), ("SD_D3", "DAT3/CD"),
+                     ("SD_CK", "CLK"), ("SD_CMD", "CMD")):
+        sch.connect(net, sd[pin])
+    sch.connect("+3V3", sd["VDD"])
+    sch.connect("GND", sd["VSS"], sd["SHIELD"], sd["DET_A"])
+    sch.connect("SD_DET", sd["DET_B"])
+
+    for net in ("SD_CMD", "SD_D0", "SD_D1", "SD_D2", "SD_D3"):
+        resistor(sch, calc.R_SD_PULLUP, "+3V3", net)
+
+    resistor(sch, calc.R_SD_DETECT, "+3V3", "SD_DET")
+
+    for value in calc.C_SD_UF:
+        capacitor(sch, value, 3.3, "+3V3", "GND")
+
     return sch

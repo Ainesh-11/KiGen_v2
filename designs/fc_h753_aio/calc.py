@@ -275,3 +275,56 @@ def bulk_min_uf() -> float:
 R_SHUNT = 0.25e-3
 INA_GAIN = 50
 I_BATTERY_PEAK_A = 180.0
+
+
+# -- STM32H753 (ST DS12117 Rev 10) --------------------------------------------
+
+H753 = {
+    "vdd_pins": 5,          # LQFP100: 11, 27, 50, 75, 100
+    "c_vdd_nf": 100.0,      # figure 14: one 100 nF per VDD pin ...
+    "c_vdd_bulk_uf": 4.7,   # ... plus one 4.7 uF
+    "c_vcap_uf": 2.2,       # table 14: CEXT per VCAP pin, ESR < 100 mOhm
+    "c_vdda_uf": (1.0, 0.1),  # figure 90: VREF+ tied to VDDA, 1 uF // 100 nF
+    "c_nrst_uf": 0.1,       # figure 22
+    "vih_frac": 0.7,        # table 49: VIH min 0.7 VDD (all I/Os but BOOT0)
+    "boot0_vil_max": 0.19 * 3.3 + 0.1,  # table 49
+}
+R_BOOT0 = 10e3            # BOOT0 to GND: boots from flash
+
+
+# HSE crystal, 8 MHz.  AN2867: CL = C1 * C2 / (C1 + C2) + Cstray.
+HSE_CL_PF = 10.0          # to confirm with the chosen crystal (OPEN_ITEMS)
+HSE_STRAY_PF = 5.0        # AN2867's typical board and pin capacitance
+
+
+def hse_load_cap_pf() -> float:
+    return 2 * (HSE_CL_PF - HSE_STRAY_PF)
+
+
+# The FC's battery voltage divider (PX4 BAT_V_DIV = 11): 100k/10k puts a
+# full 6S pack at 2.29 V and the TVS's 35 V worst clamp at 3.18 V, below
+# the 3.3 V ADC range.  100 nF on the ADC pin.
+R_VBAT_FC = (100e3, 10e3)
+
+
+def vbat_fc_ratio() -> float:
+    return (R_VBAT_FC[0] + R_VBAT_FC[1]) / R_VBAT_FC[1]
+
+
+# USB: Type-C sink, Rd = 5.1 kOhm on CC1 and CC2 (Type-C spec 4.11.1);
+# VBUS read on PA9 through 20k/33k.
+R_CC = 5.1e3
+R_VBUS_SENSE = (20e3, 33e3)
+
+
+def vbus_sense_v(vbus: float) -> float:
+    return vbus * R_VBUS_SENSE[1] / sum(R_VBUS_SENSE)
+
+
+# SD card: CMD and DAT0-3 pulled up, 10-100 kOhm (SD Physical Layer
+# Simplified Specification, RCMD and RDAT); card detect pulled up.
+R_SD_PULLUP = 47e3
+R_SD_DETECT = 10e3
+C_SD_UF = (10.0, 0.1)
+
+R_LED = 1e3
