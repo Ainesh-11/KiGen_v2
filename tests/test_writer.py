@@ -345,3 +345,202 @@ def test_power_flags_stay_inside_the_frame(libs, tmp_path):
 
     assert len(flags) == 2
     assert all(float(line.split("(at ")[1].split()[1]) >= 25.4 for line in flags)
+
+
+# -- hierarchical sheets -----------------------------------------------------
+
+
+def _hierarchy(libs: SymbolLibraries) -> Schematic:
+    """A root with a connector, a power sheet (with a nested filter sheet)
+    and one channel design placed twice."""
+    channel = Schematic("channel", libs)
+    channel.port("IN", "input")
+    channel.power_net("GND")
+    resistor = channel.place("Device:R", "R1", "1k")
+    led = channel.place("Device:LED", "D1")
+    channel.connect("IN", resistor[1])
+    channel.connect("MID", resistor[2], led["A"])
+    channel.connect("GND", led["K"])
+
+    filter_sheet = Schematic("filter", libs)
+    filter_sheet.port("RAW", "passive")
+    filter_sheet.port("CLEAN", "output")
+    filter_sheet.power_net("GND")
+    capacitor = filter_sheet.place("Device:C", "C1", "10u")
+    series = filter_sheet.place("Device:R", "R1", "10")
+    filter_sheet.connect("RAW", series[1])
+    filter_sheet.connect("CLEAN", series[2], capacitor[1])
+    filter_sheet.connect("GND", capacitor[2])
+
+    power = Schematic("power", libs)
+    power.port("VIN", "input")
+    power.power_net("GND")
+    power.power_net("+3V3")
+    regulator = power.place("Regulator_Linear:AMS1117-3.3", "U1")
+    bulk = power.place("Device:C", "C1", "10u")
+    nested = power.add_sheet(filter_sheet)
+    power.connect("VIN_F", regulator["VI"], bulk[1], nested["CLEAN"])
+    power.connect("VIN", nested["RAW"])
+    power.connect("GND", regulator["GND"], bulk[2])
+    power.connect("+3V3", regulator["VO"])
+    power.power_flag("VIN_F")  # ERC does not see through the filter resistor
+
+    root = Schematic("hier", libs)
+    root.power_net("GND")
+    root.power_net("+5V")
+    connector = root.place("Connector_Generic:Conn_01x04", "J1")
+    supply = root.add_sheet(power)
+    chan_a = root.add_sheet(channel, "chan_a")
+    chan_b = root.add_sheet(channel, "chan_b")
+    root.connect("+5V", connector[1], supply["VIN"])
+    root.connect("GND", connector[4])
+    root.connect("CTRL_A", connector[2], chan_a["IN"])
+    root.connect("CTRL_B", connector[3], chan_b["IN"])
+    root.power_flag("+5V")
+    root.power_flag("GND")
+    return root
+
+
+def test_hierarchy_verifies(libs, tmp_path):
+    root = _hierarchy(libs)
+    root.save(tmp_path / "hier.kicad_sch")
+    verification = root.verify()
+
+    assert verification.ok, verification.problems()
+    assert not verification.erc_warnings
+    assert sorted(path.name for path in tmp_path.glob("*.kicad_sch")) == [
+        "channel.kicad_sch", "filter.kicad_sch", "hier.kicad_sch", "power.kicad_sch",
+    ]
+
+    nets = {net.name: net.nodes for net in analyze_connectivity(tmp_path / "hier.kicad_sch").nets}
+
+    # Sheet-local nets are named by sheet path; ports take the parent's name.
+    assert nets["/chan_a/MID"] == [("D1", "2"), ("R2", "2")]
+    assert nets["/chan_b/MID"] == [("D2", "2"), ("R3", "2")]
+    assert nets["/CTRL_A"] == [("J1", "2"), ("R2", "1")]
+    assert nets["/CTRL_B"] == [("J1", "3"), ("R3", "1")]
+    # +5V runs into the power sheet and on into the nested filter.
+    assert nets["+5V"] == [("J1", "1"), ("R1", "1")]
+    assert nets["/power/VIN_F"] == [("C1", "1"), ("C2", "1"), ("R1", "2"), ("U1", "3")]
+
+
+def test_sheet_instances_get_unique_references(libs, tmp_path):
+    """The first instance keeps the given references; later instances (and
+    other sheets reusing a reference) are renumbered, per instance path."""
+    root = _hierarchy(libs)
+    root.save(tmp_path / "hier.kicad_sch")
+    channel = (tmp_path / "channel.kicad_sch").read_text()
+
+    assert channel.count('(reference "R2")') == 1 and channel.count('(reference "R3")') == 1
+    assert channel.count('(reference "D1")') == 1 and channel.count('(reference "D2")') == 1
+    # Every symbol in the channel file lists both instance paths.
+    assert channel.count(f'(path "/{root.file_uuid}/') == 2 * channel.count("(symbol (lib_id")
+
+
+def test_hierarchy_is_deterministic(libs, tmp_path):
+    first = _hierarchy(libs).render_all()
+    second = _hierarchy(libs).render_all()
+
+    assert first == second
+
+
+def test_hierarchy_catches_a_port_left_open(libs, tmp_path):
+    root = _hierarchy(libs)
+    channel = root.blocks[1].child
+    channel.port("EN", "input")
+    channel.connect("EN", channel.place("Device:R", "R5")[1])
+    channel.no_connect(channel.parts[-1][2])
+    root.save(tmp_path / "hier.kicad_sch")
+    verification = root.verify(erc=False)
+
+    assert "/chan_a: port EN" in verification.unassigned_pins
+    assert "/chan_b: port EN" in verification.unassigned_pins
+
+
+def test_hierarchy_catches_an_unintended_connection(libs, tmp_path):
+    """Two parts that touch inside a sheet placed twice: verify() names the
+    joined nets of each instance by sheet path.  Same-named local nets on
+    different sheets stay apart, as intended."""
+    child = Schematic("child", libs)
+    r1 = child.place("Device:R", "R1", at=(50.8, 50.8))
+    r2 = child.place("Device:R", "R2", at=(50.8, 50.8 + 3.81 + 2.54 + 3.81))
+    child.connect("A", r1[2])
+    child.connect("B", r2[1])
+    child.no_connect(r1[1], r2[2])
+    root = Schematic("top", libs)
+    root.add_sheet(child, "a")
+    root.add_sheet(child, "b")
+    resistor = root.place("Device:R", "R9")
+    root.connect("A", resistor[1])
+    root.connect("B", resistor[2])
+    root.save(tmp_path / "top.kicad_sch")
+    verification = root.verify(erc=False)
+
+    assert set(verification.net_problems) == {"/a/A", "/a/B", "/b/A", "/b/B"}
+    assert "A" not in verification.net_problems and "B" not in verification.net_problems
+
+
+def test_hierarchy_rules(libs):
+    child = Schematic("child", libs)
+    child.port("A")
+    root = Schematic("root", libs)
+    block = root.add_sheet(child)
+
+    with pytest.raises(DesignError, match="already has a sheet"):
+        root.add_sheet(child)
+
+    with pytest.raises(DesignError, match="loop"):
+        child.add_sheet(root)
+
+    with pytest.raises(DesignError, match="no port"):
+        block["B"]
+
+    with pytest.raises(DesignError, match="cannot be marked no-connect"):
+        root.no_connect(block["A"])
+
+    with pytest.raises(DesignError, match="already a port net"):
+        child.power_net("A")
+
+    with pytest.raises(DesignError, match="not connected to anything inside"):
+        root.render_all()
+
+    with pytest.raises(DesignError, match="is a sub-sheet"):
+        child.render_all()
+
+    with pytest.raises(DesignError, match="must share one SymbolLibraries"):
+        root.add_sheet(Schematic("other", SymbolLibraries(SYMBOLS)))
+
+
+@pytest.mark.kicad
+def test_kicad_agrees_on_the_hierarchy(libs, tmp_path):
+    """kicad-cli reads the same nets and finds no ERC violation at all."""
+    from kigen.kicad_cli import run_erc_json
+
+    cli = _kicad_cli()
+    root = _hierarchy(libs)
+    path = root.save(tmp_path / "hier.kicad_sch", project=True)
+    libraries = ["Connector_Generic", "Device", "Regulator_Linear", "power"]
+
+    # Configured libraries: KiCad also checks every sheet's symbol cache.
+    for library in libraries:
+        shutil.copy(SYMBOLS / f"{library}.kicad_sym", tmp_path)
+
+    (tmp_path / "sym-lib-table").write_text(
+        "(sym_lib_table\n  (version 7)\n"
+        + "".join(
+            f'  (lib (name "{library}")(type "KiCad")(uri "${{KIPRJMOD}}/{library}.kicad_sym")(options "")(descr ""))\n'
+            for library in libraries
+        )
+        + ")\n"
+    )
+    verification = root.verify(kicad=True, cli=cli)
+
+    assert verification.kicad_checked and verification.ok, verification.problems()
+
+    report = json.loads(run_erc_json(path, tmp_path / "erc.json", cli=cli).read_text())
+    violations = [
+        (sheet["path"], violation["type"]) for sheet in report["sheets"] for violation in sheet["violations"]
+    ]
+
+    assert [sheet["path"] for sheet in report["sheets"]] == ["/", "/power/", "/power/filter/", "/chan_a/", "/chan_b/"]
+    assert violations == []

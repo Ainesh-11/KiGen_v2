@@ -10,9 +10,9 @@ from kigen.connectivity import (
 )
 from kigen.erc import ErcReport, ErcSettings, Violation, compare_erc_reports, run_erc
 from kigen.netlist import compare_netlists, compare_with_kicad, netlist_from_connectivity, parse_netlist
-from kigen.writer import DesignError, Schematic, SymbolLibraries, Verification
+from kigen.writer import DesignError, Schematic, SheetBlock, SheetPin, SymbolLibraries, Verification
 
-__version__ = "0.4.0"
+__version__ = "0.5.0"
 
 __all__ = [
     "ConnectivityError",
@@ -23,6 +23,8 @@ __all__ = [
     "ErcSettings",
     "Net",
     "Schematic",
+    "SheetBlock",
+    "SheetPin",
     "SymbolLibraries",
     "Verification",
     "analyze_connectivity",

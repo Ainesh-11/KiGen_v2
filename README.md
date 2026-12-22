@@ -19,8 +19,8 @@ to that board.
 | Connectivity diagnostics (T without junction, pin on wire, conflicting names, …) | Done |
 | KiCad netlist reader and diff, `kigen-nets` CLI | Done |
 | **Electrical rules check (KiCad 9 ERC)** | **Done for every check that does not depend on installed libraries. The report is identical to `kicad-cli sch erc` on 35/36 demo projects (about 2,400 violations) and 30/30 fixtures. See [ERC](#electrical-rules-check-erc).** |
-| **Schematic writer** | **Single sheet: place library symbols, connect pins by net, mark no-connects, verify. Every saved file is read back and must give exactly the intended nets. KiCad accepts the cached symbols for about 1,750 library symbols (1,330 derived) from 221 KiCad libraries, plus all 100 power symbols. See [Writing schematics](#writing-schematics).** |
-| Hierarchical sheets in the writer, component selection, footprints, PCB, DFM | Not started |
+| **Schematic writer** | **Hierarchical: place library symbols, connect pins by net, mark no-connects, build hierarchical sheets (including one design placed several times), verify. Every saved file is read back and must give exactly the intended nets. KiCad accepts the cached symbols for about 1,750 library symbols (1,330 derived) from 221 KiCad libraries, plus all 100 power symbols. See [Writing schematics](#writing-schematics).** |
+| Component selection, footprints, PCB, DFM | Not started |
 
 ## Install
 
@@ -129,6 +129,62 @@ and fails when any of these hold:
   marked no-connect;
 * with `erc` (the default), KiGen's ERC reports an error;
 * with `kicad=True`, kicad-cli's netlist differs from KiGen's.
+
+### Hierarchical sheets
+
+A sheet is a `Schematic` too. Its ports are the nets it shares with its
+parent. `add_sheet` places it as a sheet block that has one pin per port:
+input ports go on the left edge, all other ports on the right.
+
+```python
+channel = Schematic("channel", libs)          # one LED channel
+channel.port("IN", "input")                   # drawn with hierarchical labels
+channel.power_net("GND")
+r = channel.place("Device:R", "R1", "1k")
+led = channel.place("Device:LED", "D1")
+channel.connect("IN", r[1])
+channel.connect("MID", r[2], led["A"])
+channel.connect("GND", led["K"])
+
+root = Schematic("board", libs)
+root.power_net("GND")
+j = root.place("Connector_Generic:Conn_01x04", "J1")
+a = root.add_sheet(channel, "chan_a")         # the same design, placed twice
+b = root.add_sheet(channel, "chan_b")
+root.connect("CTRL_A", j[2], a["IN"])         # sheet pins connect like pins
+root.connect("CTRL_B", j[3], b["IN"])
+root.connect("GND", j[4])
+...
+root.save("board/board.kicad_sch")            # also writes channel.kicad_sch
+root.verify(kicad=True).raise_for_problems()
+```
+
+* Each sheet design is written once, as `<name>.kicad_sch`, next to the
+  root. Each placement is a separate instance with its own KIID path and
+  page number. Two designs whose names map to the same file are an error.
+* References are unique across the whole hierarchy. The first instance keeps
+  the references it was given. Later instances, and other sheets that reuse
+  a reference, are renumbered. In the example above, `chan_a` gets R1/D1 and
+  `chan_b` gets R2/D2. In KiCad's file each symbol lists one reference per
+  instance path.
+* Net names follow KiCad. A net local to a sheet is `/chan_a/MID`. A net
+  that leaves a sheet through a port takes the parent's name (`/CTRL_A`).
+  Power nets and `global_net()` nets (drawn with global labels) are global
+  by name.
+* A block pin left unconnected in the parent fails strict verification.
+  A port with no pin inside its sheet, a loop in the hierarchy, and two
+  sheets with one name on one parent are errors.
+* `power_flag()` also works on signal nets. Use it where ERC cannot see
+  through a part, e.g. a regulator input fed through a filter resistor.
+* `verify()` runs from the root. It works out the intended nets of every
+  instance (through sheet pins, and by name for global nets) and checks each
+  one as for a single sheet. Problems are reported by sheet path
+  (`/chan_b/MID`).
+
+The test suite builds a root with a connector, a power sheet with a nested
+filter sheet, and one channel design placed twice. kicad-cli gives the same
+netlist and finds no ERC violation on any of the five sheets. With the
+libraries configured, that includes every sheet's symbol cache.
 
 ## Electrical rules check (ERC)
 
@@ -337,7 +393,7 @@ src/kigen/
   connectivity.py    KiCad 9 connectivity engine and diagnostics
   netlist.py         KiCad netlist reader, exporter-equivalent view, diff
   erc.py             KiCad 9 electrical rules check, KiCad report comparison
-  writer.py          schematic writer: libraries, placement, nets, verification
+  writer.py          schematic writer: libraries, placement, nets, sheets, verification
   kicad_cli.py       runs kicad-cli (native or docker): netlists, ERC reports
   cli.py             kigen-nets, kigen-erc
 tools/               fixture builder and generator, demo validator, inspector, test-library extractor

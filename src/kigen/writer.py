@@ -393,6 +393,121 @@ class Part:
         return f"<Part {self.reference} {self.lib_id} unit {self.unit}>"
 
 
+_PORT_SHAPES = ("input", "output", "bidirectional", "tri_state", "passive")
+
+
+@dataclass(frozen=True)
+class _PortInfo:
+    """What connect() needs to know about a sheet pin (as for a library pin)."""
+
+    shape: str
+    hidden: bool = False
+    electrical_type: str = "passive"
+
+
+@dataclass(eq=False)
+class SheetPin:
+    """A pin of a sheet block: one of the child sheet's ports."""
+
+    part: SheetBlock
+    number: str  # the port (net) name
+    library_pin: _PortInfo
+    side: int  # -1: left edge, 1: right edge
+    row: int
+
+    @property
+    def name(self) -> str:
+        return self.number
+
+    @property
+    def point(self) -> Point:
+        x, y = self.part.anchor
+        edge = x if self.side < 0 else x + self.part.width
+        # Two grid steps apart, so that neighbouring labels stay clear.
+        return edge, y + 2 * STUB * (self.row + 1)
+
+    @property
+    def outward(self) -> Point:
+        return self.side, 0
+
+    def __repr__(self) -> str:
+        return f"<SheetPin {self.part.name}.{self.number}>"
+
+
+@dataclass(eq=False)
+class SheetBlock:
+    """A child sheet placed on its parent: a box with one pin per port.
+    Input ports are on the left edge, all others on the right."""
+
+    schematic: Schematic  # the parent
+    child: Schematic
+    name: str
+    uuid: str
+    at: Point | None
+
+    @property
+    def reference(self) -> str:  # for messages shared with Part
+        return f"sheet {self.name}"
+
+    @property
+    def anchor(self) -> Point:
+        if self.at is None:
+            raise DesignError(f"sheet {self.name} is not placed yet (positions are assigned by save())")
+
+        return self.at
+
+    @property
+    def pins(self) -> list[SheetPin]:
+        rows = {-1: 0, 1: 0}
+        pins = []
+
+        for port, shape in self.child.ports.items():
+            side = -1 if shape == "input" else 1
+            pins.append(SheetPin(self, port, _PortInfo(shape), side, rows[side]))
+            rows[side] += 1
+
+        return pins
+
+    @property
+    def width(self) -> int:
+        left = max((len(pin.number) for pin in self.pins if pin.side < 0), default=0)
+        right = max((len(pin.number) for pin in self.pins if pin.side > 0), default=0)
+        text = max(_text_length("x" * (left + right)) + to_iu(5.08), _text_length(self.name), to_iu(25.4))
+        return _snap(text)
+
+    @property
+    def height(self) -> int:
+        rows = max([pin.row + 1 for pin in self.pins] or [0])
+        return max(2 * STUB * (rows + 1), to_iu(10.16))
+
+    def pin(self, port: str) -> SheetPin:
+        for pin in self.pins:
+            if pin.number == port:
+                return pin
+
+        have = ", ".join(self.child.ports) or "none"
+        raise DesignError(f"sheet {self.name} has no port {port!r} (ports: {have})")
+
+    __getitem__ = pin
+
+    def stack(self, pin: SheetPin) -> list[SheetPin]:
+        return [pin]
+
+    def __repr__(self) -> str:
+        return f"<SheetBlock {self.name} ({self.child.name})>"
+
+
+@dataclass
+class _Instance:
+    """One use of a sheet design: its KIID path, human path, page and the
+    references its parts get there."""
+
+    path: str
+    human: str
+    page: int
+    references: dict[int, str]  # id(part) -> reference
+
+
 @dataclass
 class _Terminal:
     """What a stub ends in: a label (signal nets) or a power symbol."""
@@ -402,8 +517,9 @@ class _Terminal:
     direction: Point
     uuid: str
     power: CachedSymbol | None = None
-    power_reference: str = ""
     power_uuid: str = ""
+    kind: str = "label"  # label | hierarchical_label | global_label | power
+    shape: str = "bidirectional"
 
 
 @dataclass
@@ -481,6 +597,10 @@ class Schematic:
         self.power_nets: dict[str, str] = {}  # net -> power symbol lib_id
         self.no_connects: list[Pin] = []
         self.power_flags: list[str] = []
+        self.ports: dict[str, str] = {}  # net -> sheet pin shape
+        self.global_nets: set[str] = set()
+        self.blocks: list[SheetBlock] = []
+        self.used_by: list[SheetBlock] = []  # blocks that place this design
         self._net_of: dict[tuple[int, str], str] = {}
         self._render_counter = 0
         self._path: Path | None = None
@@ -586,7 +706,7 @@ class Schematic:
         pins: list[Pin] = []
 
         for item in items:
-            if isinstance(item, Pin):
+            if isinstance(item, (Pin, SheetPin)):
                 pins.append(item)
             elif isinstance(item, (list, tuple)):
                 pins.extend(self._pins(item))
@@ -607,12 +727,85 @@ class Schematic:
         if _BUS_SYNTAX.search(net) or "/" in net:
             raise DesignError(f"net name {net!r} uses bus or sheet-path syntax")
 
+    def _check_kind(self, net: str, kind: str) -> None:
+        kinds = {
+            "power": net in self.power_nets,
+            "port": net in self.ports,
+            "global": net in self.global_nets,
+        }
+
+        for other, taken in kinds.items():
+            if taken and other != kind:
+                raise DesignError(f"net {net!r} is already a {other} net on {self.name}")
+
+    def port(self, net: str, shape: str = "bidirectional") -> None:
+        """Make ``net`` one of this sheet's ports: it is drawn with
+        hierarchical labels, and every block that places this sheet gets a
+        pin for it.  ``shape`` is KiCad's: input, output, bidirectional,
+        tri_state or passive (inputs go on the block's left edge)."""
+        self._check_net_name(net)
+        self._check_kind(net, "port")
+
+        if shape not in _PORT_SHAPES:
+            raise DesignError(f"port shape must be one of {', '.join(_PORT_SHAPES)}")
+
+        self.ports[net] = shape
+
+    def global_net(self, net: str) -> None:
+        """Draw ``net`` with global labels: it joins every global label of
+        that name on any sheet."""
+        self._check_net_name(net)
+        self._check_kind(net, "global")
+        self.global_nets.add(net)
+
+    def add_sheet(self, child: Schematic, name: str | None = None, *, at: tuple[float, float] | None = None) -> SheetBlock:
+        """Place ``child`` as a sub-sheet.  The same design may be placed
+        several times (each placement is a separate instance, with its own
+        references, as KiCad does)."""
+        if child is self or self in child._descendants():
+            raise DesignError(f"placing {child.name} on {self.name} would make the hierarchy a loop")
+
+        if child.libraries is not self.libraries:
+            raise DesignError("a sheet and its sub-sheets must share one SymbolLibraries")
+
+        name = name or child.name
+
+        if not name or any(block.name.lower() == name.lower() for block in self.blocks):
+            raise DesignError(f"{self.name} already has a sheet named {name!r} (KiCad requires unique names)")
+
+        anchor = None
+
+        if at is not None:
+            anchor = (to_iu(at[0]), to_iu(at[1]))
+
+            if anchor[0] % GRID or anchor[1] % GRID:
+                raise DesignError(f"sheet {name}: position {at} is not on the 1.27 mm grid")
+
+        block = SheetBlock(self, child, name, self._new_uuid(), anchor)
+        self.blocks.append(block)
+        child.used_by.append(block)
+        return block
+
+    def _descendants(self) -> list[Schematic]:
+        found: list[Schematic] = []
+
+        for block in self.blocks:
+            if block.child not in found:
+                found.append(block.child)
+
+            for design in block.child._descendants():
+                if design not in found:
+                    found.append(design)
+
+        return found
+
     def power_net(self, net: str, symbol: str | None = None) -> None:
         """Draw ``net`` with power symbols (a global net named ``net``).  The
         symbol defaults to ``power:<net>`` when the library has it, else
         ``power:GND`` for ground-like names and ``power:VCC`` otherwise, with
         its value set to ``net`` (KiCad names power nets after the value)."""
         self._check_net_name(net)
+        self._check_kind(net, "power")
 
         if symbol is None:
             try:
@@ -673,6 +866,9 @@ class Schematic:
     def no_connect(self, *pins) -> None:
         """Mark pins as intentionally unconnected."""
         for pin in self._pins(pins):
+            if isinstance(pin, SheetPin):
+                raise DesignError(f"{pin!r}: a sheet pin cannot be marked no-connect; leave the port out of the sheet")
+
             stack = pin.part.stack(pin)
             self._check_drawable(pin, stack)
 
@@ -685,10 +881,14 @@ class Schematic:
                     self.no_connects.append(member)
 
     def power_flag(self, net: str) -> None:
-        """Add a ``PWR_FLAG`` on a power net: it tells ERC the net is driven
-        (e.g. by a connector or a regulator outside the schematic)."""
-        if net not in self.power_nets:
-            raise DesignError(f"power_flag({net!r}): declare the net with power_net() first")
+        """Add a ``PWR_FLAG`` on a net: it tells ERC the net is driven (e.g.
+        by a connector outside the schematic, or through a filter or fuse,
+        which ERC does not see through).  On a signal net the flag is joined
+        to it by a label."""
+        self._check_net_name(net)
+
+        if net in self.power_flags:
+            raise DesignError(f"{net!r} already has a PWR_FLAG")
 
         self.libraries.symbol("power:PWR_FLAG")
         self.power_flags.append(net)
@@ -698,9 +898,12 @@ class Schematic:
     def _connected_pins(self, part: Part) -> list[tuple[Pin, str]]:
         return [(pin, net) for net, pins in self.nets.items() for pin in pins if pin.part is part]
 
-    def _extent(self, part: Part, anchor: Point = (0, 0)) -> tuple[int, int, int, int]:
+    def _extent(self, part: Part | SheetBlock, anchor: Point = (0, 0)) -> tuple[int, int, int, int]:
         """Bounding box of a placed part, its pins and their stubs and labels
         (IU, absolute for ``anchor``)."""
+        if isinstance(part, SheetBlock):
+            return self._block_extent(part, anchor)
+
         points: list[Point] = []
         transform = part.transform
 
@@ -755,10 +958,30 @@ class Schematic:
         ys = [y for _, y in points]
         return min(xs), min(ys), max(xs), max(ys)
 
+    def _block_extent(self, block: SheetBlock, anchor: Point) -> tuple[int, int, int, int]:
+        nets = {pin.number: net for net, pins in self.nets.items() for pin in pins if pin.part is block}
+        reach = {-1: 0, 1: 0}
+
+        for pin in block.pins:
+            net = nets.get(pin.number)
+
+            if net is not None:
+                # Stub, label and the label's flag shape.
+                extra = STUB + _text_length(net) + to_iu(2.54)
+                reach[pin.side] = max(reach[pin.side], extra)
+
+        text = to_iu(2.54)  # sheet name above, file name below
+        x, y = anchor
+        return x - reach[-1], y - text, x + block.width + reach[1], y + block.height + text
+
+    @property
+    def _items(self) -> list[Part | SheetBlock]:
+        return [*self.parts, *self.blocks]
+
     def _layout(self) -> None:
-        """Place the parts that have no position: in rows, left to right,
-        keeping clear of each other and of the title block."""
-        pending = [part for part in self.parts if part.at is None]
+        """Place the parts and sheets that have no position: in rows, left to
+        right, keeping clear of each other and of the title block."""
+        pending = [item for item in self._items if item.at is None]
         paper = self.paper or "A4"
 
         for candidate in ([paper] if self.paper else list(PAPERS)):
@@ -778,13 +1001,14 @@ class Schematic:
 
         self._chosen_paper = paper
 
-    def _try_layout(self, pending: list[Part], width: int, height: int) -> dict[Part, Point] | None:
-        occupied = [self._extent(part, part.at) for part in self.parts if part.at is not None]
+    def _try_layout(self, pending: list, width: int, height: int) -> dict | None:
+        occupied = [self._extent(item, item.at) for item in self._items if item.at is not None]
 
         # The PWR_FLAGs go along the top margin (see _render_flag).
-        for count in range(1, len(self.power_flags) + 1):
+        for count, net in enumerate(self.power_flags, 1):
             x, top = _flag_spot(count)
-            occupied.append((x - to_iu(5.08), top - to_iu(7.62), x + to_iu(5.08), top + STUB + to_iu(7.62)))
+            below = to_iu(7.62) if net in self.power_nets else _text_length(net) + to_iu(2.54)
+            occupied.append((x - to_iu(5.08), top - to_iu(7.62), x + to_iu(5.08), top + STUB + below))
 
         for box in occupied:
             if box[2] > width - _MARGIN or box[3] > height - _MARGIN:
@@ -793,7 +1017,7 @@ class Schematic:
         gap = to_iu(5.08)
         x, y = _MARGIN, _MARGIN
         row_height = 0
-        result: dict[Part, Point] = {}
+        result: dict = {}
 
         for part in pending:
             box = self._extent(part)
@@ -822,12 +1046,77 @@ class Schematic:
 
         return result
 
+    # -- hierarchy ---------------------------------------------------------
+
+    @property
+    def file_name(self) -> str:
+        """The file this design is saved to when it is a sub-sheet."""
+        stem = re.sub(r"[^A-Za-z0-9_.+-]+", "_", self.name).strip("_") or "sheet"
+        return f"{stem}.kicad_sch"
+
+    def _hierarchy(self) -> list[tuple[Schematic, _Instance]]:
+        """Every sheet instance, depth first from this (root) design, with
+        KiCad's KIID paths, human sheet paths and page numbers; parts get
+        references that are unique across the whole hierarchy (the first
+        instance keeps the references given, later ones are renumbered)."""
+        if self.used_by:
+            raise DesignError(f"{self.name} is a sub-sheet; save and verify its root design")
+
+        order: list[tuple[Schematic, _Instance]] = []
+
+        def walk(design: Schematic, path: str, human: str) -> None:
+            instance = _Instance(path, human, len(order) + 1, {})
+            order.append((design, instance))
+
+            for block in design.blocks:
+                walk(block.child, f"{path}/{block.uuid}", f"{human}{block.name}/")
+
+        walk(self, f"/{self.file_uuid}", "/")
+
+        files: dict[str, Schematic] = {}
+
+        for design, _ in order[1:]:
+            other = files.setdefault(design.file_name, design)
+
+            if other is not design:
+                raise DesignError(f"sheets {other.name!r} and {design.name!r} would both be saved as {design.file_name}")
+
+        # Reserve each given reference for its first instance, then renumber.
+        owner: dict[str, tuple[str, str]] = {}
+
+        for design, instance in order:
+            for part in design.parts:
+                owner.setdefault(part.reference, (instance.path, part.reference))
+
+        used = set(owner)
+
+        for design, instance in order:
+            renamed: dict[str, str] = {}
+
+            for part in design.parts:
+                if owner[part.reference] == (instance.path, part.reference):
+                    final = part.reference
+                elif part.reference in renamed:
+                    final = renamed[part.reference]
+                else:
+                    prefix = re.sub(r"\d+$", "", part.reference)
+                    number = 1
+
+                    while f"{prefix}{number}" in used:
+                        number += 1
+
+                    final = f"{prefix}{number}"
+                    used.add(final)
+
+                renamed[part.reference] = final
+                instance.references[id(part)] = final
+
+        return order
+
     # -- rendering ---------------------------------------------------------
 
     def _terminals(self) -> list[_Terminal]:
         terminals: list[_Terminal] = []
-        power_count = 0
-
         drawn: set[tuple[int, Point]] = set()
 
         for net, pins in self.nets.items():
@@ -843,23 +1132,69 @@ class Schematic:
                 terminal = _Terminal(net, end, (ox, oy), self._drawn_uuid())
 
                 if net in self.power_nets:
-                    power_count += 1
+                    terminal.kind = "power"
                     terminal.power = self.libraries.symbol(self.power_nets[net])
-                    terminal.power_reference = f"#PWR{power_count:03d}"
                     terminal.power_uuid = self._drawn_uuid()
+                elif net in self.ports:
+                    terminal.kind = "hierarchical_label"
+                    terminal.shape = self.ports[net]
+                elif net in self.global_nets:
+                    terminal.kind = "global_label"
 
                 terminals.append(terminal)
 
         return terminals
 
     def render(self) -> str:
-        if any(part.at is None for part in self.parts):
+        """The root sheet's text (see :meth:`render_all` for sub-sheets)."""
+        return self.render_all()[f"{self.name}.kicad_sch"]
+
+    def render_all(self, root_file: str | None = None) -> dict[str, str]:
+        """Every file of the design: the root (named ``root_file``, default
+        ``<name>.kicad_sch``) and one file per sub-sheet design."""
+        order = self._hierarchy()
+        instances: dict[int, list[_Instance]] = {}
+        designs: list[Schematic] = []
+
+        for design, instance in order:
+            if id(design) not in instances:
+                designs.append(design)
+
+            instances.setdefault(id(design), []).append(instance)
+
+        pages = {instance.path: instance.page for _, instance in order}
+        counters = {"#PWR": 0, "#FLG": 0}
+
+        def next_reference(prefix: str) -> str:
+            counters[prefix] += 1
+            return f"{prefix}{counters[prefix]:03d}"
+
+        files = {}
+
+        for design in designs:
+            name = (root_file or f"{self.name}.kicad_sch") if design is self else design.file_name
+            files[name] = design._render_file(instances[id(design)], pages, next_reference, self.name, design is self)
+
+        return files
+
+    def _render_file(self, instances: list[_Instance], pages: dict[str, int], next_reference, project: str, root: bool) -> str:
+        for port, shape in self.ports.items():
+            if port not in self.nets:
+                raise DesignError(f"port {port!r} of sheet {self.name} is not connected to anything inside it")
+
+        for net in self.power_flags:
+            if net not in self.nets and net not in self.power_nets:
+                raise DesignError(f"power_flag({net!r}) on {self.name}: no pin is on that net")
+
+        if any(item.at is None for item in self._items):
             self._layout()
 
         self._render_counter = 0
+        self._project = project
+        self._instances_now = instances
+        self._symbol_reference = next_reference
 
         paper = self.paper or getattr(self, "_chosen_paper", "A4")
-        root_path = f"/{self.file_uuid}"
         terminals = self._terminals()
         lib_ids = {part.lib_id: part.symbol for part in self.parts}
 
@@ -889,13 +1224,13 @@ class Schematic:
         lines.append("\t)")
 
         for terminal in terminals:
-            lines.append(self._render_terminal(terminal, root_path))
+            lines.append(self._render_terminal(terminal))
 
         flag_count = 0
 
         for net in self.power_flags:
             flag_count += 1
-            lines.extend(self._render_flag(net, flag_count, root_path))
+            lines.extend(self._render_flag(net, flag_count))
 
         marked: set[Point] = set()
 
@@ -909,14 +1244,26 @@ class Schematic:
             lines.append(f"\t(no_connect (at {_fmt(x)} {_fmt(y)}) (uuid {_q(self._drawn_uuid())}))")
 
         for part in self.parts:
-            lines.append(self._render_part(part, root_path))
+            lines.append(self._render_part(part))
 
-        lines.append('\t(sheet_instances (path "/" (page "1")))')
+        for block in self.blocks:
+            lines.append(self._render_block(block, pages))
+
+        if root:
+            lines.append('\t(sheet_instances (path "/" (page "1")))')
+
         lines.append("\t(embedded_fonts no)")
         lines.append(")")
         return "\n".join(lines) + "\n"
 
-    def _render_terminal(self, terminal: _Terminal, root_path: str) -> str:
+    def _instances_text(self, references: list[str], unit: int) -> str:
+        paths = " ".join(
+            f"(path {_q(instance.path)} (reference {_q(reference)}) (unit {unit}))"
+            for instance, reference in zip(self._instances_now, references)
+        )
+        return f"(instances (project {_q(self._project)} {paths}))"
+
+    def _render_terminal(self, terminal: _Terminal) -> str:
         x, y = terminal.point
         pin_x, pin_y = x - terminal.direction[0] * STUB, y - terminal.direction[1] * STUB
         wire = (
@@ -924,22 +1271,29 @@ class Schematic:
             f"(stroke (width 0) (type default)) (uuid {_q(terminal.uuid)}))"
         )
 
-        if terminal.power is None:
-            angle = {(1, 0): 0, (0, -1): 90, (-1, 0): 180, (0, 1): 270}[terminal.direction]
-            justify = "left" if angle in (0, 90) else "right"
+        if terminal.power is not None:
+            references = [self._symbol_reference("#PWR") for _ in self._instances_now]
+            return wire + "\n" + self._render_power(
+                terminal.power, terminal.net, references, terminal.power_uuid, (x, y), terminal.direction
+            )
+
+        angle = {(1, 0): 0, (0, -1): 90, (-1, 0): 180, (0, 1): 270}[terminal.direction]
+        justify = "left" if angle in (0, 90) else "right"
+
+        if terminal.kind == "label":
             return wire + "\n" + (
                 f"\t(label {_q(terminal.net)} (at {_fmt(x)} {_fmt(y)} {angle}) "
                 f"(effects (font (size 1.27 1.27)) (justify {justify} bottom)) (uuid {_q(self._drawn_uuid())}))"
             )
 
-        return wire + "\n" + self._render_power(
-            terminal.power, terminal.net, terminal.power_reference, terminal.power_uuid, (x, y), terminal.direction,
-            root_path,
+        # Hierarchical and global labels: the flag shape points at the pin.
+        return wire + "\n" + (
+            f"\t({terminal.kind} {_q(terminal.net)} (shape {terminal.shape}) (at {_fmt(x)} {_fmt(y)} {angle}) "
+            f"(effects (font (size 1.27 1.27)) (justify {justify})) (uuid {_q(self._drawn_uuid())}))"
         )
 
     def _render_power(
-        self, symbol: CachedSymbol, value: str, reference: str, uuid: str, point: Point, direction: Point,
-        root_path: str,
+        self, symbol: CachedSymbol, value: str, references: list[str], uuid: str, point: Point, direction: Point
     ) -> str:
         """A power symbol whose pin is at ``point`` and whose body points
         along ``direction``."""
@@ -959,7 +1313,7 @@ class Schematic:
         return (
             f"\t(symbol (lib_id {_q(symbol.lib_id)}) (at {_fmt(x)} {_fmt(y)} {rotation}) (unit 1) "
             f"(exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid {_q(uuid)}) "
-            f"(property \"Reference\" {_q(reference)} (at {_fmt(x)} {_fmt(y)} 0) "
+            f"(property \"Reference\" {_q(references[0])} (at {_fmt(x)} {_fmt(y)} 0) "
             f"(effects (font (size 1.27 1.27)) (hide yes))) "
             f"(property \"Value\" {_q(value)} (at {_fmt(x + direction[0] * to_iu(3.81))} "
             f"{_fmt(y + direction[1] * to_iu(3.81))} 90) (effects (font (size 1.27 1.27)) "
@@ -967,34 +1321,49 @@ class Schematic:
             f"(property \"Footprint\" \"\" (at {_fmt(x)} {_fmt(y)} 0) (effects (font (size 1.27 1.27)) (hide yes))) "
             f"(property \"Datasheet\" \"\" (at {_fmt(x)} {_fmt(y)} 0) (effects (font (size 1.27 1.27)) (hide yes))) "
             f"(pin {_q(pin.number)} (uuid {_q(self._drawn_uuid())})) "
-            f"(instances (project {_q(self.name)} (path {_q(root_path)} (reference {_q(reference)}) (unit 1)))))"
+            f"{self._instances_text(references, 1)})"
         )
 
-    def _render_flag(self, net: str, count: int, root_path: str) -> list[str]:
+    def _render_flag(self, net: str, count: int) -> list[str]:
         """A PWR_FLAG joined by a wire to a power symbol of ``net``, placed
         in a free spot along the top margin."""
         flag = self.libraries.symbol("power:PWR_FLAG")
-        power = self.libraries.symbol(self.power_nets[net])
         x, top = _flag_spot(count)
         bottom = top + STUB
+        flags = [self._symbol_reference("#FLG") for _ in self._instances_now]
+
+        if net not in self.power_nets:
+            terminal = _Terminal(net, (x, bottom), (0, 1), self._drawn_uuid())
+
+            if net in self.ports:
+                terminal.kind, terminal.shape = "hierarchical_label", self.ports[net]
+            elif net in self.global_nets:
+                terminal.kind = "global_label"
+
+            return [
+                self._render_terminal(terminal),
+                self._render_power(flag, "PWR_FLAG", flags, self._drawn_uuid(), (x, top), (0, -1)),
+            ]
+
+        power = self.libraries.symbol(self.power_nets[net])
         wire = (
             f"\t(wire (pts (xy {_fmt(x)} {_fmt(top)}) (xy {_fmt(x)} {_fmt(bottom)})) "
             f"(stroke (width 0) (type default)) (uuid {_q(self._drawn_uuid())}))"
         )
+        powers = [self._symbol_reference("#PWR") for _ in self._instances_now]
         return [
             wire,
-            self._render_power(flag, "PWR_FLAG", f"#FLG{count:03d}", self._drawn_uuid(), (x, top), (0, -1), root_path),
-            self._render_power(
-                power, net, f"#PWR{900 + count:03d}", self._drawn_uuid(), (x, bottom), (0, 1), root_path
-            ),
+            self._render_power(flag, "PWR_FLAG", flags, self._drawn_uuid(), (x, top), (0, -1)),
+            self._render_power(power, net, powers, self._drawn_uuid(), (x, bottom), (0, 1)),
         ]
 
-    def _render_part(self, part: Part, root_path: str) -> str:
+    def _render_part(self, part: Part) -> str:
         x, y = part.anchor
         transform = part.transform
         properties = part.symbol.model.properties
+        references = [instance.references[id(part)] for instance in self._instances_now]
         values = {
-            "Reference": part.reference,
+            "Reference": references[0],
             "Value": part.value,
             "Footprint": part.footprint,
             "Datasheet": properties.get("Datasheet", ""),
@@ -1010,6 +1379,7 @@ class Schematic:
             node = field_nodes.get(name)
             fx, fy, angle = 0.0, 0.0, 0
             hidden = name not in ("Reference", "Value")
+            justify = ""
 
             if node is not None:
                 at = _children(node, "at")
@@ -1020,11 +1390,15 @@ class Schematic:
 
                 effects = _children(node, "effects")
                 hidden = hidden or bool(effects and any(_head(item) == "hide" for item in effects[0].items))
+                justify_nodes = _children(effects[0], "justify") if effects else []
+
+                if justify_nodes:
+                    justify = " " + dumps(justify_nodes[0]).strip()
 
             dx, dy = transform.apply(*library_point(fx, fy))
             property_text.append(
                 f"(property {_q(name)} {_q(value)} (at {_fmt(x + dx)} {_fmt(y + dy)} {angle}) "
-                f"(effects (font (size 1.27 1.27)){' (hide yes)' if hidden else ''}))"
+                f"(effects (font (size 1.27 1.27)){justify}{' (hide yes)' if hidden else ''}))"
             )
 
         pin_text = " ".join(
@@ -1038,18 +1412,45 @@ class Schematic:
             f"\t(symbol (lib_id {_q(part.lib_id)}) (at {_fmt(x)} {_fmt(y)} {part.rotation}){mirror} "
             f"(unit {part.unit}) (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) "
             f"(uuid {_q(part.uuid)}) {' '.join(property_text)} {pin_text} "
-            f"(instances (project {_q(self.name)} (path {_q(root_path)} (reference {_q(part.reference)}) "
-            f"(unit {part.unit})))))"
+            f"{self._instances_text(references, part.unit)})"
+        )
+
+    def _render_block(self, block: SheetBlock, pages: dict[str, int]) -> str:
+        x, y = block.anchor
+        width, height = block.width, block.height
+        pin_text = " ".join(
+            f"(pin {_q(pin.number)} {pin.library_pin.shape} (at {_fmt(pin.point[0])} {_fmt(pin.point[1])} "
+            f"{180 if pin.side < 0 else 0}) (uuid {_q(self._drawn_uuid())}) "
+            f"(effects (font (size 1.27 1.27)) (justify {'left' if pin.side < 0 else 'right'})))"
+            for pin in block.pins
+        )
+        paths = " ".join(
+            f"(path {_q(instance.path)} (page {_q(str(pages[f'{instance.path}/{block.uuid}']))}))"
+            for instance in self._instances_now
+        )
+        return (
+            f"\t(sheet (at {_fmt(x)} {_fmt(y)}) (size {_fmt(width)} {_fmt(height)}) "
+            f"(exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (fields_autoplaced yes) "
+            f"(stroke (width 0.1524) (type solid)) (fill (color 0 0 0 0.0000)) (uuid {_q(block.uuid)}) "
+            f"(property \"Sheetname\" {_q(block.name)} (at {_fmt(x)} {_fmt(y - to_iu(0.7116))} 0) "
+            f"(effects (font (size 1.27 1.27)) (justify left bottom))) "
+            f"(property \"Sheetfile\" {_q(block.child.file_name)} (at {_fmt(x)} {_fmt(y + height + to_iu(0.5884))} 0) "
+            f"(effects (font (size 1.27 1.27)) (justify left top))) "
+            f"{pin_text} (instances (project {_q(self._project)} {paths})))"
         )
 
     def save(self, path: str | Path, *, project: bool = False) -> Path:
-        """Write the schematic (deterministic: the same design gives the same
-        bytes).  With ``project``, also write a minimal ``.kicad_pro`` next to
-        it, unless one exists, so KiCad opens it as a project."""
+        """Write the schematic and its sub-sheets (deterministic: the same
+        design gives the same bytes); sub-sheets go next to ``path``, one
+        file per sheet design.  With ``project``, also write a minimal
+        ``.kicad_pro`` next to it, unless one exists, so KiCad opens it as a
+        project."""
         path = Path(path)
-        text = self.render()
+        files = self.render_all(path.name)
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(text, encoding="utf-8")
+
+        for name, text in files.items():
+            (path.parent / name).write_text(text, encoding="utf-8")
 
         if project and not path.with_suffix(".kicad_pro").exists():
             path.with_suffix(".kicad_pro").write_text(
@@ -1062,36 +1463,108 @@ class Schematic:
 
     # -- verification ------------------------------------------------------
 
-    def unassigned_pins(self) -> list[Pin]:
-        """Visible pins that are neither on a net nor marked no-connect."""
+    def unassigned_pins(self) -> list[Pin | SheetPin]:
+        """Visible pins and sheet pins of this sheet that are neither on a
+        net nor marked no-connect."""
         assigned = {(id(pin.part), pin.number) for pins in self.nets.values() for pin in pins}
         assigned |= {(id(pin.part), pin.number) for pin in self.no_connects}
         return [
             pin
-            for part in self.parts
-            for pin in part.pins
+            for item in self._items
+            for pin in item.pins
             if not pin.library_pin.hidden
             and pin.library_pin.electrical_type != "no_connect"
-            and (id(part), pin.number) not in assigned
+            and (id(item), pin.number) not in assigned
         ]
 
+    def _intended_nets(self, order: list[tuple[Schematic, _Instance]]):
+        """Join the nets of all sheet instances as the design means them:
+        through sheet pins, and by name for power and global nets.  Returns
+        groups of ``(pins as (reference, number), expected KiCad name, label)``."""
+        parent: dict = {}
+
+        def find(key):
+            while parent.setdefault(key, key) != key:
+                parent[key] = parent[parent[key]]
+                key = parent[key]
+
+            return key
+
+        def union(a, b):
+            parent[find(a)] = find(b)
+
+        by_path = {instance.path: (design, instance) for design, instance in order}
+        depth = {instance.path: instance.human.count("/") for _, instance in order}
+
+        for design, instance in order:
+            for net, pins in design.nets.items():
+                key = (instance.path, net)
+                find(key)
+
+                if net in design.power_nets or net in design.global_nets:
+                    union(key, ("global", net))
+
+                for pin in pins:
+                    if isinstance(pin, SheetPin):
+                        union(key, (f"{instance.path}/{pin.part.uuid}", pin.number))
+
+        groups: dict = {}
+
+        for key in list(parent):
+            if key[0] != "global" and key[0] in by_path:
+                groups.setdefault(find(key), []).append(key)
+
+        result = []
+
+        for members in groups.values():
+            pins: list[tuple[str, str]] = []
+            names = set()
+
+            for path, net in members:
+                design, instance = by_path[path]
+
+                if net in design.power_nets or net in design.global_nets:
+                    names.add(net)
+
+                for pin in design.nets[net]:
+                    if isinstance(pin, Pin):
+                        pins.append((instance.references[id(pin.part)], pin.number))
+
+            shallowest = min(members, key=lambda member: (depth[member[0]], member[0], member[1]))
+            human = by_path[shallowest[0]][1].human
+            # Nets of the root sheet are named as given; others by sheet path.
+            label = shallowest[1] if human == "/" else human + shallowest[1]
+
+            if len(names) == 1:
+                expected = names.pop()
+            elif names:
+                expected = None
+                label = "+".join(sorted(names))
+            else:
+                expected = human + shallowest[1]
+
+            result.append((pins, expected, label))
+
+        return sorted(result, key=lambda group: group[2])
+
     def verify(self, *, strict: bool = True, erc: bool = True, kicad: bool = False, cli: str | None = None) -> Verification:
-        """Read the saved file back and prove that KiCad sees the intended
+        """Read the saved files back and prove that KiCad sees the intended
         nets: each intended net's pins, and no other visible pin, on one net
-        of the expected name.  ``strict`` also requires every visible pin to
-        be connected or marked no-connect; ``erc`` runs KiGen's ERC (errors
-        fail the check); ``kicad`` also compares kicad-cli's netlist."""
+        of the expected name, across every sheet instance.  ``strict`` also
+        requires every visible pin and sheet pin to be connected or marked
+        no-connect; ``erc`` runs KiGen's ERC (errors fail the check);
+        ``kicad`` also compares kicad-cli's netlist."""
         from kigen.connectivity import analyze_connectivity
         from kigen.erc import run_erc
 
         if self._path is None:
             raise DesignError("save() the schematic before verify()")
 
+        order = self._hierarchy()
         result = analyze_connectivity(self._path)
         verification = Verification(self._path)
         net_of_pin: dict[tuple[str, str], str] = {}
         hidden_pins: dict[str, list[str]] = {}
-
         implicit: set[tuple[str, str]] = set()
 
         for net in result.nets:
@@ -1108,36 +1581,55 @@ class Schematic:
                     implicit.add(key)
 
         verification.implicit_connections = hidden_pins
-        intended_of_pin = {
-            (pin.part.reference, pin.number): net for net, pins in self.nets.items() for pin in pins
-        }
+        groups = self._intended_nets(order)
+        intended_of_pin = {pin: label for pins, _, label in groups for pin in pins}
 
-        for net, pins in self.nets.items():
-            expected_name = net if net in self.power_nets else f"/{net}"
-            found = {net_of_pin.get((pin.part.reference, pin.number)) for pin in pins}
+        for pins, expected_name, label in groups:
+            if expected_name is None:
+                verification.net_problems[label] = "joins differently named power or global nets"
+                continue
+
+            if not pins:
+                continue  # sheet pins only: nothing for KiCad to list
+
+            found = {net_of_pin.get(pin) for pin in pins}
 
             if len(found) != 1 or None in found:
-                verification.net_problems[net] = f"its pins are on different nets in the file: {sorted(map(str, found))}"
+                verification.net_problems[label] = f"its pins are on different nets in the file: {sorted(map(str, found))}"
                 continue
 
             actual = found.pop()
 
             if actual != expected_name:
-                verification.net_problems[net] = f"KiCad names it {actual!r}, expected {expected_name!r}"
+                verification.net_problems[label] = f"KiCad names it {actual!r}, expected {expected_name!r}"
 
             strangers = sorted(
                 f"{reference}.{number}"
                 for (reference, number), name in net_of_pin.items()
                 if name == actual
-                and intended_of_pin.get((reference, number)) != net
+                and intended_of_pin.get((reference, number)) != label
                 and (reference, number) not in implicit
             )
 
             if strangers:
-                verification.net_problems[net] = f"also connects {', '.join(strangers)}"
+                verification.net_problems[label] = f"also connects {', '.join(strangers)}"
 
         if strict:
-            verification.unassigned_pins = [repr(pin) for pin in self.unassigned_pins()]
+            reported: set[int] = set()
+
+            for design, instance in order:
+                if id(design) in reported:
+                    continue  # report each sheet design once
+
+                reported.add(id(design))
+
+                for pin in design.unassigned_pins():
+                    if isinstance(pin, SheetPin):
+                        verification.unassigned_pins.append(f"{instance.human}{pin.part.name}: port {pin.number}")
+                    else:
+                        reference = instance.references[id(pin.part)]
+                        label = f" {pin.name}" if pin.name and pin.name != pin.number else ""
+                        verification.unassigned_pins.append(f"<Pin {reference}.{pin.number}{label}>")
 
         if erc:
             report = run_erc(result)
