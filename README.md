@@ -20,7 +20,8 @@ to that board.
 | KiCad netlist reader and diff, `kigen-nets` CLI | Done |
 | **Electrical rules check (KiCad 9 ERC)** | **Done for every check that does not depend on installed libraries. The report is identical to `kicad-cli sch erc` on 35/36 demo projects (about 2,400 violations) and 30/30 fixtures. See [ERC](#electrical-rules-check-erc).** |
 | **Schematic writer** | **Hierarchical: place library symbols, connect pins by net, mark no-connects, build hierarchical sheets (including one design placed several times), verify. Every saved file is read back and must give exactly the intended nets. KiCad accepts the cached symbols for about 1,750 library symbols (1,330 derived) from 221 KiCad libraries, plus all 100 power symbols. See [Writing schematics](#writing-schematics).** |
-| Component selection, footprints, PCB, DFM | Not started |
+| Component selection for the STM32H753 + 4-in-1 ESC board | Parts chosen and checked against datasheets, KiCad libraries and the AM32/PX4 sources. See [designs/fc_h753_aio](designs/fc_h753_aio/README.md). |
+| Custom symbols, schematic of the flight controller, footprints, PCB, DFM | Not started |
 
 ## Install
 

@@ -30,6 +30,16 @@ SYMBOLS = {
     "MCU_ST_STM32H7": ["STM32H753VITx"],
     "Amplifier_Operational": ["LM2904"],
     "Connector_Generic": ["Conn_01x04"],
+    # The flight controller's library-backed parts (designs/fc_h753_aio).
+    "MCU_ST_STM32G0": ["STM32G051G8Ux"],
+    "Sensor_Motion": ["BMI088"],
+    "Interface_CAN_LIN": ["TCAN334G"],
+    "Regulator_Switching": ["LMR33630ADDA"],
+    "Regulator_Linear+": ["LP5907MFX-3.3"],
+    "Amplifier_Current": ["INA181"],
+    "Power_Protection": ["USBLC6-2SC6"],
+    "Connector": ["USB_C_Receptacle_USB2.0_16P", "Micro_SD_Card_Det_Hirose_DM3AT"],
+    "Device+": ["Crystal_GND24"],
 }
 
 _HEADER = '(kicad_symbol_lib\n\t(version 20241209)\n\t(generator "kicad_symbol_editor")\n\t(generator_version "9.0")\n'
@@ -64,7 +74,12 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     TARGET.mkdir(parents=True, exist_ok=True)
 
-    for library, names in SYMBOLS.items():
+    merged: dict[str, list[str]] = {}
+
+    for library, names in SYMBOLS.items():  # "Lib+" adds to an earlier entry
+        merged.setdefault(library.rstrip("+"), []).extend(names)
+
+    for library, names in merged.items():
         text = (args.symbols / f"{library}.kicad_sym").read_text(encoding="utf-8")
         body = "\n".join(_blocks(text, names))
         (TARGET / f"{library}.kicad_sym").write_text(_HEADER + body + "\n)\n", encoding="utf-8")
