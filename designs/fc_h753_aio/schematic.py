@@ -9,8 +9,9 @@ Sheets:
 
 * ``esc``: one ESC channel (STM32G051 running AM32, DRV8328C, six MOSFETs),
   placed four times.
-* ``power``: battery input (TVS, bulk capacitor, current shunt), the 5 V,
-  9 V and 3.3 V bucks and the sensors' 3.3 V LDO.
+* ``power``: battery input (TVS, bulk capacitor, current shunt), the 5 V
+  and 9 V bucks, the USB/5 V power mux, the 3.3 V buck and the sensors'
+  3.3 V LDO.
 """
 
 from __future__ import annotations
@@ -57,6 +58,10 @@ C_FOOTPRINTS = {
     ("22u", 10): "Capacitor_SMD:C_1210_3225Metric",
     ("22u", 16): "Capacitor_SMD:C_1210_3225Metric",
     ("22u", 25): "Capacitor_SMD:C_1210_3225Metric",
+    ("10u", 16): "Capacitor_SMD:C_0805_2012Metric",
+    ("220n", 16): "Capacitor_SMD:C_0402_1005Metric",
+    ("1u", 16): "Capacitor_SMD:C_0402_1005Metric",
+    ("100u", 16): "Capacitor_SMD:C_1210_3225Metric",
 }
 
 
@@ -237,16 +242,17 @@ SENSOR_RAIL = "+3V3S"  # the LP5907's low-noise rail for the IMUs and barometer
 
 
 def _buck(sch: Schematic, rail) -> None:
-    """One LMR33630ADDA from +BATT: TI SNVSAN3F figure 9-1 and table 9-2."""
+    """One LMR33630ADDA: TI SNVSAN3F figure 9-1 and table 9-2."""
     buck = calc.BUCK
     tag = rail.name.strip("+")
     u = sch.place(parts.PARTS["reg_5v"].lib_id, value=parts.PARTS["reg_5v"].mpn)
     # EN may connect directly to VIN (pin table); PG is not used.
-    sch.connect("+BATT", u["VIN"], u["EN"])
+    vin_max = calc.vin_range(rail)[3]
+    sch.connect(rail.supply, u["VIN"], u["EN"])
     sch.connect("GND", u[1])
     sch.no_connect(u["PG"])
-    capacitor(sch, buck["c_in_uf"], calc.V_MAX, "+BATT", "GND")
-    capacitor(sch, buck["c_hf_nf"] / 1000, calc.V_MAX, "+BATT", "GND")
+    capacitor(sch, buck["c_in_uf"], vin_max, rail.supply, "GND")
+    capacitor(sch, buck["c_hf_nf"] / 1000, vin_max, rail.supply, "GND")
     sch.connect(f"SW_{tag}", u["SW"])
     sch.connect(f"BOOT_{tag}", u["BOOT"])
     capacitor(sch, buck["c_boot_nf"] / 1000, 5.0, f"BOOT_{tag}", f"SW_{tag}")
@@ -271,7 +277,7 @@ def _buck(sch: Schematic, rail) -> None:
 def power(libs: SymbolLibraries) -> Schematic:
     sch = Schematic("power", libs, paper="A3", title="Power: battery input, current sense, 5 V / 9 V / 3.3 V")
 
-    for net in ("GND", "+BATT", "+5V", "+9V", "+3V3", SENSOR_RAIL):
+    for net in ("GND", "+BATT", "+5V", "+9V", "+3V3", "VBUS", SENSOR_RAIL):
         sch.power_net(net)
 
     sch.port("CURRENT", "output")
@@ -309,16 +315,37 @@ def power(libs: SymbolLibraries) -> Schematic:
     sch.connect("CURRENT", amp[1])
     capacitor(sch, 0.1, 3.3, "+3V3", "GND")
 
-    for name in ("+5V", "+9V", "+3V3"):
+    for name in ("+5V_BUCK", "+9V"):
         sch.new_row()
         _buck(sch, calc.RAILS[name])
 
-    # LP5907MFX-3.3 from +5V: 1 uF in and out, EN to IN (SNVS798Q 6.3.1; stable with 1 uF ceramics).
+    # TPS2116 power mux, priority mode (SLVSFG1A 7.3.1): the 5 V buck on
+    # VIN1 has priority, USB VBUS on VIN2 takes over when the battery is
+    # absent.  Reverse blocking keeps the buck's output off VBUS and VBUS
+    # off the bucks (whose body diodes would feed it into +BATT).
     sch.new_row()
+    mux = sch.place(parts.PARTS["power_mux"].lib_id, value=parts.PARTS["power_mux"].mpn)
+    sch.connect("+5V_BUCK", mux["VIN1"], mux["MODE"])
+    sch.connect("VBUS", mux["VIN2"])
+    sch.connect("+5V", mux[2])  # VOUT: 2 and 7 stacked
+    sch.connect("GND", mux["GND"])
+    sch.connect("PR1", mux["PR1"])
+    sch.no_connect(mux["ST"])
+    resistor(sch, calc.R_PR1[0], "+5V_BUCK", "PR1")
+    resistor(sch, calc.R_PR1[1], "PR1", "GND")
+    capacitor(sch, calc.MUX["c_in_uf"], calc.USB_VBUS_MAX, "VBUS", "GND")
+    capacitor(sch, calc.MUX["c_out_uf"], calc.USB_VBUS_MAX, "+5V", "GND")
+    sch.power_flag("VBUS")  # the mux's VOUT drives +5V
+
+
+    # LP5907MFX-3.3 from +5V: 1 uF in and out, EN to IN (SNVS798Q 6.3.1; stable with 1 uF ceramics).
     ldo = sch.place(parts.PARTS["ldo_sensors"].lib_id, value=parts.PARTS["ldo_sensors"].mpn)
     sch.connect("+5V", ldo["IN"], ldo["EN"])
     sch.connect("GND", ldo["GND"])
     sch.connect(SENSOR_RAIL, ldo["OUT"])
     capacitor(sch, 1.0, 5.0, "+5V", "GND")
     capacitor(sch, 1.0, 3.3, SENSOR_RAIL, "GND")
+
+    sch.new_row()
+    _buck(sch, calc.RAILS["+3V3"])
     return sch

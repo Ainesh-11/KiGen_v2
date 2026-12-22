@@ -289,13 +289,19 @@ def _parts_of(root: Schematic, sheet: str) -> dict[str, object]:
     raise AssertionError(f"no sheet {sheet}")
 
 
-@pytest.mark.parametrize("rail", ["+5V", "+9V", "+3V3"])
-def test_buck_connections(power_bench, rail):
+def _net(name: str) -> str:
+    """Power nets are global; the rest are local to the power sheet."""
+    return name if name in ("GND", "+BATT", "+5V", "+9V", "+3V3", "VBUS") else f"/power/{name}"
+
+
+@pytest.mark.parametrize("name", sorted(calc.RAILS))
+def test_buck_connections(power_bench, name):
     root, result = power_bench
-    tag = rail.strip("+")
+    spec = calc.RAILS[name]
+    rail, supply = _net(name), _net(spec.supply)
+    tag = name.strip("+")
     parts_by_ref = _parts_of(root, "/power/")
     values = {ref: part.value for ref, part in parts_by_ref.items()}
-    spec = calc.RAILS[rail]
 
     def between(a, b):
         return _passives_between(result, values, a, b)
@@ -304,7 +310,8 @@ def test_buck_connections(power_bench, rail):
     assert len(regulator) == 1
     (u,) = regulator
     # Pin numbers of the LMR33630ADDA symbol: 2 VIN, 3 EN, 5 FB, 6 VCC, 7 BOOT, 8 SW.
-    assert {(u, "2"), (u, "3")} <= _nodes(result, "+BATT")
+    assert {(u, "2"), (u, "3")} <= _nodes(result, supply)
+    assert {"10u", "220n"} <= set(between(supply, "GND"))
     assert (u, "8") in _nodes(result, f"/power/SW_{tag}")
     assert (u, "7") in _nodes(result, f"/power/BOOT_{tag}")
     assert (u, "6") in _nodes(result, f"/power/VCC_{tag}")
@@ -346,6 +353,15 @@ def test_battery_input_and_current_sense(power_bench):
     assert (tvs, "4") in _nodes(result, "+BATT") and (tvs, "1") in _nodes(result, "GND")
     assert "1000u" in between("+BATT", "GND")
 
+    # The power mux: buck on VIN1 (priority, MODE to VIN1), VBUS on VIN2.
+    mux = next(ref for ref, value in values.items() if value.startswith("TPS2116"))
+    assert {(mux, "3"), (mux, "5")} <= _nodes(result, "/power/+5V_BUCK")
+    assert (mux, "6") in _nodes(result, "VBUS") and (mux, "2") in _nodes(result, "+5V")
+    assert (mux, "4") in _nodes(result, "/power/PR1")
+    assert between("/power/+5V_BUCK", "/power/PR1") == ["100k"]
+    assert between("/power/PR1", "GND") == ["30.1k"]
+    assert "100u" in between("+5V", "GND") and "1u" in between("VBUS", "GND")
+
     # The sensor LDO from +5V.
     ldo = next(ref for ref, value in values.items() if value.startswith("LP5907"))
     assert {(ldo, "1"), (ldo, "3")} <= _nodes(result, "+5V")
@@ -360,8 +376,8 @@ def test_kicad_agrees_on_the_power_sheet(libs, tmp_path):
     cli = _kicad_cli()
     root = _power_bench(libs)
     path = root.save(tmp_path / "power_bench.kicad_sch", project=True)
-    libraries = ("Device", "power", "Connector_Generic", "Power_Protection", "Amplifier_Current",
-                 "Regulator_Switching", "Regulator_Linear")
+    libraries = ("Device", "power", "Connector_Generic", "Power_Protection", "Power_Management",
+                 "Amplifier_Current", "Regulator_Switching", "Regulator_Linear")
 
     for name in libraries:
         shutil.copy(SYMBOLS / f"{name}.kicad_sym", tmp_path / f"{name}.kicad_sym")

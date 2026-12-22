@@ -80,23 +80,32 @@ def test_capacitor_ratings_follow_the_2x_rule(working, rating):
 @pytest.mark.parametrize("name", sorted(calc.RAILS))
 def test_buck_rails(name):
     """LMR33630 at 400 kHz (SNVSAN3F 9.2.2): output voltage within 1 %,
-    ripple 20-40 % of 3 A at 6S nominal (eq. 4), at least 10 % of 3 A at 3S
-    nominal (9.2.2.4), and L >= L_MIN (eq. 5)."""
+    ripple 20-40 % of 3 A at the high nominal input (eq. 4), at least 10 %
+    at the low nominal input (9.2.2.4), L >= L_MIN (eq. 5), and regulation
+    at the lowest input."""
     rail = calc.RAILS[name]
+    vin_min, nominal_low, nominal_high, vin_max = calc.vin_range(rail)
 
     assert calc.buck_vout(rail) == pytest.approx(rail.vout, rel=0.01)
-    assert 0.2 <= calc.ripple_a(rail, calc.V_NOMINAL_HIGH) / calc.BUCK["iout_max"] <= 0.4
-    assert calc.ripple_a(rail, calc.V_NOMINAL_LOW) >= 0.1 * calc.BUCK["iout_max"]
+    assert 0.2 <= calc.ripple_a(rail, nominal_high) / calc.BUCK["iout_max"] <= 0.4
+    assert calc.ripple_a(rail, nominal_low) >= 0.1 * calc.BUCK["iout_max"]
     assert rail.inductor_uh >= calc.l_min_uh(rail)
     assert rail.load_a <= calc.BUCK["iout_max"]
+    assert 3.8 <= vin_min and vin_max <= 36.0  # SNVSAN3F 7.3
+    assert vin_min - calc.buck_vout(rail) > 0.15
 
 
-def test_buck_input_covers_the_battery_range():
-    vin_min = 3.8  # SNVSAN3F 7.3
+def test_power_mux():
+    """TPS2116 (SLVSFG1A): the 5 V buck keeps priority, a dying buck hands
+    over to VBUS, and USB sees a soft start."""
+    low, high = calc.mux_switchover_v()
+    five = calc.buck_vout(calc.RAILS["+5V_BUCK"])
 
-    assert calc.V_MIN >= vin_min and calc.V_SPIKE <= 36.0
-    # The 9 V rail stays in regulation down to an empty 3S pack.
-    assert calc.V_MIN - calc.buck_vout(calc.RAILS["+9V"]) > 0.15
+    assert high < five - 0.2               # the buck always has priority
+    assert low > calc.RAILS["+3V3"].vout + 0.5  # switches before the 3.3 V rail sags
+    assert calc.RAILS["+5V_BUCK"].load_a <= calc.MUX["i_max"]
+    assert calc.mux_inrush_a() < 0.5       # USB 2.0 port: 500 mA
+    assert calc.USB_VBUS_MAX < 5.5         # the mux's recommended maximum
 
 
 def test_battery_input_protection():

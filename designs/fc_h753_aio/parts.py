@@ -176,6 +176,18 @@ PARTS: dict[str, Part] = {
         ratings={"vcm_max": 26.0},
         why="Gain 50 with a 0.25 mOhm shunt maps 180 A to 2.25 V, inside the 3.3 V ADC range.",
     ),
+    "power_mux": Part(
+        role="5 V power mux: the 5 V buck, or USB VBUS without a battery",
+        mpn="TPS2116DRLR",
+        manufacturer="Texas Instruments",
+        quantity=1,
+        lib_id="Power_Management:TPS2116DRL",
+        footprint="Package_TO_SOT_SMD:SOT-583-8",
+        source=Source("TI SLVSFG1A", "https://www.ti.com/lit/ds/symlink/tps2116.pdf"),
+        ratings={"i_max": 2.5, "vin_max": 5.5},
+        why="Lets USB power the FC for setup without back-feeding the bucks (and the 1000 uF bulk capacitor "
+            "through their body diodes), blocks the 5 V rail from VBUS, and soft-starts from USB.",
+    ),
     "tvs": Part(
         role="Battery-input surge clamp",
         mpn="TVS2700DRVR",

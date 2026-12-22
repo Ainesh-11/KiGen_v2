@@ -172,6 +172,11 @@ V_NOMINAL_HIGH = 6 * 3.7  # 6S nominal: the ripple factor K is set here
 V_NOMINAL_LOW = 3 * 3.7   # 3S nominal: the ripple must stay >= 10 % of 3 A here
 
 
+# USB 2.0 (7.2.1): 4.75-5.25 V at a host port, down to 4.40 V at the far
+# end of a bus-powered hub.
+USB_VBUS_MIN, USB_VBUS_MAX = 4.40, 5.25
+
+
 @dataclass(frozen=True)
 class Rail:
     name: str
@@ -179,15 +184,51 @@ class Rail:
     rfbb: float      # E96
     inductor_uh: float
     load_a: float    # what the rail must deliver (budget)
+    supply: str      # the net the buck runs from
 
 
 RAILS = {
     # RFBB from table 9-2 for 3.3 V and 5 V; 9 V from equation 3 (12.5k ->
-    # 12.4k E96, 9.06 V).  Inductors from equation 4, next standard value.
-    "+5V": Rail("+5V", 5.0, 24.9e3, 10.0, 3.0),
-    "+9V": Rail("+9V", 9.0, 12.4e3, 12.0, 2.0),
-    "+3V3": Rail("+3V3", 3.3, 43.2e3, 8.2, 1.0),
+    # 12.4k E96, 9.06 V).  Inductors from equation 4 at the nominal input,
+    # next standard value.  The 5 V buck feeds the power mux (VIN1); the
+    # 3.3 V buck runs from the mux output, so USB alone powers the MCU.
+    "+5V_BUCK": Rail("+5V_BUCK", 5.0, 24.9e3, 10.0, 2.5, "+BATT"),
+    "+9V": Rail("+9V", 9.0, 12.4e3, 12.0, 2.0, "+BATT"),
+    "+3V3": Rail("+3V3", 3.3, 43.2e3, 3.3, 1.0, "+5V"),
 }
+
+
+def vin_range(rail: Rail) -> tuple[float, float, float, float]:
+    """(minimum, low nominal, high nominal, maximum) input of a buck."""
+    if rail.supply == "+BATT":
+        return V_MIN, V_NOMINAL_LOW, V_NOMINAL_HIGH, V_MAX
+
+    # The mux passes VIN1 (5.02 V) or VBUS, less its 40 mOhm (SLVSFG1A).
+    return USB_VBUS_MIN - MUX["r_on_max"] * MUX["i_max"], 5.0, 5.0, USB_VBUS_MAX
+
+
+# TI TPS2116 power mux (SLVSFG1A): priority mode, VIN1 = the 5 V buck,
+# VIN2 = USB VBUS.  MODE to VIN1, PR1 from a VIN1 divider (7.3.1).
+MUX = {
+    "i_max": 2.5,          # continuous
+    "r_on_max": 0.06,      # 40 mOhm typical; 60 mOhm used as the bound here
+    "vref": (0.92, 1.08),  # PR1 reference, min/max (6.5)
+    "c_in_uf": 1.0,        # section 9
+    "c_out_uf": 100.0,     # 7.3.4: ~100 uF when reverse blocking occurs; 8.2 example
+    "t_ss_ms": 1.7,        # 8.2.2: 5 V rise time
+}
+R_PR1 = (100e3, 30.1e3)   # top, bottom
+
+
+def mux_switchover_v() -> tuple[float, float]:
+    """VIN1 at which the mux falls back to VBUS, min and max."""
+    ratio = 1 + R_PR1[0] / R_PR1[1]
+    return MUX["vref"][0] * ratio, MUX["vref"][1] * ratio
+
+
+def mux_inrush_a() -> float:
+    """Equation 1: the output capacitance charged from VBUS."""
+    return MUX["c_out_uf"] * 1e-6 * USB_VBUS_MAX / (MUX["t_ss_ms"] * 1e-3)
 
 
 def buck_vout(rail: Rail) -> float:

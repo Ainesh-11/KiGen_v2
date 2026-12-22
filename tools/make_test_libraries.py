@@ -38,6 +38,7 @@ SYMBOLS = {
     "Regulator_Linear+": ["LP5907MFX-3.3"],
     "Amplifier_Current": ["INA181"],
     "Power_Protection": ["USBLC6-2SC6", "TVS2700DRV"],
+    "Power_Management": ["TPS2116DRL"],
     "Connector": ["USB_C_Receptacle_USB2.0_16P", "Micro_SD_Card_Det_Hirose_DM3AT", "TestPoint"],
     "Device+": ["Crystal_GND24"],
     "Transistor_FET": ["CSD17581Q3A"],  # drawing template for the bridge MOSFET
