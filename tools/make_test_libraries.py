@@ -24,12 +24,12 @@ from kigen.writer import _matching_paren  # noqa: E402
 TARGET = ROOT / "tests" / "fixtures" / "symbols"
 
 SYMBOLS = {
-    "Device": ["R", "C", "LED", "Filter_EMI_C"],
-    "power": ["GND", "+3V3", "+5V", "VCC", "PWR_FLAG"],
+    "Device": ["R", "C", "LED", "Filter_EMI_C", "C_Polarized", "L", "FerriteBead", "D_TVS", "D_Schottky"],
+    "power": ["GND", "+3V3", "+5V", "VCC", "PWR_FLAG", "+BATT", "+9V", "VBUS"],
     "Regulator_Linear": ["AMS1117-3.3"],
     "MCU_ST_STM32H7": ["STM32H753VITx"],
     "Amplifier_Operational": ["LM2904"],
-    "Connector_Generic": ["Conn_01x04"],
+    "Connector_Generic": ["Conn_01x02", "Conn_01x03", "Conn_01x04", "Conn_01x05", "Conn_01x06", "Conn_01x08"],
     # The flight controller's library-backed parts (designs/fc_h753_aio).
     "MCU_ST_STM32G0": ["STM32G051G8Ux"],
     "Sensor_Motion": ["BMI088"],
@@ -38,7 +38,7 @@ SYMBOLS = {
     "Regulator_Linear+": ["LP5907MFX-3.3"],
     "Amplifier_Current": ["INA181"],
     "Power_Protection": ["USBLC6-2SC6"],
-    "Connector": ["USB_C_Receptacle_USB2.0_16P", "Micro_SD_Card_Det_Hirose_DM3AT"],
+    "Connector": ["USB_C_Receptacle_USB2.0_16P", "Micro_SD_Card_Det_Hirose_DM3AT", "TestPoint"],
     "Device+": ["Crystal_GND24"],
     "Transistor_FET": ["CSD17581Q3A"],  # drawing template for the bridge MOSFET
 }

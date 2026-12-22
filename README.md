@@ -23,7 +23,8 @@ to that board.
 | Component selection for the STM32H753 + 4-in-1 ESC board | Parts chosen and checked against datasheets, KiCad libraries and the AM32/PX4 sources. See [designs/fc_h753_aio](designs/fc_h753_aio/README.md). |
 | Symbol generator | Done: IC boxes from a pin table, or a KiCad drawing reused with new pins. KiCad accepts the generated symbols. See [Making symbols](#making-symbols). |
 | Flight controller symbols | Done for the four parts KiCad lacks (ICM-42688-P, BMP390, DRV8328C, BSZ018N04LS6), checked against datasheets and KiCad footprints. |
-| Schematic of the flight controller, footprints, PCB, DFM | Not started |
+| Flight controller schematic | In progress: ESC channel sheet (x4) done and verified with KiCad. Power, MCU, sensors, CAN and connectors next. |
+| Footprints still missing (BMP390, BSZ018N04LS6), PCB, DFM | Not started |
 
 ## Install
 
@@ -119,8 +120,11 @@ Each connected pin gets a 2.54 mm wire stub pointing away from the body,
 ending in a net label or a power symbol. Wires never cross or meet except at
 their own pin, so the drawing cannot create a connection by accident.
 Positions are optional: parts without one are packed in rows, and the
-smallest paper size that fits (A4 to A0) is chosen. Output is deterministic:
-the same design always gives the same bytes.
+smallest paper size that fits (A4 to A0) is chosen. Each part's box includes
+its pin labels and its visible Reference and Value text, so text never
+overlaps a neighbour. `sch.new_row()` starts a new row with the next part,
+which keeps a functional group (say, one half bridge) together. Output is
+deterministic: the same design always gives the same bytes.
 
 `verify()` reads the saved file back with KiGen's KiCad-exact connectivity
 and fails when any of these hold:

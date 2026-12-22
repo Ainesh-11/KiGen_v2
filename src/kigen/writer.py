@@ -600,6 +600,9 @@ class Schematic:
         self.ports: dict[str, str] = {}  # net -> sheet pin shape
         self.global_nets: set[str] = set()
         self.blocks: list[SheetBlock] = []
+        # Items that start a new row in the automatic layout (new_row()).
+        self._row_starts: set[int] = set()
+        self._break_pending = False
         self.used_by: list[SheetBlock] = []  # blocks that place this design
         self._net_of: dict[tuple[int, str], str] = {}
         self._render_counter = 0
@@ -628,6 +631,16 @@ class Schematic:
         return f"{prefix}{number}"
 
     # -- building ----------------------------------------------------------
+
+    def new_row(self) -> None:
+        """Start a new row of the automatic layout with the next part or
+        sheet placed: keeps a functional group together."""
+        self._break_pending = True
+
+    def _mark_row(self, item) -> None:
+        if self._break_pending:
+            self._row_starts.add(id(item))
+            self._break_pending = False
 
     def place(
         self,
@@ -700,6 +713,7 @@ class Schematic:
             uuid=self._new_uuid(),
         )
         self.parts.append(part)
+        self._mark_row(part)
         return part
 
     def _pins(self, items) -> list[Pin]:
@@ -783,6 +797,7 @@ class Schematic:
 
         block = SheetBlock(self, child, name, self._new_uuid(), anchor)
         self.blocks.append(block)
+        self._mark_row(block)
         child.used_by.append(block)
         return block
 
@@ -937,6 +952,52 @@ class Schematic:
 
         visit(part.symbol.node, True)
 
+        # The visible Reference and Value text (drawn at the library's field
+        # position and angle, see _render_part).  A reference may be
+        # renumbered across sheet instances: allow two more digits.
+        texts = {"Reference": part.reference + "00", "Value": part.value}
+
+        for prop in _children(part.symbol.node, "property"):
+            name = prop.items[1].value
+
+            if name not in texts:
+                continue
+
+            effects = _children(prop, "effects")
+
+            if effects and any(_head(item) == "hide" for item in effects[0].items):
+                continue
+
+            at = _children(prop, "at")
+
+            if not at:
+                continue
+
+            fx, fy = float(at[0].items[1].value), float(at[0].items[2].value)
+            angle = int(float(at[0].items[3].value)) if len(at[0].items) > 3 else 0
+            justify = set()
+
+            for node in _children(effects[0], "justify") if effects else []:
+                justify |= {item.value for item in node.items[1:] if isinstance(item, Atom)}
+
+            dx, dy = transform.apply(*library_point(fx, fy))
+            cx, cy = anchor[0] + dx, anchor[1] + dy
+            length = _text_length(texts[name])
+            half = to_iu(1.27)
+
+            if "left" in justify:
+                along = (0, length)
+            elif "right" in justify:
+                along = (-length, 0)
+            else:
+                along = (-length // 2, length // 2)
+
+            if angle in (90, 270):
+                # Vertical text runs upwards (y decreases) from its anchor.
+                points += [(cx - half, cy - along[1]), (cx + half, cy - along[0])]
+            else:
+                points += [(cx + along[0], cy - half), (cx + along[1], cy + half)]
+
         nets = dict((id(pin.library_pin), net) for pin, net in self._connected_pins(part))
 
         for pin in part.pins:
@@ -1016,17 +1077,21 @@ class Schematic:
 
         gap = to_iu(5.08)
         x, y = _MARGIN, _MARGIN
-        row_height = 0
+        # The lowest edge of the current row, as placed (snapping can move
+        # a part down by up to one grid step).
+        row_bottom = _MARGIN - gap
         result: dict = {}
 
         for part in pending:
             box = self._extent(part)
             w, h = box[2] - box[0], box[3] - box[1]
 
+            if id(part) in self._row_starts and x > _MARGIN:
+                x, y = _MARGIN, row_bottom + gap
+
             while True:
                 if x + w > width - _MARGIN:
-                    x, y = _MARGIN, y + row_height + gap
-                    row_height = 0
+                    x, y = _MARGIN, row_bottom + gap
 
                 if y + h > height - _MARGIN - _TITLE_BLOCK_HEIGHT:
                     return None
@@ -1042,7 +1107,7 @@ class Schematic:
             result[part] = anchor
             occupied.append(placed_box)
             x = placed_box[2] + gap
-            row_height = max(row_height, h)
+            row_bottom = max(row_bottom, placed_box[3])
 
         return result
 

@@ -84,3 +84,27 @@ The tests check each symbol's pins against its table (number, name, type),
 the exact set of stacked pins, footprint pads against pin numbers, the
 1.27 mm grid, and that pins are at least 2.54 mm apart. kicad-cli loads the
 library, reads the same nets and reports no library violation.
+
+## Schematic
+
+Built by `schematic.py` with `kigen.writer`; every value comes from
+`calc.py`, which cites its sources. The tests check every AM32 pin, each
+passive's two nets, and the half bridges on the saved files, and kicad-cli
+must read the same nets with no ERC violation.
+
+### ESC channel (`esc`, placed four times)
+
+| Function | Connection | Source |
+|---|---|---|
+| ESC MCU supply | DRV8328 AVDD (3.3 V, 80 mA) to G051 VDD, 100 nF + 4.7 uF, plus 1 uF on AVDD | DS13303 figure 12; SLVSFF3C table 8-1 |
+| Reset, programming | NRST 100 nF; test points SWDIO, SWCLK, NRST, VDD_ESC | DS13303 figure 23 |
+| PWM | AM32 G0_A: six TIM1 outputs to INHx/INLx (6x PWM). PA9/PA10 share pads with PA11/PA12, and AM32 remaps them | AM32 `targets.h`, `peripherals.c` |
+| Back-EMF | Each phase 10k/1k to COMP2_INM (PB7, PB3, PA2). Three 10k legs and 330 R make the virtual neutral on COMP2_INP (PA3). The neutral ratio matches the phases within 1 %; 35 V gives 3.2 V | AM32 `comparator.c`; `calc.py` |
+| Battery voltage | 200k/10k to PA6: ratio 21, as the TBS_12S_G051 target (`TARGET_VOLTAGE_DIVIDER 210`) | AM32 `main.c` |
+| Current | No per-ESC shunt: PA5 pulled to GND (reads 0 A); the FC measures battery current | design choice |
+| Gate driver | PVDD 100 nF + 10 uF, CPH-CPL 470 nF, GVDD 10 uF, BSTx 1 uF; ratings at least 2x the working voltage | SLVSFF3C table 8-1, eq. 3-6 |
+| Gates | 3.3 R series per gate: edges about 3/8 ns, 0.32 W switching loss per FET at 48 kHz (start value, to tune) | `calc.py` |
+| DRVOFF | GND (drivers enabled) | SLVSFF3C 8.3 |
+| nSLEEP | Port: all four go to one FC net, pulled up to the FC's 3.3 V. AVDD is off in sleep, so the ESC MCU cannot wake its own driver. An FC GPIO can pulse it to clear latched faults | SLVSFF3C 8.4.1 |
+| nFAULT | Port: open drain, wired-OR to an FC input | SLVSFF3C table 6-1 |
+| Telemetry | Port: wired-OR of the four ESCs (AM32 drives PB6 open drain with pull-up) | AM32 `serial_telemetry.c` |

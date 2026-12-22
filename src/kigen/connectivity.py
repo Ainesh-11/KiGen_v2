@@ -275,7 +275,7 @@ class Subgraph:
         return [item for item in self.items if item.kind == "hier_label"]
 
 
-@dataclass
+@dataclass(repr=False)
 class ConnectivityResult:
     nets: list[Net]
     subgraphs: list[Subgraph]
@@ -284,6 +284,11 @@ class ConnectivityResult:
     # The final, non-absorbed subgraphs that have a driver, i.e. the members
     # of KiCad's net map (``CONNECTION_GRAPH::GetNetMap``).  Used by ERC.
     driver_subgraphs: list[Subgraph] = field(default_factory=list)
+
+    def __repr__(self) -> str:
+        # The full structure is cyclic and huge; keep reprs (and test
+        # failure messages) short.
+        return f"<ConnectivityResult: {len(self.nets)} nets, {len(self.diagnostics)} diagnostics>"
 
     def net(self, name: str) -> Net | None:
         for net in self.nets:

@@ -233,7 +233,7 @@ PARTS: dict[str, Part] = {
         lib_id="KiGen_FC:DRV8328C",
         footprint="Package_DFN_QFN:WQFN-28-1EP_4x4mm_P0.4mm_EP2.7x2.7mm",
         source=Source("TI SLVSFF3C", "https://www.ti.com/lit/ds/symlink/drv8328.pdf"),
-        ratings={"pvdd_max": 60.0, "gvdd_max": 15.0, "gvdd_min": 11.8, "avdd_ma": 80.0},
+        ratings={"pvdd_max": 60.0, "gvdd_max": 15.5, "gvdd_min": 11.5, "avdd_ma": 80.0},  # VGVDD over temperature
         why="6x PWM inputs (matches G0_A's separate high/low lines), runs straight from the battery, makes its own "
         "gate supply, integrated bootstrap diodes and 100% duty trickle pump, 3.3 V/80 mA LDO for the MCU.",
     ),
@@ -264,6 +264,9 @@ AM32_G0_A = {
     "PB7": ("phase A back-EMF", "COMP2_INM"),
     "PB3": ("phase B back-EMF", "COMP2_INM"),
     "PA2": ("phase C back-EMF", "COMP2_INM"),
+    # Mcu/g071/Src/peripherals.c, MX_COMP2_Init: "PA3 ------> COMP2_INP",
+    # InputPlus LL_COMP_INPUT_PLUS_IO3 for every phase (comparator.c).
+    "PA3": ("virtual neutral", "COMP2_INP"),
     # Mcu/g071/Src/serial_telemetry.c, and the MCU_G071 section's ADC
     # defaults in targets.h (Mcu/g071/Src/ADC.c puts both on port A).
     "PB6": ("ESC telemetry", "USART1_TX"),
@@ -357,4 +360,8 @@ OPEN_ITEMS = [
     "Shunt resistor (0.25 mOhm, 180 A peak) and its Kelvin layout.",
     "Crystal part number and load capacitors (AN2867 gain margin check).",
     "Connector part numbers (JST-GH: GPS+I2C, CAN, RC receiver, digital VTX; battery and motor pads).",
+    "Gate resistors (3.3 ohm) and the one 10 uF per half bridge are start values: TI leaves both to bench "
+    "tuning (SLVSFF3C 9.2.1.1.4 and 10.1). Check switch-node ringing and supply ripple on the first boards.",
+    "Capacitor packages are chosen by voltage rating (calc.rated); confirm each value/rating/size with real "
+    "parts and their DC-bias derating when the BOM is made.",
 ]

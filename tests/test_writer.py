@@ -347,6 +347,43 @@ def test_power_flags_stay_inside_the_frame(libs, tmp_path):
     assert all(float(line.split("(at ")[1].split()[1]) >= 25.4 for line in flags)
 
 
+def test_layout_keeps_value_text_clear(libs, tmp_path):
+    """A part's visible Reference/Value text counts in its extent: a long
+    value right of a symbol must not reach the next part."""
+    sch = Schematic("text", libs)
+    first = sch.place("Device:LED", "D1", "A_VERY_LONG_LED_PART_NUMBER")
+    second = sch.place("Device:LED", "D2", "X")
+    sch.connect("N1", first["A"], second["A"])
+    sch.connect("N2", first["K"], second["K"])
+    sch.save(tmp_path / "text.kicad_sch")
+    box = sch._extent(first, first.at)
+
+    # The LED's Value is centred under it, about 1 mm per character: the
+    # extent spans the whole 27-character text.
+    assert box[2] - box[0] > 27 * 10000
+    assert not any(
+        a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
+        for a, b in [(box, sch._extent(second, second.at))]
+    )
+
+
+def test_new_row_starts_a_row(libs, tmp_path):
+    sch = Schematic("rows", libs, paper="A3")
+    resistors = [sch.place("Device:R", value="1k") for _ in range(3)]
+    sch.new_row()
+    below = sch.place("Device:R", value="2k")
+
+    for part in (*resistors, below):
+        sch.connect(f"N_{part.reference}", part[1], part[2])
+
+    sch.no_connect()
+    sch.save(tmp_path / "rows.kicad_sch")
+
+    assert len({part.at[1] for part in resistors}) == 1
+    assert below.at[1] > max(sch._extent(part, part.at)[3] for part in resistors)
+    assert below.at[0] < resistors[1].at[0]
+
+
 # -- hierarchical sheets -----------------------------------------------------
 
 
