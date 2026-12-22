@@ -24,7 +24,7 @@ from kigen.writer import _matching_paren  # noqa: E402
 TARGET = ROOT / "tests" / "fixtures" / "symbols"
 
 SYMBOLS = {
-    "Device": ["R", "C", "LED", "Filter_EMI_C", "C_Polarized", "L", "FerriteBead", "D_TVS", "D_Schottky"],
+    "Device": ["R", "C", "LED", "Filter_EMI_C", "C_Polarized", "L", "FerriteBead", "D_TVS", "D_Schottky", "R_Shunt"],
     "power": ["GND", "+3V3", "+5V", "VCC", "PWR_FLAG", "+BATT", "+9V", "VBUS"],
     "Regulator_Linear": ["AMS1117-3.3"],
     "MCU_ST_STM32H7": ["STM32H753VITx"],
@@ -37,7 +37,7 @@ SYMBOLS = {
     "Regulator_Switching": ["LMR33630ADDA"],
     "Regulator_Linear+": ["LP5907MFX-3.3"],
     "Amplifier_Current": ["INA181"],
-    "Power_Protection": ["USBLC6-2SC6"],
+    "Power_Protection": ["USBLC6-2SC6", "TVS2700DRV"],
     "Connector": ["USB_C_Receptacle_USB2.0_16P", "Micro_SD_Card_Det_Hirose_DM3AT", "TestPoint"],
     "Device+": ["Crystal_GND24"],
     "Transistor_FET": ["CSD17581Q3A"],  # drawing template for the bridge MOSFET

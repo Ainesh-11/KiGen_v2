@@ -152,3 +152,85 @@ def rated(working_v: float) -> float:
             return rating
 
     raise ValueError(f"no standard rating covers 2 x {working_v} V")
+
+
+# -- LMR33630ADDA bucks (TI SNVSAN3F) ----------------------------------------
+
+BUCK = {
+    "fsw": 400e3,          # the A variant
+    "vref": 1.0,           # VFB 0.985-1.015 V
+    "isc_max": 5.05,       # high-side current limit: the inductor must not saturate below it
+    "iout_max": 3.0,       # design for the device maximum (9.2.2.4)
+    "rfbt": 100e3,         # recommended top resistor (9.2.2.3)
+    "c_in_uf": 10.0,       # minimum ceramic input capacitance (9.2.2.6)
+    "c_hf_nf": 220.0,      # high-frequency input bypass (9.2.2.6)
+    "c_boot_nf": 100.0,    # pin table 6-1
+    "c_vcc_uf": 1.0,       # pin table 6-1
+    "c_out_uf": (22.0, 4), # table 9-2: 4 x 22 uF at 400 kHz for 3.3, 5 and 12 V
+}
+V_NOMINAL_HIGH = 6 * 3.7  # 6S nominal: the ripple factor K is set here
+V_NOMINAL_LOW = 3 * 3.7   # 3S nominal: the ripple must stay >= 10 % of 3 A here
+
+
+@dataclass(frozen=True)
+class Rail:
+    name: str
+    vout: float
+    rfbb: float      # E96
+    inductor_uh: float
+    load_a: float    # what the rail must deliver (budget)
+
+
+RAILS = {
+    # RFBB from table 9-2 for 3.3 V and 5 V; 9 V from equation 3 (12.5k ->
+    # 12.4k E96, 9.06 V).  Inductors from equation 4, next standard value.
+    "+5V": Rail("+5V", 5.0, 24.9e3, 10.0, 3.0),
+    "+9V": Rail("+9V", 9.0, 12.4e3, 12.0, 2.0),
+    "+3V3": Rail("+3V3", 3.3, 43.2e3, 8.2, 1.0),
+}
+
+
+def buck_vout(rail: Rail) -> float:
+    return BUCK["vref"] * (1 + BUCK["rfbt"] / rail.rfbb)
+
+
+def ripple_a(rail: Rail, vin: float) -> float:
+    """Peak-to-peak inductor ripple (equation 4 solved for K x IOUT)."""
+    vout = buck_vout(rail)
+    return (vin - vout) / (BUCK["fsw"] * rail.inductor_uh * 1e-6) * vout / vin
+
+
+def l_min_uh(rail: Rail) -> float:
+    """Equation 5."""
+    return 0.28 * buck_vout(rail) / BUCK["fsw"] * 1e6
+
+
+def output_cap_rating(vout: float) -> float:
+    """TI 9.2.2.5: >= 10 V below 5 V, >= 16 V from 5 V; and the 2x rule."""
+    return max(rated(vout), 16 if vout >= 5 else 10)
+
+
+# -- battery input ------------------------------------------------------------
+
+# TVS: TI TVS2700 (SLVSED6A): 27 V standoff (above 6S full), 35 V max clamp
+# at 40 A 8/20 us (below the MOSFETs' 40 V).  Its energy rating is small
+# (4 A at 10/1000 us): regenerative energy goes into the bulk capacitor.
+TVS = {"standoff": 27.0, "clamp_max": 35.0}
+
+# Bulk capacitance: the four ESCs' PWM ripple, unsynchronised (RMS sum),
+# 1 V of ripple at AM32's lowest PWM frequency with the worst duty (50 %).
+F_PWM_MIN_HZ = 24e3
+BULK_RIPPLE_V = 1.0
+C_BULK_UF = 1000.0
+C_BULK_V = 35.0      # electrolytic: above 25.2 V working, surge rating covers spikes
+
+
+def bulk_min_uf() -> float:
+    per_esc = parts.MOTOR_CURRENT_A * 0.25 / (F_PWM_MIN_HZ * BULK_RIPPLE_V)
+    return per_esc * parts.MOTORS ** 0.5 * 1e6
+
+
+# Current sense: 0.25 mOhm shunt, INA181A2 (gain 50) from +3V3.
+R_SHUNT = 0.25e-3
+INA_GAIN = 50
+I_BATTERY_PEAK_A = 180.0

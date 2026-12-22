@@ -176,6 +176,18 @@ PARTS: dict[str, Part] = {
         ratings={"vcm_max": 26.0},
         why="Gain 50 with a 0.25 mOhm shunt maps 180 A to 2.25 V, inside the 3.3 V ADC range.",
     ),
+    "tvs": Part(
+        role="Battery-input surge clamp",
+        mpn="TVS2700DRVR",
+        manufacturer="Texas Instruments",
+        quantity=1,
+        lib_id="Power_Protection:TVS2700DRV",
+        footprint="Package_SON:WSON-6-1EP_2x2mm_P0.65mm_EP1x1.6mm",
+        source=Source("TI SLVSED6A", "https://www.ti.com/lit/ds/symlink/tvs2700.pdf"),
+        ratings={"standoff": 27.0, "clamp_max": 35.0},
+        why="Flat clamp: 27 V standoff stays off at 6S full (25.2 V); 35 V max clamp at 40 A (8/20 us) stays "
+            "below the MOSFETs' 40 V. Small energy rating: the bulk capacitor takes regenerative energy.",
+    ),
     "usb_esd": Part(
         role="USB data-line ESD protection",
         mpn="USBLC6-2SC6",
@@ -353,8 +365,6 @@ PIN_TABLES: dict[str, list[tuple[str, str, str]]] = {
 # shunt resistor part, TVS on the battery input, bulk capacitors, crystal part
 # and load capacitors, connectors (JST-GH for GPS, CAN, RC, VTX), LEDs, buzzer.
 OPEN_ITEMS = [
-    "Battery-input TVS: a 26 V stand-off part clamps above the MOSFETs' 40 V at full pulse current; "
-    "size it together with the bulk capacitance (low-ESR 35 V electrolytic on the battery pads).",
     "45 A continuous per motor puts up to ~5.5 W into a conducting MOSFET when hot (45 A^2 x 1.8 mOhm x 1.5): needs "
     "2 oz copper, both sides used for the bridges and prop-wash airflow; derate if a thermal check says so.",
     "Shunt resistor (0.25 mOhm, 180 A peak) and its Kelvin layout.",

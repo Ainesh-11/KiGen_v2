@@ -9,6 +9,8 @@ Sheets:
 
 * ``esc``: one ESC channel (STM32G051 running AM32, DRV8328C, six MOSFETs),
   placed four times.
+* ``power``: battery input (TVS, bulk capacitor, current shunt), the 5 V,
+  9 V and 3.3 V bucks and the sensors' 3.3 V LDO.
 """
 
 from __future__ import annotations
@@ -51,11 +53,18 @@ C_FOOTPRINTS = {
     ("470n", 63): "Capacitor_SMD:C_0805_2012Metric",
     ("10u", 35): "Capacitor_SMD:C_1206_3216Metric",
     ("10u", 63): "Capacitor_SMD:C_1210_3225Metric",
+    ("220n", 63): "Capacitor_SMD:C_0603_1608Metric",
+    ("22u", 10): "Capacitor_SMD:C_1210_3225Metric",
+    ("22u", 16): "Capacitor_SMD:C_1210_3225Metric",
+    ("22u", 25): "Capacitor_SMD:C_1210_3225Metric",
 }
 
 
 def _ohms(value: float) -> str:
-    """KiCad-style resistor value: 3.3 -> '3.3', 10e3 -> '10k', 200e3 -> '200k'."""
+    """KiCad-style resistor value: 3.3 -> '3.3', 10e3 -> '10k', 0.25e-3 -> '0.25m'."""
+    if value < 1:
+        return f"{value * 1e3:g}m"
+
     for scale, suffix in ((1e6, "M"), (1e3, "k"), (1, "")):
         if value >= scale:
             number = value / scale
@@ -79,9 +88,9 @@ def resistor(sch: Schematic, ohms: float, net_1: str, net_2: str):
     return part
 
 
-def capacitor(sch: Schematic, microfarads: float, working_v: float, net_1: str, net_2: str):
+def capacitor(sch: Schematic, microfarads: float, working_v: float, net_1: str, net_2: str, *, voltage=None):
     value = _uf(microfarads)
-    voltage = calc.rated(working_v)
+    voltage = voltage or calc.rated(working_v)
     footprint = C_FOOTPRINTS[(value, int(voltage) if voltage == int(voltage) else voltage)]
     part = sch.place("Device:C", value=value, footprint=footprint, fields={"Voltage": f"{voltage:g}V", "Dielectric": "X7R"})
     sch.connect(net_1, part[1])
@@ -219,4 +228,97 @@ def esc_channel(libs: SymbolLibraries) -> Schematic:
         resistor(sch, calc.R_NEUTRAL_LEG, node, "BEMF_N")
 
     sch.no_connect(*(mcu[gpio] for gpio in ESC_MCU_UNUSED))
+    return sch
+
+
+# -- power ----------------------------------------------------------------------
+
+SENSOR_RAIL = "+3V3S"  # the LP5907's low-noise rail for the IMUs and barometer
+
+
+def _buck(sch: Schematic, rail) -> None:
+    """One LMR33630ADDA from +BATT: TI SNVSAN3F figure 9-1 and table 9-2."""
+    buck = calc.BUCK
+    tag = rail.name.strip("+")
+    u = sch.place(parts.PARTS["reg_5v"].lib_id, value=parts.PARTS["reg_5v"].mpn)
+    # EN may connect directly to VIN (pin table); PG is not used.
+    sch.connect("+BATT", u["VIN"], u["EN"])
+    sch.connect("GND", u[1])
+    sch.no_connect(u["PG"])
+    capacitor(sch, buck["c_in_uf"], calc.V_MAX, "+BATT", "GND")
+    capacitor(sch, buck["c_hf_nf"] / 1000, calc.V_MAX, "+BATT", "GND")
+    sch.connect(f"SW_{tag}", u["SW"])
+    sch.connect(f"BOOT_{tag}", u["BOOT"])
+    capacitor(sch, buck["c_boot_nf"] / 1000, 5.0, f"BOOT_{tag}", f"SW_{tag}")
+    sch.connect(f"VCC_{tag}", u["VCC"])
+    capacitor(sch, buck["c_vcc_uf"], 5.0, f"VCC_{tag}", "GND")
+    inductor = sch.place("Device:L", value=f"{rail.inductor_uh:g}u",
+                         fields={"Isat_min": f"{buck['isc_max']:g}A", "Note": "part to be chosen (BOM)"})
+    sch.connect(f"SW_{tag}", inductor[1])
+    sch.connect(rail.name, inductor[2])
+    sch.connect(f"FB_{tag}", u["FB"])
+    resistor(sch, buck["rfbt"], rail.name, f"FB_{tag}")
+    resistor(sch, rail.rfbb, f"FB_{tag}", "GND")
+    value, count = buck["c_out_uf"]
+
+    for _ in range(count):
+        capacitor(sch, value, rail.vout, rail.name, "GND", voltage=calc.output_cap_rating(rail.vout))
+
+    # The inductor is passive: tell ERC the rail is driven.
+    sch.power_flag(rail.name)
+
+
+def power(libs: SymbolLibraries) -> Schematic:
+    sch = Schematic("power", libs, paper="A3", title="Power: battery input, current sense, 5 V / 9 V / 3.3 V")
+
+    for net in ("GND", "+BATT", "+5V", "+9V", "+3V3", SENSOR_RAIL):
+        sch.power_net(net)
+
+    sch.port("CURRENT", "output")
+
+    # Battery input.  The shunt is on the low side: the INA181's inputs
+    # stand 26 V at most (SBOS793H 6.1), less than the TVS clamp, so it
+    # sits in the return between the board's GND and the pack's negative
+    # pad.  TVS and bulk capacitor are on the board side, where the ESCs'
+    # ripple current flows without passing the shunt.
+    battery = sch.place("Connector_Generic:Conn_01x02", "J1", "BATTERY")
+    sch.connect("+BATT", battery[1])
+    sch.connect("BAT_N", battery[2])
+    sch.power_flag("+BATT")
+    tvs = sch.place(parts.PARTS["tvs"].lib_id, value=parts.PARTS["tvs"].mpn)
+    sch.connect("+BATT", tvs[4])  # IN: 4-6 stacked
+    sch.connect("GND", tvs[1])  # GND: 1-3 and the pad stacked
+    bulk = sch.place("Device:C_Polarized", value=_uf(calc.C_BULK_UF),
+                     fields={"Voltage": f"{calc.C_BULK_V:g}V", "Note": "low-ESR electrolytic on the battery leads"})
+    sch.connect("+BATT", bulk[1])
+    sch.connect("GND", bulk[2])
+    shunt = sch.place("Device:R_Shunt", value=_ohms(calc.R_SHUNT), fields={"Note": "part and Kelvin layout open"})
+    # Discharge current returns from GND to BAT_N: GND is the positive end.
+    sch.connect("GND", shunt[1])
+    sch.connect("BAT_N", shunt[4])
+    sch.connect("ISNS_P", shunt[2])
+    sch.connect("ISNS_N", shunt[3])
+    sch.power_flag("GND")
+
+    # INA181A2, unidirectional: REF to GND (SBOS793H 7.4.2), 0.1 uF on VS.
+    amp = sch.place(parts.PARTS["current_amp"].lib_id, value=parts.PARTS["current_amp"].mpn)
+    sch.connect("ISNS_P", amp["+"])
+    sch.connect("ISNS_N", amp["-"])
+    sch.connect("GND", amp["GND"], amp["REF"])
+    sch.connect("+3V3", amp["V+"])
+    sch.connect("CURRENT", amp[1])
+    capacitor(sch, 0.1, 3.3, "+3V3", "GND")
+
+    for name in ("+5V", "+9V", "+3V3"):
+        sch.new_row()
+        _buck(sch, calc.RAILS[name])
+
+    # LP5907MFX-3.3 from +5V: 1 uF in and out, EN to IN (SNVS798Q 6.3.1; stable with 1 uF ceramics).
+    sch.new_row()
+    ldo = sch.place(parts.PARTS["ldo_sensors"].lib_id, value=parts.PARTS["ldo_sensors"].mpn)
+    sch.connect("+5V", ldo["IN"], ldo["EN"])
+    sch.connect("GND", ldo["GND"])
+    sch.connect(SENSOR_RAIL, ldo["OUT"])
+    capacitor(sch, 1.0, 5.0, "+5V", "GND")
+    capacitor(sch, 1.0, 3.3, SENSOR_RAIL, "GND")
     return sch

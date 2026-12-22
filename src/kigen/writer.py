@@ -952,51 +952,25 @@ class Schematic:
 
         visit(part.symbol.node, True)
 
-        # The visible Reference and Value text (drawn at the library's field
-        # position and angle, see _render_part).  A reference may be
-        # renumbered across sheet instances: allow two more digits.
+        # The visible Reference and Value text (see _field_layout).  A
+        # reference may be renumbered across sheet instances: allow two
+        # more digits.
         texts = {"Reference": part.reference + "00", "Value": part.value}
 
-        for prop in _children(part.symbol.node, "property"):
-            name = prop.items[1].value
-
-            if name not in texts:
+        for name, (fx, fy, angle, justify, hidden) in _field_layout(part, texts).items():
+            if hidden or name not in texts:
                 continue
-
-            effects = _children(prop, "effects")
-
-            if effects and any(_head(item) == "hide" for item in effects[0].items):
-                continue
-
-            at = _children(prop, "at")
-
-            if not at:
-                continue
-
-            fx, fy = float(at[0].items[1].value), float(at[0].items[2].value)
-            angle = int(float(at[0].items[3].value)) if len(at[0].items) > 3 else 0
-            justify = set()
-
-            for node in _children(effects[0], "justify") if effects else []:
-                justify |= {item.value for item in node.items[1:] if isinstance(item, Atom)}
 
             dx, dy = transform.apply(*library_point(fx, fy))
             cx, cy = anchor[0] + dx, anchor[1] + dy
-            length = _text_length(texts[name])
+            low, high = _text_span(texts[name], justify)
             half = to_iu(1.27)
-
-            if "left" in justify:
-                along = (0, length)
-            elif "right" in justify:
-                along = (-length, 0)
-            else:
-                along = (-length // 2, length // 2)
 
             if angle in (90, 270):
                 # Vertical text runs upwards (y decreases) from its anchor.
-                points += [(cx - half, cy - along[1]), (cx + half, cy - along[0])]
+                points += [(cx - half, cy - high), (cx + half, cy - low)]
             else:
-                points += [(cx + along[0], cy - half), (cx + along[1], cy + half)]
+                points += [(cx + low, cy - half), (cx + high, cy + half)]
 
         nets = dict((id(pin.library_pin), net) for pin, net in self._connected_pins(part))
 
@@ -1435,35 +1409,18 @@ class Schematic:
             "Description": properties.get("Description", ""),
         }
         values.update(part.fields)
-        field_nodes = {
-            prop.items[1].value: prop for prop in _children(part.symbol.node, "property")
-        }
         property_text = []
 
+        layout = _field_layout(part, values)
+
         for name, value in values.items():
-            node = field_nodes.get(name)
-            fx, fy, angle = 0.0, 0.0, 0
-            hidden = name not in ("Reference", "Value")
-            justify = ""
-
-            if node is not None:
-                at = _children(node, "at")
-
-                if at:
-                    fx, fy = float(at[0].items[1].value), float(at[0].items[2].value)
-                    angle = int(float(at[0].items[3].value)) if len(at[0].items) > 3 else 0
-
-                effects = _children(node, "effects")
-                hidden = hidden or bool(effects and any(_head(item) == "hide" for item in effects[0].items))
-                justify_nodes = _children(effects[0], "justify") if effects else []
-
-                if justify_nodes:
-                    justify = " " + dumps(justify_nodes[0]).strip()
-
+            fx, fy, angle, justify, hidden = layout.get(name, (0.0, 0.0, 0, (), True))
+            hidden = hidden or name not in ("Reference", "Value")
+            justify_text = f" (justify {' '.join(justify)})" if justify else ""
             dx, dy = transform.apply(*library_point(fx, fy))
             property_text.append(
                 f"(property {_q(name)} {_q(value)} (at {_fmt(x + dx)} {_fmt(y + dy)} {angle}) "
-                f"(effects (font (size 1.27 1.27)){justify}{' (hide yes)' if hidden else ''}))"
+                f"(effects (font (size 1.27 1.27)){justify_text}{' (hide yes)' if hidden else ''}))"
             )
 
         pin_text = " ".join(
@@ -1738,6 +1695,65 @@ def _unit_suffix(name: str) -> tuple[int, int]:
         return int(parts[1]), int(parts[2])
     except (IndexError, ValueError):
         return 0, 0
+
+
+def _text_span(text: str, justify) -> tuple[int, int]:
+    """The run of a 1.27 mm text along its direction, relative to its
+    anchor, for KiCad's horizontal justification."""
+    length = _text_length(text)
+
+    if "left" in justify:
+        return 0, length
+
+    if "right" in justify:
+        return -length, 0
+
+    return -length // 2, length - length // 2
+
+
+def _field_layout(part, texts: dict[str, str]) -> dict:
+    """Name -> (x, y, angle, justify words, hidden) of each library field, in
+    library coordinates.  The library places Reference and Value for its
+    own short value; a longer value on the same line as the Reference is
+    moved right until the two texts no longer overlap."""
+    layout = {}
+
+    for prop in _children(part.symbol.node, "property"):
+        name = prop.items[1].value
+        fx, fy, angle = 0.0, 0.0, 0
+        at = _children(prop, "at")
+
+        if at:
+            fx, fy = float(at[0].items[1].value), float(at[0].items[2].value)
+            angle = int(float(at[0].items[3].value)) if len(at[0].items) > 3 else 0
+
+        effects = _children(prop, "effects")
+        hidden = bool(effects and any(_head(item) == "hide" for item in effects[0].items))
+        justify: tuple[str, ...] = ()
+
+        for node in _children(effects[0], "justify") if effects else []:
+            justify += tuple(item.value for item in node.items[1:] if isinstance(item, Atom))
+
+        layout[name] = (fx, fy, angle, justify, hidden)
+
+    reference, value = layout.get("Reference"), layout.get("Value")
+
+    if (
+        reference and value and not reference[4] and not value[4]
+        and reference[2] == value[2] == 0 and reference[1] == value[1]
+        and part.rotation == 0 and not part.mirror
+    ):
+        ref_low, ref_high = _text_span(texts.get("Reference", ""), reference[3])
+        val_low, val_high = _text_span(texts.get("Value", ""), value[3])
+        ref_box = (to_iu(reference[0]) + ref_low, to_iu(reference[0]) + ref_high)
+        val_box = (to_iu(value[0]) + val_low, to_iu(value[0]) + val_high)
+        gap = to_iu(1.27)
+
+        if val_box[0] < ref_box[1] + gap and ref_box[0] < val_box[1] + gap and to_iu(value[0]) >= to_iu(reference[0]):
+            shift = ref_box[1] + gap - val_box[0]
+            layout["Value"] = (value[0] + shift / to_iu(1), *value[1:])
+
+    return layout
 
 
 def _text_length(text: str) -> int:

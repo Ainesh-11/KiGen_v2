@@ -75,3 +75,41 @@ def test_esc_mcu_fits_the_driver_regulator():
 @pytest.mark.parametrize(("working", "rating"), [(3.3, 10), (15.5, 35), (25.2, 63)])
 def test_capacitor_ratings_follow_the_2x_rule(working, rating):
     assert calc.rated(working) == rating
+
+
+@pytest.mark.parametrize("name", sorted(calc.RAILS))
+def test_buck_rails(name):
+    """LMR33630 at 400 kHz (SNVSAN3F 9.2.2): output voltage within 1 %,
+    ripple 20-40 % of 3 A at 6S nominal (eq. 4), at least 10 % of 3 A at 3S
+    nominal (9.2.2.4), and L >= L_MIN (eq. 5)."""
+    rail = calc.RAILS[name]
+
+    assert calc.buck_vout(rail) == pytest.approx(rail.vout, rel=0.01)
+    assert 0.2 <= calc.ripple_a(rail, calc.V_NOMINAL_HIGH) / calc.BUCK["iout_max"] <= 0.4
+    assert calc.ripple_a(rail, calc.V_NOMINAL_LOW) >= 0.1 * calc.BUCK["iout_max"]
+    assert rail.inductor_uh >= calc.l_min_uh(rail)
+    assert rail.load_a <= calc.BUCK["iout_max"]
+
+
+def test_buck_input_covers_the_battery_range():
+    vin_min = 3.8  # SNVSAN3F 7.3
+
+    assert calc.V_MIN >= vin_min and calc.V_SPIKE <= 36.0
+    # The 9 V rail stays in regulation down to an empty 3S pack.
+    assert calc.V_MIN - calc.buck_vout(calc.RAILS["+9V"]) > 0.15
+
+
+def test_battery_input_protection():
+    assert calc.TVS["standoff"] > calc.V_MAX
+    assert calc.TVS["clamp_max"] < fc.PARTS["fet"].ratings["vds_max"]
+    assert calc.TVS["clamp_max"] < fc.PARTS["gate_driver"].ratings["pvdd_max"]
+    assert calc.TVS["clamp_max"] < 38.0  # LMR33630 VIN absolute maximum (SNVSAN3F 7.1)
+    assert calc.C_BULK_UF >= calc.bulk_min_uf()
+    assert calc.C_BULK_V > calc.V_MAX
+
+
+def test_current_sense_range():
+    full_scale = calc.I_BATTERY_PEAK_A * calc.R_SHUNT * calc.INA_GAIN
+
+    assert full_scale < 3.3 - 0.2  # inside the ADC and the INA181 output swing
+    assert full_scale == pytest.approx(2.25)

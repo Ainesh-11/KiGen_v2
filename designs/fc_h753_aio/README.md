@@ -108,3 +108,16 @@ must read the same nets with no ERC violation.
 | nSLEEP | Port: all four go to one FC net, pulled up to the FC's 3.3 V. AVDD is off in sleep, so the ESC MCU cannot wake its own driver. An FC GPIO can pulse it to clear latched faults | SLVSFF3C 8.4.1 |
 | nFAULT | Port: open drain, wired-OR to an FC input | SLVSFF3C table 6-1 |
 | Telemetry | Port: wired-OR of the four ESCs (AM32 drives PB6 open drain with pull-up) | AM32 `serial_telemetry.c` |
+
+### Power (`power`)
+
+| Function | Connection | Source |
+|---|---|---|
+| Battery input | Pads to +BATT and BAT_N; TVS2700 (27 V standoff, 35 V max clamp) and 1000 uF / 35 V low-ESR electrolytic across +BATT-GND | SLVSED6A; `calc.bulk_min_uf` (four ESCs at 45 A, 24 kHz, 1 V ripple) |
+| Current sense | 0.25 mOhm shunt on the low side (GND to BAT_N): the INA181's inputs stand only 26 V, below the TVS clamp. INA181A2 (gain 50), REF to GND, 100 nF on V+: 180 A gives 2.25 V on CURRENT | SBOS793H 6.1, 7.4.2 |
+| 5 V, 9 V, 3.3 V | Three LMR33630ADDA (400 kHz) from +BATT, EN tied to VIN, PG unused. CIN 10 uF + 220 nF, CBOOT 100 nF, CVCC 1 uF, 4 x 22 uF out (10/16/25 V). Feedback 100k over 24.9k / 12.4k / 43.2k (5.02 / 9.06 / 3.32 V). Inductors 10 / 12 / 8.2 uH: ripple 29-37 % of 3 A at 6S, Isat >= 5.05 A | SNVSAN3F table 9-2, eq. 3-5 |
+| Sensor 3.3 V | LP5907MFX-3.3 from +5V, EN to IN, 1 uF in and out, rail `+3V3S` | SNVS798Q |
+
+Not settled: the bulk capacitor and shunt part numbers, and the inductor
+part numbers (value and saturation current are fixed here). The 9 V rail
+drops out below about 9.3 V, at the end of a 3S pack.

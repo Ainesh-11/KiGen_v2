@@ -250,3 +250,132 @@ def test_kicad_agrees_on_the_esc_channels(libs, tmp_path):
 
     assert [sheet["path"] for sheet in report["sheets"]] == ["/", "/esc1/", "/esc2/", "/esc3/", "/esc4/"]
     assert violations == []
+
+
+# -- power sheet ----------------------------------------------------------------
+
+
+def _power_bench(libs) -> Schematic:
+    root = Schematic("power_bench", libs)
+    root.power_net("GND")
+    j = root.place("Connector_Generic:Conn_01x02", "J10", "ADC")
+    block = root.add_sheet(schematic.power(libs), "power")
+    root.connect("CURRENT", j[1], block["CURRENT"])
+    root.connect("GND", j[2])
+    return root
+
+
+@pytest.fixture(scope="module")
+def power_bench(libs, tmp_path_factory):
+    root = _power_bench(libs)
+    path = root.save(tmp_path_factory.mktemp("power") / "power_bench.kicad_sch")
+    return root, analyze_connectivity(path)
+
+
+def test_power_bench_verifies(power_bench):
+    root, _ = power_bench
+    verification = root.verify()
+
+    assert verification.ok, verification.problems()
+    assert not verification.erc_warnings
+    assert not verification.implicit_connections
+
+
+def _parts_of(root: Schematic, sheet: str) -> dict[str, object]:
+    for design, instance in root._hierarchy():
+        if instance.human == sheet:
+            return {instance.references[id(part)]: part for part in design.parts}
+
+    raise AssertionError(f"no sheet {sheet}")
+
+
+@pytest.mark.parametrize("rail", ["+5V", "+9V", "+3V3"])
+def test_buck_connections(power_bench, rail):
+    root, result = power_bench
+    tag = rail.strip("+")
+    parts_by_ref = _parts_of(root, "/power/")
+    values = {ref: part.value for ref, part in parts_by_ref.items()}
+    spec = calc.RAILS[rail]
+
+    def between(a, b):
+        return _passives_between(result, values, a, b)
+
+    regulator = {ref for ref, _ in _nodes(result, f"/power/FB_{tag}") if ref.startswith("U")}
+    assert len(regulator) == 1
+    (u,) = regulator
+    # Pin numbers of the LMR33630ADDA symbol: 2 VIN, 3 EN, 5 FB, 6 VCC, 7 BOOT, 8 SW.
+    assert {(u, "2"), (u, "3")} <= _nodes(result, "+BATT")
+    assert (u, "8") in _nodes(result, f"/power/SW_{tag}")
+    assert (u, "7") in _nodes(result, f"/power/BOOT_{tag}")
+    assert (u, "6") in _nodes(result, f"/power/VCC_{tag}")
+    assert between(f"/power/BOOT_{tag}", f"/power/SW_{tag}") == ["100n"]
+    assert between(f"/power/VCC_{tag}", "GND") == ["1u"]
+    assert between(rail, f"/power/FB_{tag}") == ["100k"]
+    assert between(f"/power/FB_{tag}", "GND") == [schematic._ohms(spec.rfbb)]
+
+    inductors = [ref for ref, _ in _nodes(result, f"/power/SW_{tag}") if ref.startswith("L")]
+    assert len(inductors) == 1 and (inductors[0], "2") in _nodes(result, rail)
+    assert values[inductors[0]] == f"{spec.inductor_uh:g}u"
+
+    outputs = [ref for ref, _ in _nodes(result, rail) if ref.startswith("C") and ref in values
+               and (ref, "2") in _nodes(result, "GND") and values[ref] == "22u"]
+    assert len(outputs) == 4
+    assert {parts_by_ref[ref].fields["Voltage"] for ref in outputs} == {f"{calc.output_cap_rating(spec.vout):g}V"}
+
+
+def test_battery_input_and_current_sense(power_bench):
+    root, result = power_bench
+    values = {ref: part.value for ref, part in _parts_of(root, "/power/").items()}
+
+    def between(a, b):
+        return _passives_between(result, values, a, b)
+
+    # Shunt: current terminals GND (1) and BAT_N (4), sense 2 at the GND end.
+    shunt = next(ref for ref, value in values.items() if value == "0.25m")
+    assert (shunt, "1") in _nodes(result, "GND") and (shunt, "4") in _nodes(result, "/power/BAT_N")
+    assert (shunt, "2") in _nodes(result, "/power/ISNS_P") and (shunt, "3") in _nodes(result, "/power/ISNS_N")
+
+    # INA181: + on the GND end, so discharge reads positive; REF grounded.
+    amp = next(ref for ref, value in values.items() if value.startswith("INA181"))
+    assert (amp, "3") in _nodes(result, "/power/ISNS_P") and (amp, "4") in _nodes(result, "/power/ISNS_N")
+    assert {(amp, "2"), (amp, "5")} <= _nodes(result, "GND")
+    assert (amp, "1") in _nodes(result, "/CURRENT")
+
+    # TVS and bulk capacitor across the board's supply, not the shunt.
+    tvs = next(ref for ref, value in values.items() if value.startswith("TVS2700"))
+    assert (tvs, "4") in _nodes(result, "+BATT") and (tvs, "1") in _nodes(result, "GND")
+    assert "1000u" in between("+BATT", "GND")
+
+    # The sensor LDO from +5V.
+    ldo = next(ref for ref, value in values.items() if value.startswith("LP5907"))
+    assert {(ldo, "1"), (ldo, "3")} <= _nodes(result, "+5V")
+    assert (ldo, "5") in _nodes(result, schematic.SENSOR_RAIL)
+
+
+@pytest.mark.kicad
+def test_kicad_agrees_on_the_power_sheet(libs, tmp_path):
+    from kigen.kicad_cli import run_erc_json
+    from test_writer import _kicad_cli
+
+    cli = _kicad_cli()
+    root = _power_bench(libs)
+    path = root.save(tmp_path / "power_bench.kicad_sch", project=True)
+    libraries = ("Device", "power", "Connector_Generic", "Power_Protection", "Amplifier_Current",
+                 "Regulator_Switching", "Regulator_Linear")
+
+    for name in libraries:
+        shutil.copy(SYMBOLS / f"{name}.kicad_sym", tmp_path / f"{name}.kicad_sym")
+
+    (tmp_path / "sym-lib-table").write_text(
+        "(sym_lib_table\n  (version 7)\n"
+        + "".join(
+            f'  (lib (name "{name}")(type "KiCad")(uri "${{KIPRJMOD}}/{name}.kicad_sym")(options "")(descr ""))\n'
+            for name in libraries
+        )
+        + ")\n"
+    )
+    verification = root.verify(kicad=True, cli=cli)
+    assert verification.kicad_checked and verification.ok, verification.problems()
+
+    report = json.loads(run_erc_json(path, tmp_path / "erc.json", cli=cli).read_text())
+    assert [v["type"] for sheet in report["sheets"] for v in sheet["violations"]] == []
