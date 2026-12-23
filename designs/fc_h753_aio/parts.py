@@ -373,6 +373,19 @@ H753_PINS = {
 }
 H753_INTERRUPTS = ("IMU1_INT", "IMU2_INT_ACC", "IMU2_INT_GYR", "BARO_INT", "SD_DET", "USB_VBUS", "ESC_NFAULT")
 
+# -- external connectors (JST-GH) ------------------------------------------------
+# Pin order of the Pixhawk Connector Standard as PX4's docs give it
+# (docs/en/flight_controller/cubepilot_cube_orange.md: CAN, GPS2 and TELEM
+# tables): VCC first, then the signals with TX (out of the FC) before RX
+# (in), GND last.  The RC and VTX connectors have no standard table there;
+# they follow the same order.
+CONNECTORS = {
+    "CAN": ["+5V", "CANH", "CANL", "GND"],
+    "GPS": ["+5V", "GPS_TX", "GPS_RX", "I2C_EXT_SCL", "I2C_EXT_SDA", "GND"],
+    "RC": ["+5V", "RC_TX", "RC_RX", "GND"],
+    "VTX": ["+9V", "VTX_TX", "VTX_RX", "GND"],
+}
+
 # -- pin tables of the parts KiCad has no symbol for (drawn in KiGen_FC) ------
 # (number, name, KiCad electrical type), from the documents named in PARTS.
 
@@ -460,6 +473,9 @@ OPEN_ITEMS = [
     "Sensor power sequencing: the sensors run from +3V3S (LP5907), the MCU from +3V3. A sensor pin held high "
     "while its VDDIO is off can be damaged (BMP390 DS 3.2); check on the bench that +3V3S comes up first and "
     "goes down last, and the BMP390's supply ramp condition (DS 3.2).",
+    "Digital VTX connector: VCC (9 V), TX, RX, GND in the Pixhawk order; check against the chosen VTX's "
+    "harness (DJI, Walksnail and HDZero units differ) before layout.",
+    "RC receiver connector carries 5 V, TX, RX, GND; SBUS needs USART2's RX inversion (firmware).",
     "Status LED part numbers (1k series resistors assume ~2 V red/green and ~3 V blue).",
     "Connector part numbers (JST-GH: GPS+I2C, CAN, RC receiver, digital VTX; battery and motor pads).",
     "Gate resistors (3.3 ohm) and the one 10 uF per half bridge are start values: TI leaves both to bench "

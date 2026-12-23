@@ -343,3 +343,29 @@ C_BMI_UF = 0.1
 C_BMP_UF = 0.1
 R_I2C_BARO = 4.7e3
 BMP390_ADDRESS = 0x76
+
+
+# -- CAN and external connectors --------------------------------------------------
+
+# TCAN334G (TI SLLSEQ7F): 100 nF on VCC (7.4); split termination, two
+# 60 ohm halves (7.2.2) -> 60.4 ohm E96, the centre to GND through C_SPLIT.
+# TI gives no C_SPLIT value: 4.7 nF is a common choice (design choice).
+C_CAN_UF = 0.1
+R_CAN_HALF = 60.4
+C_CAN_SPLIT_UF = 0.0047
+CAN_BUS_V_MAX = 14.0   # SLLSEQ7F 5.1: CANH/CANL absolute maximum
+
+# External I2C (GPS compass) pull-ups to +3V3.  NXP UM10204: fast mode
+# rise time <= 300 ns with tr = 0.8473 R C; at least 3 mA sink with
+# VOL <= 0.4 V.
+R_I2C_EXT = 2.2e3
+I2C_FAST_TR_MAX_NS = 300.0
+I2C_VOL_MAX, I2C_SINK_MA = 0.4, 3.0
+
+
+def i2c_max_bus_pf(r_ohm: float) -> float:
+    return I2C_FAST_TR_MAX_NS * 1e-9 / (0.8473 * r_ohm) * 1e12
+
+
+def i2c_min_pullup_ohm(vdd: float = 3.3) -> float:
+    return (vdd - I2C_VOL_MAX) / (I2C_SINK_MA * 1e-3)

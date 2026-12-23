@@ -13,6 +13,8 @@ Sheets:
   status LEDs and battery voltage sense; the buses leave it as ports.
 * ``sensors``: ICM-42688-P and BMI088 on SPI, BMP390 on I2C, all from the
   low-noise +3V3S rail.
+* ``io``: the CAN transceiver and the GPS, CAN, RC receiver and VTX
+  connectors.
 * ``power``: battery input (TVS, bulk capacitor, current shunt), the 5 V
   and 9 V bucks, the USB/5 V power mux, the 3.3 V buck and the sensors'
   3.3 V LDO.
@@ -70,6 +72,7 @@ C_FOOTPRINTS = {
     ("10p", 10): "Capacitor_SMD:C_0402_1005Metric",
     ("10u", 10): "Capacitor_SMD:C_0603_1608Metric",
     ("10n", 10): "Capacitor_SMD:C_0402_1005Metric",
+    ("4.7n", 35): "Capacitor_SMD:C_0402_1005Metric",
 }
 
 
@@ -575,4 +578,57 @@ def sensors(libs: SymbolLibraries) -> Schematic:
 
     resistor(sch, calc.R_I2C_BARO, rail, "BARO_SCL")
     resistor(sch, calc.R_I2C_BARO, rail, "BARO_SDA")
+    return sch
+
+
+# -- CAN and connectors ------------------------------------------------------------
+
+IO_PORTS = {
+    "CAN_TX": "input", "CAN_RX": "output", "CAN_STB": "input",
+    "GPS_TX": "input", "GPS_RX": "output", "I2C_EXT_SCL": "input", "I2C_EXT_SDA": "bidirectional",
+    "RC_TX": "input", "RC_RX": "output", "VTX_TX": "input", "VTX_RX": "output",
+}
+JST_GH = "Connector_JST:JST_GH_SM{:02d}B-GHS-TB_1x{:02d}-1MP_P1.25mm_Horizontal"
+
+
+def io(libs: SymbolLibraries) -> Schematic:
+    sch = Schematic("io", libs, paper="A3", title="CAN transceiver and external connectors")
+
+    for net in ("GND", "+3V3", "+5V", "+9V"):
+        sch.power_net(net)
+
+    for net, shape in IO_PORTS.items():
+        sch.port(net, shape)
+
+    # TCAN334G (SLLSEQ7F figure 7-1): 3.3 V, TXD/RXD to FDCAN1, STB from the
+    # MCU (high: standby), SHDN low (normal operation).
+    can = sch.place(parts.PARTS["can"].lib_id, value=parts.PARTS["can"].mpn, footprint=parts.PARTS["can"].footprint)
+    sch.connect("CAN_TX", can["TXD"])
+    sch.connect("CAN_RX", can["RXD"])
+    sch.connect("CAN_STB", can["STB"])
+    sch.connect("GND", can["GND"], can["SHDN"])
+    sch.connect("+3V3", can["VCC"])
+    sch.connect("CANH", can["CANH"])
+    sch.connect("CANL", can["CANL"])
+    capacitor(sch, calc.C_CAN_UF, 3.3, "+3V3", "GND")
+
+    # Split termination (7.2.2): this board ends the bus.
+    resistor(sch, calc.R_CAN_HALF, "CANH", "CAN_SPLIT")
+    resistor(sch, calc.R_CAN_HALF, "CAN_SPLIT", "CANL")
+    capacitor(sch, calc.C_CAN_SPLIT_UF, calc.CAN_BUS_V_MAX, "CAN_SPLIT", "GND")
+
+    # External I2C pull-ups (the GPS's compass).
+    resistor(sch, calc.R_I2C_EXT, "+3V3", "I2C_EXT_SCL")
+    resistor(sch, calc.R_I2C_EXT, "+3V3", "I2C_EXT_SDA")
+
+    sch.new_row()
+
+    for name, nets in parts.CONNECTORS.items():
+        count = len(nets)
+        header = sch.place(f"Connector_Generic:Conn_01x{count:02d}", value=name,
+                           footprint=JST_GH.format(count, count))
+
+        for index, net in enumerate(nets, start=1):
+            sch.connect(net, header[index])
+
     return sch

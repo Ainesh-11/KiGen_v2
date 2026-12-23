@@ -23,7 +23,7 @@ to that board.
 | Component selection for the STM32H753 + 4-in-1 ESC board | Parts chosen and checked against datasheets, KiCad libraries and the AM32/PX4 sources. See [designs/fc_h753_aio](designs/fc_h753_aio/README.md). |
 | Symbol generator | Done: IC boxes from a pin table, or a KiCad drawing reused with new pins. KiCad accepts the generated symbols. See [Making symbols](#making-symbols). |
 | Flight controller symbols | Done for the four parts KiCad lacks (ICM-42688-P, BMP390, DRV8328C, BSZ018N04LS6), checked against datasheets and KiCad footprints. |
-| Flight controller schematic | In progress: ESC channel (x4), power, MCU and sensors sheets done and verified with KiCad. CAN, connectors and the root sheet next. |
+| Flight controller schematic | In progress: ESC channel (x4), power, MCU, sensors and CAN/connectors sheets done and verified with KiCad. The root sheet next. |
 | Footprints still missing (BMP390, BSZ018N04LS6), PCB, DFM | Not started |
 
 ## Install

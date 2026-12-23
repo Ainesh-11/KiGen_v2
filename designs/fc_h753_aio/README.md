@@ -152,3 +152,15 @@ KiCad flags three of these datasheet connections, and each is recorded with
 `allow()` and its reason. SDO1 and SDO2 are typed as outputs in KiCad's
 BMI088 symbol, but only the part whose CSB is low drives MISO. FSYNC and
 SDO are bidirectional pins tied to GND.
+
+### CAN and connectors (`io`)
+
+| Part | Connection | Source |
+|---|---|---|
+| TCAN334G | 3.3 V with 100 nF; TXD/RXD to FDCAN1, STB from PD3 (high: standby), SHDN to GND (normal operation). Bus pins rated ±14 V, IEC 61000-4-2 ESD built in | SLLSEQ7F table 4-1, figure 7-1, 5.1, 7.4 |
+| CAN termination | Split: 2 × 60.4 Ω, the centre to GND through 4.7 nF. The board ends the bus. 4.7 nF is a common value; TI gives none | SLLSEQ7F 7.2.2, figure 7-7 |
+| External I2C | 2.2k pull-ups to 3.3 V (at least 967 Ω for 3 mA at 0.4 V; up to 161 pF for a 300 ns rise) | NXP UM10204 fast mode |
+| Connectors | JST-GH, Pixhawk order: supply, TX (from the FC), RX, GND. CAN: 5V, CANH, CANL, GND. GPS: 5V, TX, RX, SCL, SDA, GND. RC: 5V, TX, RX, GND. VTX: 9V, TX, RX, GND | PX4 docs (Cube Orange CAN, GPS2 tables); RC and VTX by the same order |
+
+Check the VTX harness of the chosen unit before layout: DJI, Walksnail and
+HDZero units differ.

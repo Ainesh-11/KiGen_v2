@@ -661,3 +661,123 @@ def test_kicad_agrees_on_the_sensors_sheet(libs, tmp_path):
     assert sorted(v["comment"] for v in violations if v.get("excluded")) == sorted(
         line.rsplit("[", 1)[1].rstrip("]") for line in verification.erc_allowed
     )
+
+
+# -- CAN and connectors sheet ----------------------------------------------------------
+
+
+def _io_bench(libs) -> Schematic:
+    root = Schematic("io_bench", libs)
+    supply = root.place("Connector_Generic:Conn_01x04", "J20", "SUPPLY")
+
+    for index, net in enumerate(("GND", "+3V3", "+5V", "+9V"), start=1):
+        root.power_net(net)
+        root.connect(net, supply[index])
+        root.power_flag(net)
+
+    block = root.add_sheet(schematic.io(libs), "io")
+    nets = list(schematic.IO_PORTS)
+
+    for start in range(0, len(nets), 4):
+        chunk = nets[start:start + 4]
+        header = root.place(f"Connector_Generic:Conn_01x0{len(chunk)}", f"J{30 + start // 4}", "BUS")
+
+        for index, net in enumerate(chunk, start=1):
+            root.connect(net, header[index], block[net])
+
+    return root
+
+
+@pytest.fixture(scope="module")
+def io_bench(libs, tmp_path_factory):
+    root = _io_bench(libs)
+    path = root.save(tmp_path_factory.mktemp("io") / "io_bench.kicad_sch")
+    return root, analyze_connectivity(path)
+
+
+def test_io_bench_verifies(io_bench):
+    root, _ = io_bench
+    verification = root.verify()
+
+    assert verification.ok, verification.problems()
+    assert not verification.erc_warnings and not verification.erc_allowed
+
+
+def test_io_ports_match_the_mcu():
+    opposite = {"input": "output", "output": "input", "bidirectional": "bidirectional"}
+
+    for net, shape in schematic.IO_PORTS.items():
+        assert schematic.MCU_PORTS[net] == opposite[shape], net
+
+
+def test_tcan334_wiring(io_bench):
+    """SLLSEQ7F table 4-1 and figure 7-1: SHDN low (normal), STB from the MCU."""
+    root, result = io_bench
+    values = {ref: part.value for ref, part in _parts_of(root, "/io/").items()}
+    can = next(ref for ref, value in values.items() if value == fc.PARTS["can"].mpn)
+    pins = {"/CAN_TX": "1", "/CAN_RX": "4", "/CAN_STB": "8", "/io/CANH": "7", "/io/CANL": "6", "+3V3": "3"}
+
+    for net, number in pins.items():
+        assert (can, number) in _nodes(result, net), net
+
+    assert {(can, "2"), (can, "5")} <= _nodes(result, "GND")
+    assert "100n" in _passives_between(result, values, "+3V3", "GND")
+
+
+def test_can_split_termination(io_bench):
+    """SLLSEQ7F 7.2.2: two RTERM/2 halves, the centre to GND through a capacitor."""
+    root, result = io_bench
+    values = {ref: part.value for ref, part in _parts_of(root, "/io/").items()}
+
+    assert _passives_between(result, values, "/io/CANH", "/io/CAN_SPLIT") == ["60.4"]
+    assert _passives_between(result, values, "/io/CAN_SPLIT", "/io/CANL") == ["60.4"]
+    assert _passives_between(result, values, "/io/CAN_SPLIT", "GND") == ["4.7n"]
+    assert 118 <= 2 * calc.R_CAN_HALF <= 122   # ISO 11898 120 ohm
+
+
+def test_external_i2c_pullups_meet_fast_mode():
+    """UM10204: 3 mA at 0.4 V sets the minimum; 300 ns rise leaves room for the cable."""
+    assert calc.R_I2C_EXT >= calc.i2c_min_pullup_ohm(3.3)
+    assert calc.i2c_max_bus_pf(calc.R_I2C_EXT) >= 150
+
+
+def test_connectors_follow_the_pixhawk_order(io_bench):
+    """Each JST-GH connector: supply first, GND last, pins as parts.CONNECTORS."""
+    root, result = io_bench
+    parts_by_value = {part.value: ref for ref, part in _parts_of(root, "/io/").items()}
+
+    for name, nets in fc.CONNECTORS.items():
+        ref = parts_by_value[name]
+        assert nets[0] in {"+5V", "+9V"} and nets[-1] == "GND"
+
+        for number, net in enumerate(nets, start=1):
+            key = net if net.startswith("+") or net == "GND" else (
+                f"/{net}" if net in schematic.IO_PORTS else f"/io/{net}")
+            assert (ref, str(number)) in _nodes(result, key), (name, number, net)
+
+
+@pytest.mark.kicad
+def test_kicad_agrees_on_the_io_sheet(libs, tmp_path):
+    from kigen.kicad_cli import run_erc_json
+    from test_writer import _kicad_cli
+
+    cli = _kicad_cli()
+    root = _io_bench(libs)
+    path = root.save(tmp_path / "io_bench.kicad_sch", project=True)
+
+    for name in ("Device", "power", "Connector_Generic", "Interface_CAN_LIN"):
+        shutil.copy(SYMBOLS / f"{name}.kicad_sym", tmp_path / f"{name}.kicad_sym")
+
+    (tmp_path / "sym-lib-table").write_text(
+        "(sym_lib_table\n  (version 7)\n"
+        + "".join(
+            f'  (lib (name "{name}")(type "KiCad")(uri "${{KIPRJMOD}}/{name}.kicad_sym")(options "")(descr ""))\n'
+            for name in ("Device", "power", "Connector_Generic", "Interface_CAN_LIN")
+        )
+        + ")\n"
+    )
+    verification = root.verify(kicad=True, cli=cli)
+    assert verification.kicad_checked and verification.ok, verification.problems()
+
+    report = json.loads(run_erc_json(path, tmp_path / "erc.json", cli=cli).read_text())
+    assert [v for sheet in report["sheets"] for v in sheet["violations"]] == []
