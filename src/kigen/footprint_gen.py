@@ -67,6 +67,9 @@ class FootprintDef:
     courtyard_clearance: float = 0.25
     silk_clearance: float = 0.2
     extra_fields: dict[str, str] = field(default_factory=dict)
+    # Pads of different numbers (nets) that are meant to touch, such as a
+    # shunt's Kelvin sense pads on its power pads: KiCad's net-tie groups.
+    net_ties: list[tuple[str, ...]] = field(default_factory=list)
 
 
 def _f(value: float) -> str:
@@ -104,11 +107,20 @@ def validate(definition: FootprintDef) -> None:
     if not any(pad.number == definition.pin1 for pad in copper):
         raise FootprintError(f"{definition.name}: no pad {definition.pin1!r} for the pin-1 mark")
 
-    # Pads of different numbers may touch only when the caller says they
-    # are one terminal; overlapping copper of two numbers is refused.
+    numbers = {pad.number for pad in copper}
+
+    for group in definition.net_ties:
+        if len(group) < 2 or not set(group) <= numbers:
+            raise FootprintError(f"{definition.name}: net tie {group} needs two or more of the pads")
+
+    tied = {frozenset((a, b)) for group in definition.net_ties for a in group for b in group if a != b}
+
+    # Pads of two numbers may touch (pieces of one terminal, or a net tie)
+    # but not overlap, unless they are tied.
     for i, a in enumerate(copper):
         for b in copper[i + 1:]:
-            if a.number != b.number and _overlap(a.box, b.box) > 1e-9:
+            if a.number != b.number and frozenset((a.number, b.number)) not in tied \
+                    and _overlap(a.box, b.box) > 1e-9:
                 raise FootprintError(f"{definition.name}: pads {a.number} and {b.number} overlap")
 
 
@@ -226,6 +238,10 @@ def footprint(definition: FootprintDef) -> str:
         parts.append(f"\t(tags {_q(definition.tags)})\n")
 
     parts.append("\t(attr smd)\n")
+
+    if definition.net_ties:
+        groups = " ".join(_q(", ".join(group)) for group in definition.net_ties)
+        parts.append(f"\t(net_tie_pad_groups {groups})\n")
 
     # Fab: the body, chamfered at pin 1's corner.
     sx, sy = pin1_corner(definition)

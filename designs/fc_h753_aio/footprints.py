@@ -18,7 +18,9 @@ not what this writes.
   joined by a bar at the bottom left, gate (4) bottom right.  KiGen numbers
   each piece of copper with its pin, so every symbol pin has a pad; pieces
   of one terminal touch, and the netlist puts them on one net.  Copper has
-  no paste of its own: the paste is Infineon's 12 apertures.
+  no paste of its own: the paste is Infineon's 13 apertures.
+* WSLP3921 (current shunt): Vishay's solder pads, with Kelvin sense pads
+  net-tied to them (see ``wslp3921``).
 """
 
 from __future__ import annotations
@@ -129,7 +131,45 @@ def tsdson8_fl() -> FootprintDef:
     )
 
 
-DEFINITIONS = (bmp390, tsdson8_fl)
+# -- WSLP3921 current shunt, Kelvin sensed -------------------------------------------
+
+# Vishay WSLP3921/WSLP5931 datasheet (doc 30176, rev 29-Aug-2025), "solder
+# pad dimensions": pads d = 2.70 mm by b = 6.20 mm, l = 5.60 mm apart; body
+# L 10.0 x W 5.20 mm.  Sense pads (2, 3) on the pads' inner edges where
+# Vishay draws the "typical sensing traces"; copper only (under the
+# resistive element: no mask opening, no paste), net-tied to their power
+# pads (1, 4) as KiCad's R_Shunt symbol numbers them.
+WSLP3921_PAD = (2.70, 6.20)
+WSLP3921_GAP = 5.60
+WSLP3921_BODY = (10.0, 5.20)
+SENSE_PAD = (0.5, 0.6)
+VISHAY_WSLP = "https://www.vishay.com/docs/30176/wslp3921-wslp5931.pdf"
+
+
+def wslp3921() -> FootprintDef:
+    pad_w, pad_h = WSLP3921_PAD
+    x = WSLP3921_GAP / 2 + pad_w / 2
+    inner = WSLP3921_GAP / 2
+    sw, sh = SENSE_PAD
+    sense_y = pad_h / 2 - sh / 2
+    return FootprintDef(
+        name="R_Shunt_Vishay_WSLP3921_KelvinConnection",
+        description="Vishay WSLP3921 power metal strip resistor, 10.0x5.2 mm, Kelvin sense pads on the inner "
+                    "pad edges (doc 30176 solder pad dimensions)",
+        tags="shunt current sense Kelvin WSLP3921 Vishay",
+        datasheet=VISHAY_WSLP,
+        body=WSLP3921_BODY,
+        pads=[
+            Pad("1", -x, 0, pad_w, pad_h),
+            Pad("2", -inner + sw / 2, sense_y, sw, sh, ("F.Cu",)),
+            Pad("3", inner - sw / 2, sense_y, sw, sh, ("F.Cu",)),
+            Pad("4", x, 0, pad_w, pad_h),
+        ],
+        net_ties=[("1", "2"), ("3", "4")],
+    )
+
+
+DEFINITIONS = (bmp390, tsdson8_fl, wslp3921)
 
 
 def build() -> dict[str, str]:

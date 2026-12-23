@@ -30,7 +30,7 @@ def _load(name: str, file: str):
 fc = sys.modules.get("fc_parts") or _load("fc_parts", "parts.py")
 fc_symbols = _load("fc_symbols", "symbols.py")
 NAMES = sorted(fc.PIN_TABLES)
-PART_OF = {part.lib_id.split(":")[1]: part for part in fc.PARTS.values() if part.lib_id.startswith("KiGen_FC:")}
+PART_OF = {part.lib_id.split(":")[1]: part for part in fc.PARTS.values() if (part.lib_id or "").startswith("KiGen_FC:")}
 
 
 @pytest.fixture(scope="module")

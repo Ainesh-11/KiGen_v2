@@ -314,7 +314,8 @@ def power(libs: SymbolLibraries) -> Schematic:
                      fields={"Voltage": f"{calc.C_BULK_V:g}V", "Note": "low-ESR electrolytic on the battery leads"})
     sch.connect("+BATT", bulk[1])
     sch.connect("GND", bulk[2])
-    shunt = sch.place("Device:R_Shunt", value=_ohms(calc.R_SHUNT), fields={"Note": "part and Kelvin layout open"})
+    shunt = sch.place(parts.PARTS["shunt"].lib_id, value=_ohms(calc.R_SHUNT), footprint=parts.PARTS["shunt"].footprint,
+                      fields={"MPN": parts.PARTS["shunt"].mpn, "Note": "Kelvin: route pads 2-3 as a pair"})
     # Discharge current returns from GND to BAT_N: GND is the positive end.
     sch.connect("GND", shunt[1])
     sch.connect("BAT_N", shunt[4])
@@ -590,7 +591,6 @@ IO_PORTS = {
     "GPS_TX": "input", "GPS_RX": "output", "I2C_EXT_SCL": "input", "I2C_EXT_SDA": "bidirectional",
     "RC_TX": "input", "RC_RX": "output", "VTX_TX": "input", "VTX_RX": "output",
 }
-JST_GH = "Connector_JST:JST_GH_SM{:02d}B-GHS-TB_1x{:02d}-1MP_P1.25mm_Horizontal"
 
 
 def io(libs: SymbolLibraries) -> Schematic:
@@ -627,8 +627,8 @@ def io(libs: SymbolLibraries) -> Schematic:
 
     for name, nets in parts.CONNECTORS.items():
         count = len(nets)
-        header = sch.place(f"Connector_Generic:Conn_01x{count:02d}", value=name,
-                           footprint=JST_GH.format(count, count))
+        part = parts.PARTS[f"jst_gh_{count}"]
+        header = sch.place(part.lib_id, value=name, footprint=part.footprint, fields={"MPN": part.mpn})
 
         for index, net in enumerate(nets, start=1):
             sch.connect(net, header[index])

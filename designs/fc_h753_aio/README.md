@@ -33,10 +33,11 @@ Bosch and (via a verbatim copy) TDK, plus the PX4 and AM32 source code.
 | 9 V, 2 A (VTX) | TI LMR33630ADDAR | same | Stays in regulation down to a sagging 3S pack (150 mV dropout). |
 | 3.3 V | TI LMR33630ADDAR | same | From the muxed 5 V, so USB alone runs the MCU. An LDO would dissipate about 0.6 W. One part number for every buck rail. |
 | Sensor 3.3 V | TI LP5907MFX-3.3 | `Regulator_Linear:LP5907MFX-3.3` | Low-noise LDO from 5 V, for the IMUs and barometer. |
-| Battery current | TI INA181A2 (gain 50) + 0.25 mOhm shunt | `Amplifier_Current:INA181` | 180 A gives 2.25 V at the ADC. |
+| Battery current | TI INA181A2 (gain 50) + Vishay WSLP3921L2000FEA (0.2 mOhm, 9 W) | `Amplifier_Current:INA181`, `Device:R_Shunt` | 180 A gives 1.8 V at the ADC and 6.5 W in the shunt. |
 | USB | USB-C 16-pin receptacle + ST USBLC6-2SC6 | `Connector:USB_C_Receptacle_USB2.0_16P`, `Power_Protection:USBLC6-2SC6` | |
 | microSD | Hirose DM3AT-SF-PEJM5 | `Connector:Micro_SD_Card_Det_Hirose_DM3AT` | PX4 keeps parameters and logs on the SD card. |
 | Crystal | 8 MHz, 3225 | `Device:Crystal_GND24` | Exact part chosen with the load capacitors. |
+| Connectors | JST SM04B-GHS-TB (CAN, RC, VTX) and SM06B-GHS-TB (GPS) | `Connector_Generic:Conn_01x04`, `Conn_01x06` | Pixhawk standard GH, 1.0 A per contact, 50 V (JST GH catalogue). |
 
 ### ESC (x4)
 
@@ -163,7 +164,7 @@ pull-ups do not feed a sleeping ESC MCU through its clamp diodes.
 | Function | Connection | Source |
 |---|---|---|
 | Battery input | Pads to +BATT and BAT_N; TVS2700 (27 V standoff, 35 V max clamp) and 1000 uF / 35 V low-ESR electrolytic across +BATT-GND | SLVSED6A; `calc.bulk_min_uf` (four ESCs at 45 A, 24 kHz, 1 V ripple) |
-| Current sense | 0.25 mOhm shunt on the low side (GND to BAT_N): the INA181's inputs stand only 26 V, below the TVS clamp. INA181A2 (gain 50), REF to GND, 100 nF on V+: 180 A gives 2.25 V on CURRENT | SBOS793H 6.1, 7.4.2 |
+| Current sense | WSLP3921 0.2 mOhm shunt on the low side (GND to BAT_N), Kelvin sensed: the INA181's inputs stand only 26 V, below the TVS clamp. INA181A2 (gain 50), REF to GND, 100 nF on V+: 180 A gives 1.8 V on CURRENT (full scale about 310 A); offset at most 0.75 A | SBOS793H 6.1, 6.5, 7.4.2; Vishay doc 30176 |
 | 5 V, 9 V, 3.3 V | Three LMR33630ADDA (400 kHz), EN tied to VIN, PG unused. 5 V and 9 V run from +BATT, 3.3 V from the muxed +5V. CIN 10 uF + 220 nF, CBOOT 100 nF, CVCC 1 uF, 4 x 22 uF out (16/25/10 V). Feedback 100k over 24.9k / 12.4k / 43.2k (5.02 / 9.06 / 3.32 V). Inductors 10 / 12 / 3.3 uH: ripple 28-37 % of 3 A at the nominal input, Isat >= 5.05 A | SNVSAN3F table 9-2, eq. 3-5 |
 | USB power | TPS2116 power mux, priority mode: the 5 V buck on VIN1 (MODE to VIN1, PR1 from 100k/30.1k: hands over below 3.98-4.67 V), VBUS on VIN2, 1 uF in, 100 uF out. Without a battery USB powers +5V and so +3V3; reverse blocking keeps VBUS off the bucks and the bulk capacitor. Soft start: about 0.3 A inrush from USB | SLVSFG1A 7.3, 8.2 |
 | Sensor 3.3 V | LP5907MFX-3.3 from +5V, EN to IN, 1 uF in and out, rail `+3V3S` | SNVS798Q |

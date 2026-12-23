@@ -54,7 +54,7 @@ def test_every_part_has_a_symbol():
 
 def test_own_symbols_are_exactly_the_pin_tables():
     """KiCad has no symbol for four parts; each is drawn from its table."""
-    own = {part.lib_id.split(":")[1] for part in fc.PARTS.values() if part.lib_id.startswith("KiGen_FC:")}
+    own = {part.lib_id.split(":")[1] for part in fc.PARTS.values() if (part.lib_id or "").startswith("KiGen_FC:")}
 
     assert own == set(fc.PIN_TABLES) == {"ICM-42688-P", "BMP390", "DRV8328C", "BSZ018N04LS6"}
 

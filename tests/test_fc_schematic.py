@@ -348,7 +348,9 @@ def test_battery_input_and_current_sense(power_bench):
         return _passives_between(result, values, a, b)
 
     # Shunt: current terminals GND (1) and BAT_N (4), sense 2 at the GND end.
-    shunt = next(ref for ref, value in values.items() if value == "0.25m")
+    shunt = next(ref for ref, value in values.items() if value == schematic._ohms(calc.R_SHUNT))
+    part = _parts_of(root, "/power/")[shunt]
+    assert part.fields["MPN"] == fc.PARTS["shunt"].mpn
     assert (shunt, "1") in _nodes(result, "GND") and (shunt, "4") in _nodes(result, "/power/BAT_N")
     assert (shunt, "2") in _nodes(result, "/power/ISNS_P") and (shunt, "3") in _nodes(result, "/power/ISNS_N")
 
@@ -752,6 +754,25 @@ def test_external_i2c_pullups_meet_fast_mode():
     """UM10204: 3 mA at 0.4 V sets the minimum; 300 ns rise leaves room for the cable."""
     assert calc.R_I2C_EXT >= calc.i2c_min_pullup_ohm(3.3)
     assert calc.i2c_max_bus_pf(calc.R_I2C_EXT) >= 150
+
+
+def test_connectors_are_jst_gh_parts(io_bench):
+    """Each connector names the JST part its footprint is drawn for, and the
+    supply pin stays within one GH contact's 1 A rating at the 9 V buck's
+    output (9 W)."""
+    root, _ = io_bench
+    by_value = {part.value: part for part in _parts_of(root, "/io/").values()}
+
+    count = {4: 0, 6: 0}
+
+    for name, nets in fc.CONNECTORS.items():
+        part, chosen = by_value[name], fc.PARTS[f"jst_gh_{len(nets)}"]
+        assert part.fields["MPN"] == chosen.mpn == f"SM{len(nets):02d}B-GHS-TB"
+        assert part.footprint == chosen.footprint and f"JST_GH_{chosen.mpn}_" in part.footprint
+        count[len(nets)] += 1
+
+    assert count == {4: fc.PARTS["jst_gh_4"].quantity, 6: fc.PARTS["jst_gh_6"].quantity}
+    assert fc.PARTS["jst_gh_4"].ratings["contact_a"] == 1.0
 
 
 def test_connectors_follow_the_pixhawk_order(io_bench):

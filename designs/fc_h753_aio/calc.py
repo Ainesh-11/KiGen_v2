@@ -271,10 +271,17 @@ def bulk_min_uf() -> float:
     return per_esc * parts.MOTORS ** 0.5 * 1e6
 
 
-# Current sense: 0.25 mOhm shunt, INA181A2 (gain 50) from +3V3.
-R_SHUNT = 0.25e-3
+# Current sense: 0.2 mOhm shunt (WSLP3921L2000FEA, parts.py), INA181A2
+# (gain 50) from +3V3.  The INA181's offset is +-150 uV at VIN+ = 0 V
+# (SBOS793H 6.5): +-0.75 A here, which PX4 calibrates out.
+R_SHUNT = 0.2e-3
+INA_VOS_MAX_V = 150e-6
 INA_GAIN = 50
 I_BATTERY_PEAK_A = 180.0
+
+
+def shunt_power_w(amps: float = I_BATTERY_PEAK_A) -> float:
+    return amps ** 2 * R_SHUNT
 
 
 # -- STM32H753 (ST DS12117 Rev 10) --------------------------------------------

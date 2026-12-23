@@ -49,14 +49,18 @@ def test_parts_and_symbols_name_these_footprints():
     names = {f"KiGen_FC:{d().name}" for d in fp.DEFINITIONS}
     libs = SymbolLibraries(DESIGN / "symbols")
 
+    assert fc.PARTS["shunt"].footprint in names
+
     for key, symbol in (("baro", "BMP390"), ("fet", "BSZ018N04LS6")):
         assert fc.PARTS[key].footprint in names
         assert libs.symbol(f"KiGen_FC:{symbol}").model.properties["Footprint"] == fc.PARTS[key].footprint
 
 
-@pytest.mark.parametrize("symbol, make", [("BMP390", fp.bmp390), ("BSZ018N04LS6", fp.tsdson8_fl)])
+@pytest.mark.parametrize("symbol, make", [("KiGen_FC:BMP390", fp.bmp390), ("KiGen_FC:BSZ018N04LS6", fp.tsdson8_fl),
+                                          ("Device:R_Shunt", fp.wslp3921)])
 def test_every_pin_has_copper_and_every_pad_a_pin(symbol, make):
-    pins = {pin.number for pin in SymbolLibraries(DESIGN / "symbols").symbol(f"KiGen_FC:{symbol}").model.pins}
+    libs = SymbolLibraries(DESIGN / "symbols", ROOT / "tests" / "fixtures" / "symbols")
+    pins = {pin.number for pin in libs.symbol(symbol).model.pins}
     assert {pad.number for pad in _copper(make())} == pins
 
 
@@ -205,3 +209,54 @@ def test_kicad_drc_sees_touching_pads_of_two_nets(tmp_path):
     report = run_drc_json(_board(tmp_path, nets), cli=_kicad_cli())
 
     assert "shorting_items" in {v["type"] for v in report["violations"]}
+
+
+# -- WSLP3921 shunt: Vishay doc 30176 solder pad dimensions ------------------------------
+
+
+def test_wslp3921_power_pads_are_vishays():
+    d = fp.wslp3921()
+    one, four = _copper(d, "1")[0], _copper(d, "4")[0]
+
+    assert (one.width, one.height) == (four.width, four.height) == (2.70, 6.20)   # d x b
+    assert four.box[0] - one.box[2] == pytest.approx(5.60)                     # l
+    assert d.body == (10.0, 5.20)                                              # L x W
+
+
+def test_wslp3921_kelvin_pads_touch_their_power_pads_only():
+    d = fp.wslp3921()
+    pads = {p.number: p for p in _copper(d)}
+
+    assert d.net_ties == [("1", "2"), ("3", "4")]
+    # Each sense pad starts at its power pad's inner edge, under the element:
+    # copper only, no mask opening or paste.
+    assert pads["2"].box[0] == pytest.approx(pads["1"].box[2])
+    assert pads["3"].box[2] == pytest.approx(pads["4"].box[0])
+    assert pads["2"].layers == pads["3"].layers == ("F.Cu",)
+    assert pads["3"].box[0] - pads["2"].box[2] > 4
+
+
+SHUNT_NETS = {"1": "GND", "2": "ISNS_P", "3": "ISNS_N", "4": "BAT_N"}   # schematic.power()
+
+
+@pytest.mark.kicad
+def test_kicad_drc_accepts_the_kelvin_net_ties(tmp_path):
+    """With the schematic's four nets, the touching sense pads are allowed
+    by the net tie; without it, DRC reports both shorts."""
+    import dataclasses
+
+    from kigen.kicad_cli import run_drc_json
+    from test_writer import _kicad_cli
+
+    for name, definition, shorts in (("tied", fp.wslp3921(), 0),
+                                     ("untied", dataclasses.replace(fp.wslp3921(), net_ties=[]), 2)):
+        folder = tmp_path / name
+        folder.mkdir()
+        path = folder / "shunt.kicad_pcb"
+        path.write_text(check_board([(footprint(definition), 100, 100, SHUNT_NETS)]), encoding="utf-8")
+        report = run_drc_json(path, cli=_kicad_cli())
+        found = [v["type"] for v in report["violations"]]
+
+        assert found.count("shorting_items") == shorts, (name, found)
+        if not shorts:
+            assert found == [] and report["unconnected_items"] == []

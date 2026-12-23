@@ -174,7 +174,44 @@ PARTS: dict[str, Part] = {
         footprint="Package_TO_SOT_SMD:SOT-23-6",
         source=Source("TI INA181 datasheet", "https://www.ti.com/lit/ds/symlink/ina181.pdf"),
         ratings={"vcm_max": 26.0},
-        why="Gain 50 with a 0.25 mOhm shunt maps 180 A to 2.25 V, inside the 3.3 V ADC range.",
+        why="Gain 50 with a 0.2 mOhm shunt maps 180 A to 1.8 V (full scale about 310 A) in the 3.3 V ADC range.",
+    ),
+    # JST GH catalogue: 1.0 A AC/DC per contact (AWG #26), 50 V, -40 to +105 C.
+    "jst_gh_4": Part(
+        role="CAN, RC receiver and VTX connectors: JST GH 1.25 mm, 4 pin, side entry, SMT",
+        mpn="SM04B-GHS-TB",
+        manufacturer="JST",
+        quantity=3,
+        lib_id="Connector_Generic:Conn_01x04",
+        footprint="Connector_JST:JST_GH_SM04B-GHS-TB_1x04-1MP_P1.25mm_Horizontal",
+        source=Source("JST GH connector catalogue", "https://www.jst-mfg.com/product/pdf/eng/eGH.pdf"),
+        ratings={"contact_a": 1.0, "v_max": 50.0},
+        why="The Pixhawk connector standard's GH; KiCad's footprint is drawn for this part.",
+    ),
+    "jst_gh_6": Part(
+        role="GPS (UART and I2C) connector: JST GH 1.25 mm, 6 pin, side entry, SMT",
+        mpn="SM06B-GHS-TB",
+        manufacturer="JST",
+        quantity=1,
+        lib_id="Connector_Generic:Conn_01x06",
+        footprint="Connector_JST:JST_GH_SM06B-GHS-TB_1x06-1MP_P1.25mm_Horizontal",
+        source=Source("JST GH connector catalogue", "https://www.jst-mfg.com/product/pdf/eng/eGH.pdf"),
+        ratings={"contact_a": 1.0, "v_max": 50.0},
+        why="As the 4 pin.",
+    ),
+    "shunt": Part(
+        role="Battery current shunt, low side, Kelvin sensed",
+        mpn="WSLP3921L2000FEA",
+        manufacturer="Vishay Dale",
+        quantity=1,
+        lib_id="Device:R_Shunt",
+        footprint="KiGen_FC:R_Shunt_Vishay_WSLP3921_KelvinConnection",
+        source=Source("Vishay WSLP3921, WSLP5931 datasheet (doc 30176)",
+                      "https://www.vishay.com/docs/30176/wslp3921-wslp5931.pdf"),
+        # 0.2 mOhm row: 9 W at 70 C, 2.7 C/W, Mn-Cu-Sn element, +150 ppm/C.
+        ratings={"ohms": 0.2e-3, "power_w_70c": 9.0, "theta_c_per_w": 2.7},
+        why="WSLP3921 has 0.2 and 0.3 mOhm, not 0.25: 0.2 keeps 180 A at 6.5 W, under the 9 W rating; "
+            "0.3 would be 9.7 W. 10 x 5.2 mm, AEC-Q200, in production (rev. 29-Aug-2025).",
     ),
     "power_mux": Part(
         role="5 V power mux: the 5 V buck, or USB VBUS without a battery",
@@ -467,7 +504,8 @@ PIN_TABLES: dict[str, list[tuple[str, str, str]]] = {
 OPEN_ITEMS = [
     "45 A continuous per motor puts up to ~5.5 W into a conducting MOSFET when hot (45 A^2 x 1.8 mOhm x 1.5): needs "
     "2 oz copper, both sides used for the bridges and prop-wash airflow; derate if a thermal check says so.",
-    "Shunt resistor (0.25 mOhm, 180 A peak) and its Kelvin layout.",
+    "Shunt (WSLP3921, 0.2 mOhm): route the Kelvin sense pads (2, 3) as a pair to the INA181, and give the "
+    "power pads copper and vias for 6.5 W at 180 A peak (Vishay: rating depends on the board's heat spreading).",
     "Crystal part number: the 10 pF load capacitors assume CL = 10 pF and 5 pF stray (AN2867); check the "
     "chosen crystal's CL and the gain margin.",
     "Sensor power sequencing: the sensors run from +3V3S (LP5907), the MCU from +3V3. A sensor pin held high "
@@ -477,7 +515,8 @@ OPEN_ITEMS = [
     "harness (DJI, Walksnail and HDZero units differ) before layout.",
     "RC receiver connector carries 5 V, TX, RX, GND; SBUS needs USART2's RX inversion (firmware).",
     "Status LED part numbers (1k series resistors assume ~2 V red/green and ~3 V blue).",
-    "Connector part numbers (JST-GH: GPS+I2C, CAN, RC receiver, digital VTX; battery and motor pads).",
+    "JST GH contacts carry 1.0 A each: the VTX pin gets at most 9 W at 9 V. Check the chosen VTX's draw "
+    "(and the 9 V buck's 2 A) before layout; battery and motor leads are solder pads.",
     "Gate resistors (3.3 ohm) and the one 10 uF per half bridge are start values: TI leaves both to bench "
     "tuning (SLVSFF3C 9.2.1.1.4 and 10.1). Check switch-node ringing and supply ripple on the first boards.",
     "Capacitor packages are chosen by voltage rating (calc.rated); confirm each value/rating/size with real "

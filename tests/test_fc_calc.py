@@ -121,7 +121,13 @@ def test_current_sense_range():
     full_scale = calc.I_BATTERY_PEAK_A * calc.R_SHUNT * calc.INA_GAIN
 
     assert full_scale < 3.3 - 0.2  # inside the ADC and the INA181 output swing
-    assert full_scale == pytest.approx(2.25)
+    assert full_scale == pytest.approx(1.8)
+    # The shunt is the part's value, and stays under its rating at the peak.
+    assert calc.R_SHUNT == fc.PARTS["shunt"].ratings["ohms"]
+    assert calc.shunt_power_w() == pytest.approx(6.48)
+    assert calc.shunt_power_w() < fc.PARTS["shunt"].ratings["power_w_70c"]
+    # Offset error under 1 A.
+    assert calc.INA_VOS_MAX_V / calc.R_SHUNT < 1.0
 
 
 def test_h753_support_values():
