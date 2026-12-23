@@ -581,3 +581,118 @@ def test_kicad_agrees_on_the_hierarchy(libs, tmp_path):
 
     assert [sheet["path"] for sheet in report["sheets"]] == ["/", "/power/", "/power/filter/", "/chan_a/", "/chan_b/"]
     assert violations == []
+
+
+# -- ERC allowances -------------------------------------------------------------
+
+
+def _tied_outputs(libs, *, allow: bool, reason: str = "both amplifiers are disabled but one (test)"):
+    """Two INA181 outputs on one net: KiCad's pin_to_pin error."""
+    sheet = Schematic("allow", libs)
+    sheet.power_net("GND")
+    sheet.power_net("+3V3")
+    amps = [sheet.place("Amplifier_Current:INA181", value="INA181") for _ in range(2)]
+    out = sheet.place("Connector_Generic:Conn_01x02", value="OUT")
+
+    for amp in amps:
+        sheet.connect("GND", amp["GND"], amp["REF"], amp["+"], amp["-"])
+        sheet.connect("+3V3", amp["V+"])
+
+    sheet.connect("OUT", amps[0][1], amps[1][1], out[1])
+    sheet.connect("GND", out[2])
+    supply = sheet.place("Connector_Generic:Conn_01x02", value="SUPPLY")
+    sheet.connect("+3V3", supply[1])
+    sheet.connect("GND", supply[2])
+    sheet.power_flag("+3V3")
+    sheet.power_flag("GND")
+
+    if allow:
+        sheet.allow("pin_to_pin", amps[0][1], amps[1][1], reason=reason)
+
+    return sheet
+
+
+def test_unallowed_conflict_fails(libs, tmp_path):
+    sheet = _tied_outputs(libs, allow=False)
+    sheet.save(tmp_path / "allow.kicad_sch")
+    verification = sheet.verify()
+
+    assert not verification.ok
+    assert any("pin_to_pin" in error for error in verification.erc_errors)
+
+
+def test_allowance_becomes_a_project_exclusion(libs, tmp_path):
+    sheet = _tied_outputs(libs, allow=True)
+    path = sheet.save(tmp_path / "allow.kicad_sch")
+    verification = sheet.verify()
+
+    assert verification.ok, verification.problems()
+    assert not verification.erc_errors
+    assert len(verification.erc_allowed) == 1 and "KiGen: both amplifiers" in verification.erc_allowed[0]
+
+    project = json.loads(path.with_suffix(".kicad_pro").read_text())
+    (entry,) = project["erc"]["erc_exclusions"]
+    assert entry[0].startswith("pin_to_pin|") and entry[1].startswith("KiGen: ")
+
+    # Saving again gives the same project (no duplicates, deterministic).
+    before = path.with_suffix(".kicad_pro").read_text()
+    sheet.save(path)
+    assert path.with_suffix(".kicad_pro").read_text() == before
+
+
+def test_allowance_without_reason_is_refused(libs):
+    with pytest.raises(DesignError, match="reason"):
+        _tied_outputs(libs, allow=True, reason=" ")
+
+
+def test_allowance_that_matches_nothing_fails(libs, tmp_path):
+    sheet = Schematic("stale", libs)
+    a = sheet.place("Device:R", value="1k")
+    sheet.connect("A", a[1])
+    sheet.connect("B", a[2])
+    sheet.allow("pin_to_pin", a[1], reason="nothing conflicts here")
+    sheet.save(tmp_path / "stale.kicad_sch")
+    verification = sheet.verify(strict=False)
+
+    assert not verification.ok
+    assert verification.unmatched_allowances
+
+
+def test_removed_allowance_removes_its_exclusion(libs, tmp_path):
+    path = _tied_outputs(libs, allow=True).save(tmp_path / "allow.kicad_sch")
+    sheet = _tied_outputs(libs, allow=False)
+    sheet.save(path)
+
+    assert json.loads(path.with_suffix(".kicad_pro").read_text())["erc"]["erc_exclusions"] == []
+    assert not sheet.verify().ok
+
+
+@pytest.mark.kicad
+def test_kicad_honours_the_allowance(libs, tmp_path):
+    from kigen.kicad_cli import run_erc_json
+
+    cli = _kicad_cli()
+    sheet = _tied_outputs(libs, allow=True)
+    path = sheet.save(tmp_path / "allow.kicad_sch")
+    _copy_libraries(tmp_path, "Amplifier_Current", "Connector_Generic", "power")
+    report = json.loads(run_erc_json(path, tmp_path / "erc.json", cli=cli).read_text())
+    violations = [v for s in report["sheets"] for v in s["violations"]]
+
+    assert [v["type"] for v in violations if not v.get("excluded")] == []
+    assert [(v["type"], v["comment"]) for v in violations if v.get("excluded")] == [
+        ("pin_to_pin", "KiGen: both amplifiers are disabled but one (test)")
+    ]
+
+
+def _copy_libraries(directory: Path, *names: str) -> None:
+    for name in names:
+        shutil.copy(SYMBOLS / f"{name}.kicad_sym", directory / f"{name}.kicad_sym")
+
+    (directory / "sym-lib-table").write_text(
+        "(sym_lib_table\n  (version 7)\n"
+        + "".join(
+            f'  (lib (name "{name}")(type "KiCad")(uri "${{KIPRJMOD}}/{name}.kicad_sym")(options "")(descr ""))\n'
+            for name in names
+        )
+        + ")\n"
+    )

@@ -52,6 +52,7 @@ from kigen.sexpr import Atom, ListNode, dumps, parse
 KICAD_SCH_VERSION = "20250114"
 GRID = to_iu(1.27)  # KiCad's default 50 mil connection grid
 STUB = to_iu(2.54)  # wire from a pin to its label / power symbol
+POWER_VALUE_OFFSET = to_iu(3.81)  # a power symbol's value text, from its pin
 
 # Paper sizes (mm, landscape) and the margins KiGen keeps free: the frame and
 # the title block in the bottom-right corner.
@@ -522,6 +523,15 @@ class _Terminal:
     shape: str = "bidirectional"
 
 
+@dataclass(frozen=True)
+class Allowance:
+    """An ERC violation accepted on purpose (see :meth:`Schematic.allow`)."""
+
+    code: str
+    pins: tuple  # the Pins it concerns
+    reason: str
+
+
 @dataclass
 class Verification:
     """The outcome of :meth:`Schematic.verify`."""
@@ -537,16 +547,28 @@ class Verification:
     erc_warnings: list[str] = field(default_factory=list)
     kicad_netlist_differences: list[str] = field(default_factory=list)
     kicad_checked: bool = False
+    # ERC violations accepted with allow(), with their reasons
+    # (informational), and allowances that matched no violation (a problem:
+    # the design no longer does what the reason describes).
+    erc_allowed: list[str] = field(default_factory=list)
+    unmatched_allowances: list[str] = field(default_factory=list)
 
     @property
     def ok(self) -> bool:
-        return not (self.net_problems or self.unassigned_pins or self.erc_errors or self.kicad_netlist_differences)
+        return not (
+            self.net_problems
+            or self.unassigned_pins
+            or self.erc_errors
+            or self.kicad_netlist_differences
+            or self.unmatched_allowances
+        )
 
     def problems(self) -> list[str]:
         lines = [f"net {net}: {problem}" for net, problem in self.net_problems.items()]
         lines += [f"pin not connected and not marked no-connect: {pin}" for pin in self.unassigned_pins]
         lines += [f"ERC error: {error}" for error in self.erc_errors]
         lines += [f"kicad-cli netlist: {difference}" for difference in self.kicad_netlist_differences]
+        lines += [f"ERC allowance matches no violation: {allowance}" for allowance in self.unmatched_allowances]
         return lines
 
     def raise_for_problems(self) -> Verification:
@@ -554,6 +576,25 @@ class Verification:
             raise DesignError(f"{self.path} does not verify:\n  " + "\n  ".join(self.problems()))
 
         return self
+
+
+def _is_kigen_exclusion(entry) -> bool:
+    return isinstance(entry, list) and len(entry) > 1 and str(entry[1]).startswith("KiGen: ")
+
+
+def _drop_kigen_exclusions(project_file: Path) -> None:
+    """Remove the ERC exclusions an earlier save() wrote (a design whose
+    allowances are gone must not keep them)."""
+    try:
+        data = json.loads(project_file.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return
+
+    entries = (data.get("erc") or {}).get("erc_exclusions") or []
+
+    if any(_is_kigen_exclusion(entry) for entry in entries):
+        data["erc"]["erc_exclusions"] = [entry for entry in entries if not _is_kigen_exclusion(entry)]
+        project_file.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
 
 def _fmt(iu: int | float) -> str:
@@ -596,6 +637,9 @@ class Schematic:
         self.nets: dict[str, list[Pin]] = {}
         self.power_nets: dict[str, str] = {}  # net -> power symbol lib_id
         self.no_connects: list[Pin] = []
+        self.allowances: list[Allowance] = []
+        self._pin_uuids: dict[str, tuple[int, str]] = {}  # drawn pin KIID -> (id(part), number)
+        self._unmatched_allowances: list[str] = []
         self.power_flags: list[str] = []
         self.ports: dict[str, str] = {}  # net -> sheet pin shape
         self.global_nets: set[str] = set()
@@ -878,6 +922,24 @@ class Schematic:
 
             raise DesignError(f"{pin!r} is hidden and has no visible pin at its place; it cannot be wired")
 
+    def allow(self, code: str, *pins, reason: str) -> None:
+        """Accept an ERC violation of rule ``code`` (KiCad's settings key,
+        e.g. ``"pin_to_pin"``) that concerns ``pins`` and no other pin of
+        this sheet, because the datasheet wires it so; ``reason`` says why.
+        :meth:`save` records each matching violation, in every sheet
+        instance, as an exclusion in the root's ``.kicad_pro`` with the
+        reason as its comment, so KiCad's ERC and KiGen's agree; an
+        allowance that matches nothing makes :meth:`verify` fail."""
+        if not reason or not reason.strip():
+            raise DesignError("allow() needs a reason")
+
+        resolved = tuple(self._pins(pins))
+
+        if not resolved:
+            raise DesignError("allow() needs the pins the violation concerns")
+
+        self.allowances.append(Allowance(code, resolved, reason.strip()))
+
     def no_connect(self, *pins) -> None:
         """Mark pins as intentionally unconnected."""
         for pin in self._pins(pins):
@@ -984,6 +1046,10 @@ class Schematic:
             ox, oy = pin.outward
             net = nets.get(id(pin.library_pin))
             reach = STUB + (_text_length(net) if net else 0)
+
+            if net in self.power_nets:
+                reach += POWER_VALUE_OFFSET  # the symbol between the stub and its value
+
             points.append((x + ox * reach, y + oy * reach))
 
         if not points:
@@ -1229,6 +1295,7 @@ class Schematic:
             self._layout()
 
         self._render_counter = 0
+        self._pin_uuids = {}
         self._project = project
         self._instances_now = instances
         self._symbol_reference = next_reference
@@ -1354,8 +1421,8 @@ class Schematic:
             f"(exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no) (uuid {_q(uuid)}) "
             f"(property \"Reference\" {_q(references[0])} (at {_fmt(x)} {_fmt(y)} 0) "
             f"(effects (font (size 1.27 1.27)) (hide yes))) "
-            f"(property \"Value\" {_q(value)} (at {_fmt(x + direction[0] * to_iu(3.81))} "
-            f"{_fmt(y + direction[1] * to_iu(3.81))} 90) (effects (font (size 1.27 1.27)) "
+            f"(property \"Value\" {_q(value)} (at {_fmt(x + direction[0] * POWER_VALUE_OFFSET)} "
+            f"{_fmt(y + direction[1] * POWER_VALUE_OFFSET)} 90) (effects (font (size 1.27 1.27)) "
             f"(justify {_value_justify(rotation, direction)}))) "
             f"(property \"Footprint\" \"\" (at {_fmt(x)} {_fmt(y)} 0) (effects (font (size 1.27 1.27)) (hide yes))) "
             f"(property \"Datasheet\" \"\" (at {_fmt(x)} {_fmt(y)} 0) (effects (font (size 1.27 1.27)) (hide yes))) "
@@ -1423,11 +1490,16 @@ class Schematic:
                 f"(effects (font (size 1.27 1.27)){justify_text}{' (hide yes)' if hidden else ''}))"
             )
 
+        pin_uuids = [self._drawn_uuid() for _ in part.pins]
+
+        for pin, kiid in zip(part.pins, pin_uuids):
+            self._pin_uuids[kiid] = (id(part), pin.number)
+
         pin_text = " ".join(
             f"(pin {_q(pin.number)}"
             + (f" (alternate {_q(part.alternates[pin.number])})" if pin.number in part.alternates else "")
-            + f" (uuid {_q(self._drawn_uuid())}))"
-            for pin in part.pins
+            + f" (uuid {_q(kiid)}))"
+            for pin, kiid in zip(part.pins, pin_uuids)
         )
         mirror = f" (mirror {part.mirror})" if part.mirror else ""
         return (
@@ -1474,14 +1546,70 @@ class Schematic:
         for name, text in files.items():
             (path.parent / name).write_text(text, encoding="utf-8")
 
-        if project and not path.with_suffix(".kicad_pro").exists():
-            path.with_suffix(".kicad_pro").write_text(
-                json.dumps({"meta": {"filename": path.with_suffix(".kicad_pro").name, "version": 1}}, indent=2) + "\n",
+        project_file = path.with_suffix(".kicad_pro")
+        designs = {id(design): design for design, _ in self._hierarchy()}.values()
+        allowances = any(design.allowances for design in designs)
+
+        if (project or allowances) and not project_file.exists():
+            project_file.write_text(
+                json.dumps({"meta": {"filename": project_file.name, "version": 1}}, indent=2) + "\n",
                 encoding="utf-8",
             )
 
         self._path = path
+
+        if allowances:
+            self._write_allowances(project_file, designs)
+        elif project_file.exists():
+            _drop_kigen_exclusions(project_file)
+
         return path
+
+    def _write_allowances(self, project_file: Path, designs) -> None:
+        """Match every allow() of the hierarchy against KiGen's ERC of the
+        saved files and store the matches as the project's ERC exclusions
+        (replacing those KiGen wrote before; others are kept)."""
+        from kigen.connectivity import analyze_connectivity
+        from kigen.erc import ErcSettings, run_erc
+
+        data = json.loads(project_file.read_text(encoding="utf-8"))
+        erc = data.setdefault("erc", {})
+        kept = [entry for entry in erc.get("erc_exclusions") or [] if not _is_kigen_exclusion(entry)]
+        settings = ErcSettings.from_project(project_file)
+        settings.exclusions = {}
+        report = run_erc(analyze_connectivity(self._path), settings)
+        owner = {}
+
+        for design in designs:
+            for kiid, pin in design._pin_uuids.items():
+                owner[kiid] = (design, pin)
+
+        entries = []
+
+        for design in designs:
+            design._unmatched_allowances = []
+
+            for allowance in design.allowances:
+                wanted = {(id(pin.part), pin.number) for pin in allowance.pins}
+                matched = False
+
+                for violation in report.violations:
+                    if violation.code != allowance.code:
+                        continue
+
+                    mine = {owner[item.uuid][1] for item in violation.items
+                            if item.uuid in owner and owner[item.uuid][0] is design}
+
+                    if mine and mine <= wanted:
+                        entries.append([violation.exclusion_key, f"KiGen: {allowance.reason}"])
+                        matched = True
+
+                if not matched:
+                    names = ", ".join(repr(pin) for pin in allowance.pins)
+                    design._unmatched_allowances.append(f"{design.name}: {allowance.code} on {names}")
+
+        erc["erc_exclusions"] = kept + sorted(entries)
+        project_file.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
     # -- verification ------------------------------------------------------
 
@@ -1657,6 +1785,10 @@ class Schematic:
             report = run_erc(result)
             verification.erc_errors = [str(violation) for violation in report.errors()]
             verification.erc_warnings = [str(violation) for violation in report.warnings()]
+            verification.erc_allowed = [f"{violation} [{violation.comment}]" for violation in report.excluded]
+
+        for design in {id(design): design for design, _ in order}.values():
+            verification.unmatched_allowances += design._unmatched_allowances
 
         if kicad:
             from kigen.kicad_cli import export_netlist, find_kicad_cli

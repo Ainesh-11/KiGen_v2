@@ -210,11 +210,26 @@ def box_symbol(definition: SymbolDef) -> ListNode:
     name = definition.name
     # Reference above and Value below the box, clear of any top or bottom
     # pins and their numbers.
+    # pins and their numbers.  A text that would run under the top or bottom
+    # pins (and the wires that leave them) ends left of the first one.
     top = half_h + (PIN_LENGTH if slots["top"] else 0) + 1.27
     bottom = -half_h - (PIN_LENGTH if slots["bottom"] else 0) - 1.27
+
+    def place(text: str, side: str) -> tuple[float, str]:
+        xs = [x for stack, x in zip(slots[side], _offsets(len(slots[side]))) if stack]
+        # Reference: allow two more digits for renumbering across instances.
+        width = _text_width([text + ("00" if side == "top" else "")])
+
+        if not xs or -half_w + width < min(xs) - GRID:
+            return -half_w, "left"
+
+        return round(min(xs) - 1.27, 4), "right"
+
+    reference_x, reference_justify = place(definition.reference, "top")
+    value_x, value_justify = place(definition.value or name, "bottom")
     fields = [
-        _property("Reference", definition.reference, -half_w, top, hide=False, justify="left bottom"),
-        _property("Value", definition.value or name, -half_w, bottom, hide=False, justify="left top"),
+        _property("Reference", definition.reference, reference_x, top, hide=False, justify=f"{reference_justify} bottom"),
+        _property("Value", definition.value or name, value_x, bottom, hide=False, justify=f"{value_justify} top"),
         _property("Footprint", definition.footprint, 0, 0, hide=True),
         _property("Datasheet", definition.datasheet, 0, 0, hide=True),
         _property("Description", definition.description, 0, 0, hide=True),

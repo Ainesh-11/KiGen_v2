@@ -246,7 +246,7 @@ def test_kicad_agrees_on_the_esc_channels(libs, tmp_path):
     assert verification.kicad_checked and verification.ok, verification.problems()
 
     report = json.loads(run_erc_json(path, tmp_path / "erc.json", cli=cli).read_text())
-    violations = [(sheet["path"], v["type"]) for sheet in report["sheets"] for v in sheet["violations"]]
+    violations = [(sheet["path"], v["type"]) for sheet in report["sheets"] for v in sheet["violations"] if not v.get("excluded")]
 
     assert [sheet["path"] for sheet in report["sheets"]] == ["/", "/esc1/", "/esc2/", "/esc3/", "/esc4/"]
     assert violations == []
@@ -394,7 +394,7 @@ def test_kicad_agrees_on_the_power_sheet(libs, tmp_path):
     assert verification.kicad_checked and verification.ok, verification.problems()
 
     report = json.loads(run_erc_json(path, tmp_path / "erc.json", cli=cli).read_text())
-    assert [v["type"] for sheet in report["sheets"] for v in sheet["violations"]] == []
+    assert [v["type"] for sheet in report["sheets"] for v in sheet["violations"] if not v.get("excluded")] == []
 
 
 # -- MCU sheet ------------------------------------------------------------------
@@ -530,4 +530,134 @@ def test_kicad_agrees_on_the_mcu_sheet(libs, tmp_path):
     assert verification.kicad_checked and verification.ok, verification.problems()
 
     report = json.loads(run_erc_json(path, tmp_path / "erc.json", cli=cli).read_text())
-    assert [v["type"] for sheet in report["sheets"] for v in sheet["violations"]] == []
+    assert [v["type"] for sheet in report["sheets"] for v in sheet["violations"] if not v.get("excluded")] == []
+
+
+# -- sensors sheet --------------------------------------------------------------
+
+
+def _sensors_bench(libs) -> Schematic:
+    root = Schematic("sensors_bench", libs)
+    supply = root.place("Connector_Generic:Conn_01x02", "J20", "SUPPLY")
+
+    for index, net in enumerate(("GND", schematic.SENSOR_RAIL), start=1):
+        root.power_net(net)
+        root.connect(net, supply[index])
+        root.power_flag(net)
+
+    block = root.add_sheet(schematic.sensors(libs), "sensors")
+    nets = list(schematic.SENSOR_PORTS)
+
+    for start in range(0, len(nets), 5):
+        chunk = nets[start:start + 5]
+        header = root.place(f"Connector_Generic:Conn_01x0{len(chunk)}", f"J{30 + start // 5}", "BUS")
+
+        for index, net in enumerate(chunk, start=1):
+            root.connect(net, header[index], block[net])
+
+    return root
+
+
+@pytest.fixture(scope="module")
+def sensors_bench(libs, tmp_path_factory):
+    root = _sensors_bench(libs)
+    path = root.save(tmp_path_factory.mktemp("sensors") / "sensors_bench.kicad_sch")
+    return root, analyze_connectivity(path)
+
+
+def test_sensors_bench_verifies(sensors_bench):
+    root, _ = sensors_bench
+    verification = root.verify()
+
+    assert verification.ok, verification.problems()
+    assert not verification.erc_warnings
+    # Exactly the three datasheet connections KiCad flags, each with its reason.
+    assert len(verification.erc_allowed) == 3
+    assert all("KiGen: " in line for line in verification.erc_allowed)
+
+
+def test_sensor_ports_match_the_mcu(sensors_bench):
+    """Every sensor port is an MCU port, in the opposite direction."""
+    opposite = {"input": "output", "output": "input", "bidirectional": "bidirectional"}
+
+    for net, shape in schematic.SENSOR_PORTS.items():
+        assert schematic.MCU_PORTS[net] == opposite[shape], net
+
+
+def test_icm42688p_spi_wiring(sensors_bench):
+    """DS-000347 rev 1.8 table 10 and figure 7 (pin numbers)."""
+    root, result = sensors_bench
+    values = {ref: part.value for ref, part in _parts_of(root, "/sensors/").items()}
+    icm = next(ref for ref, value in values.items() if value == fc.PARTS["imu1"].mpn)
+    pins = {"/IMU1_MISO": "1", "/IMU1_INT": "4", "/IMU1_CS": "12", "/IMU1_SCK": "13", "/IMU1_MOSI": "14"}
+
+    for net, number in pins.items():
+        assert (icm, number) in _nodes(result, net), net
+
+    assert {(icm, n) for n in ("5", "8")} <= _nodes(result, schematic.SENSOR_RAIL)
+    assert {(icm, n) for n in ("2", "3", "6", "7", "9", "10", "11")} <= _nodes(result, "GND")
+    assert sorted(_passives_between(result, values, schematic.SENSOR_RAIL, "GND")).count("10n") == 1
+
+
+def test_bmi088_spi_wiring(sensors_bench):
+    """BST-BMI088-DS001 table 14 and figure 8."""
+    root, result = sensors_bench
+    values = {ref: part.value for ref, part in _parts_of(root, "/sensors/").items()}
+    bmi = next(ref for ref, value in values.items() if value == fc.PARTS["imu2"].mpn)
+    pins = {"/IMU2_SCK": {"8"}, "/IMU2_MOSI": {"9"}, "/IMU2_MISO": {"10", "15"}, "/IMU2_CS_ACC": {"14"},
+            "/IMU2_CS_GYR": {"5"}, "/IMU2_INT_ACC": {"16"}, "/IMU2_INT_GYR": {"12"}}
+
+    for net, numbers in pins.items():
+        assert {(bmi, n) for n in numbers} <= _nodes(result, net), net
+
+    assert {(bmi, n) for n in ("3", "11")} <= _nodes(result, schematic.SENSOR_RAIL)
+    assert {(bmi, n) for n in ("2", "4", "6", "7")} <= _nodes(result, "GND")  # PS low: SPI
+
+
+def test_bmp390_i2c_wiring(sensors_bench):
+    """BST-BMP390-DS002-07 figure 25: CSB high selects I2C, SDO low is 0x76."""
+    root, result = sensors_bench
+    values = {ref: part.value for ref, part in _parts_of(root, "/sensors/").items()}
+    bmp = next(ref for ref, value in values.items() if value == fc.PARTS["baro"].mpn)
+
+    assert (bmp, "2") in _nodes(result, "/BARO_SCL") and (bmp, "4") in _nodes(result, "/BARO_SDA")
+    assert {(bmp, n) for n in ("1", "6", "10")} <= _nodes(result, schematic.SENSOR_RAIL)
+    assert {(bmp, n) for n in ("3", "5", "8", "9")} <= _nodes(result, "GND")
+    assert calc.BMP390_ADDRESS == 0x76
+
+    for net in ("/BARO_SCL", "/BARO_SDA"):
+        assert _passives_between(result, values, schematic.SENSOR_RAIL, net) == ["4.7k"]
+
+
+@pytest.mark.kicad
+def test_kicad_agrees_on_the_sensors_sheet(libs, tmp_path):
+    from kigen.kicad_cli import run_erc_json
+    from test_writer import _kicad_cli
+
+    cli = _kicad_cli()
+    root = _sensors_bench(libs)
+    path = root.save(tmp_path / "sensors_bench.kicad_sch", project=True)
+    libraries = {name: SYMBOLS for name in ("Device", "power", "Connector_Generic", "Sensor_Motion")}
+    libraries["KiGen_FC"] = DESIGN / "symbols"
+
+    for name, folder in libraries.items():
+        shutil.copy(folder / f"{name}.kicad_sym", tmp_path / f"{name}.kicad_sym")
+
+    (tmp_path / "sym-lib-table").write_text(
+        "(sym_lib_table\n  (version 7)\n"
+        + "".join(
+            f'  (lib (name "{name}")(type "KiCad")(uri "${{KIPRJMOD}}/{name}.kicad_sym")(options "")(descr ""))\n'
+            for name in libraries
+        )
+        + ")\n"
+    )
+    verification = root.verify(kicad=True, cli=cli)
+    assert verification.kicad_checked and verification.ok, verification.problems()
+
+    report = json.loads(run_erc_json(path, tmp_path / "erc.json", cli=cli).read_text())
+    violations = [v for sheet in report["sheets"] for v in sheet["violations"]]
+    assert [v["type"] for v in violations if not v.get("excluded")] == []
+    # KiCad excludes exactly the allowances KiGen recorded.
+    assert sorted(v["comment"] for v in violations if v.get("excluded")) == sorted(
+        line.rsplit("[", 1)[1].rstrip("]") for line in verification.erc_allowed
+    )

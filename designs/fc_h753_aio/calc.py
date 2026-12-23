@@ -328,3 +328,18 @@ R_SD_DETECT = 10e3
 C_SD_UF = (10.0, 0.1)
 
 R_LED = 1e3
+
+
+# -- sensors (all on the LP5907's +3V3S) ----------------------------------------
+
+# ICM-42688-P, DS-000347 rev 1.8 figure 7 and table 11: VDD 0.1 uF + 2.2 uF,
+# VDDIO 10 nF (X7R).
+C_ICM_VDD_UF = (0.1, 2.2)
+C_ICM_VDDIO_UF = 0.01
+# BMI088, BST-BMI088-DS001 rev 1.9 figure 8: 100 nF on VDD and on VDDIO.
+C_BMI_UF = 0.1
+# BMP390, BST-BMP390-DS002-07 figure 25: 100 nF on VDD and VDDIO, 4.7k
+# I2C pull-ups to VDDIO.  SDO to GND: address 0x76, PX4's bmp388 default.
+C_BMP_UF = 0.1
+R_I2C_BARO = 4.7e3
+BMP390_ADDRESS = 0x76

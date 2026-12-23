@@ -11,6 +11,8 @@ Sheets:
   placed four times.
 * ``mcu``: the STM32H753 with its supplies, crystal, USB-C, microSD, SWD,
   status LEDs and battery voltage sense; the buses leave it as ports.
+* ``sensors``: ICM-42688-P and BMI088 on SPI, BMP390 on I2C, all from the
+  low-noise +3V3S rail.
 * ``power``: battery input (TVS, bulk capacitor, current shunt), the 5 V
   and 9 V bucks, the USB/5 V power mux, the 3.3 V buck and the sensors'
   3.3 V LDO.
@@ -67,6 +69,7 @@ C_FOOTPRINTS = {
     ("2.2u", 10): "Capacitor_SMD:C_0402_1005Metric",
     ("10p", 10): "Capacitor_SMD:C_0402_1005Metric",
     ("10u", 10): "Capacitor_SMD:C_0603_1608Metric",
+    ("10n", 10): "Capacitor_SMD:C_0402_1005Metric",
 }
 
 
@@ -492,4 +495,84 @@ def mcu(libs: SymbolLibraries) -> Schematic:
     for value in calc.C_SD_UF:
         capacitor(sch, value, 3.3, "+3V3", "GND")
 
+    return sch
+
+
+# -- sensors -------------------------------------------------------------------
+
+SENSOR_PORTS = {
+    "IMU1_SCK": "input", "IMU1_MISO": "output", "IMU1_MOSI": "input", "IMU1_CS": "input", "IMU1_INT": "output",
+    "IMU2_SCK": "input", "IMU2_MISO": "output", "IMU2_MOSI": "input", "IMU2_CS_ACC": "input",
+    "IMU2_CS_GYR": "input", "IMU2_INT_ACC": "output", "IMU2_INT_GYR": "output",
+    "BARO_SCL": "input", "BARO_SDA": "bidirectional", "BARO_INT": "output",
+}
+
+
+def sensors(libs: SymbolLibraries) -> Schematic:
+    sch = Schematic("sensors", libs, paper="A3", title="Sensors: ICM-42688-P, BMI088, BMP390")
+    rail = SENSOR_RAIL
+
+    for net in ("GND", rail):
+        sch.power_net(net)
+
+    for net, shape in SENSOR_PORTS.items():
+        sch.port(net, shape)
+
+    # ICM-42688-P on SPI1 (DS-000347 rev 1.8 figure 7, table 10).
+    icm = sch.place(parts.PARTS["imu1"].lib_id, value=parts.PARTS["imu1"].mpn, footprint=parts.PARTS["imu1"].footprint)
+    sch.connect("IMU1_SCK", icm["AP_SCL/AP_SCLK"])
+    sch.connect("IMU1_MOSI", icm["AP_SDA/AP_SDIO/AP_SDI"])
+    sch.connect("IMU1_MISO", icm["AP_SDO/AP_AD0"])
+    sch.connect("IMU1_CS", icm["AP_CS"])
+    sch.connect("IMU1_INT", icm["INT1/INT"])
+    sch.connect(rail, icm["VDD"], icm["VDDIO"])
+    # GND; RESV 7 "connect to GND"; RESV 2, 3, 10, 11 "no connect or GND"
+    # (stacked in the symbol); FSYNC "connect to GND if not used".
+    sch.connect("GND", icm["GND"], icm[7], icm[2], icm["INT2/FSYNC/CLKIN"])
+    sch.allow("pin_to_pin", icm["INT2/FSYNC/CLKIN"],
+              reason="ICM-42688-P FSYNC unused: DS-000347 table 10 says connect to GND")
+
+    for value in calc.C_ICM_VDD_UF:
+        capacitor(sch, value, 3.3, rail, "GND")
+
+    capacitor(sch, calc.C_ICM_VDDIO_UF, 3.3, rail, "GND")
+
+    # BMI088 on SPI2 (BST-BMI088-DS001 figure 8): SDO1 and SDO2 both drive
+    # MISO, PS to GND selects SPI, pin 2 (NC) to GND, unused INT2/INT4 left
+    # unconnected (table 14).
+    sch.new_row()
+    bmi = sch.place(parts.PARTS["imu2"].lib_id, value=parts.PARTS["imu2"].mpn, footprint=parts.PARTS["imu2"].footprint)
+    sch.connect("IMU2_SCK", bmi["SCK/SCL"])
+    sch.connect("IMU2_MOSI", bmi["SDI/SDA"])
+    sch.connect("IMU2_MISO", bmi["SDO1"], bmi["SDO2"])
+    sch.allow("pin_to_pin", bmi["SDO1"], bmi["SDO2"],
+              reason="BMI088 SDO1/SDO2 are tri-state: only the part whose CSB is low drives MISO "
+                     "(BST-BMI088-DS001 figure 8 ties them)")
+    sch.connect("IMU2_CS_ACC", bmi["~{CSB1}"])
+    sch.connect("IMU2_CS_GYR", bmi["~{CSB2}"])
+    sch.connect("IMU2_INT_ACC", bmi["INT1"])
+    sch.connect("IMU2_INT_GYR", bmi["INT3"])
+    sch.no_connect(bmi["INT2"], bmi["INT4"])
+    sch.connect(rail, bmi["VDD"], bmi["VDDIO"])
+    sch.connect("GND", bmi[4], bmi["GNDIO"], bmi["PS"])  # GNDA 4 (2 stacked)
+
+    for _ in range(2):
+        capacitor(sch, calc.C_BMI_UF, 3.3, rail, "GND")
+
+    # BMP390 on I2C2 (BST-BMP390-DS002-07 figure 25): CSB to VDDIO selects
+    # I2C (5.1), SDO to GND sets 0x76, pull-ups to VDDIO.
+    sch.new_row()
+    bmp = sch.place(parts.PARTS["baro"].lib_id, value=parts.PARTS["baro"].mpn)
+    sch.connect("BARO_SCL", bmp["SCK"])
+    sch.connect("BARO_SDA", bmp["SDI"])
+    sch.connect("BARO_INT", bmp["INT"])
+    sch.connect(rail, bmp["VDD"], bmp["VDDIO"], bmp["CSB"])
+    sch.connect("GND", bmp[3], bmp["SDO"])  # VSS 3 (8, 9 stacked)
+    sch.allow("pin_to_pin", bmp["SDO"], reason="BMP390 SDO to GND sets I2C address 0x76 (DS002-07 5.2)")
+
+    for _ in range(2):
+        capacitor(sch, calc.C_BMP_UF, 3.3, rail, "GND")
+
+    resistor(sch, calc.R_I2C_BARO, rail, "BARO_SCL")
+    resistor(sch, calc.R_I2C_BARO, rail, "BARO_SDA")
     return sch

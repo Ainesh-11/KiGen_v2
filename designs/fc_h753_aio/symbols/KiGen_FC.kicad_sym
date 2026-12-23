@@ -356,12 +356,12 @@
 			)
 		)
 		(property "Value" "BMP390"
-			(at -7.62 -19.05 0)
+			(at -1.27 -19.05 0)
 			(effects
 				(font
 					(size 1.27 1.27)
 				)
-				(justify left top)
+				(justify right top)
 			)
 		)
 		(property "Footprint" ""
@@ -604,21 +604,21 @@
 		(in_bom yes)
 		(on_board yes)
 		(property "Reference" "U"
-			(at -10.16 31.75 0)
+			(at -6.35 31.75 0)
 			(effects
 				(font
 					(size 1.27 1.27)
 				)
-				(justify left bottom)
+				(justify right bottom)
 			)
 		)
 		(property "Value" "DRV8328CRUYR"
-			(at -10.16 -31.75 0)
+			(at -1.27 -31.75 0)
 			(effects
 				(font
 					(size 1.27 1.27)
 				)
-				(justify left top)
+				(justify right top)
 			)
 		)
 		(property "Footprint" "Package_DFN_QFN:WQFN-28-1EP_4x4mm_P0.4mm_EP2.7x2.7mm"

@@ -203,3 +203,29 @@ def test_kicad_accepts_generated_symbols(tmp_path):
     issues = kicad_library_issues(sch, tmp_path / "moved", {"Gen": moved}, cli)
 
     assert {kind for kind, _ in issues} == {"lib_symbol_mismatch"}
+
+
+def test_field_text_ends_before_top_and_bottom_pins(tmp_path):
+    """A long Value under a narrow box must not run under its bottom pins
+    (whose wires leave downwards); the same for the Reference above."""
+    from kigen.symbol_gen import CHAR_WIDTH
+
+    pins = [PinDef("1", "A", "input"), PinDef("2", "B", "input"), PinDef("3", "VCC", "power_in"),
+            PinDef("4", "GND", "power_in")]
+    layout = {"left": ["1"], "right": ["2"], "top": ["3"], "bottom": ["4"]}
+    definition = _example(pins=pins, layout=layout, value="A_LONG_PART_NUMBER", reference="LONGREF")
+    symbol = _load(tmp_path, box_symbol(definition)).symbol("Gen:TEST_IC")
+    by_number = {pin.number: pin for pin in symbol.model.pins}
+    fields = {}
+
+    for prop in symbol.node.items:
+        if getattr(prop, "items", None) and prop.items[0].value == "property":
+            at = next(item for item in prop.items if getattr(item, "items", None) and item.items[0].value == "at")
+            text = str(prop)
+            fields[prop.items[1].value] = (float(at.items[1].value), "right" in text, prop.items[2].value)
+
+    for name, pin, extra in (("Value", "4", ""), ("Reference", "3", "00")):
+        x, right, text = fields[name]
+        width = len(text + extra) * CHAR_WIDTH
+        start, end = (x - width, x) if right else (x, x + width)
+        assert end < by_number[pin].position[0] or start > by_number[pin].position[0], name

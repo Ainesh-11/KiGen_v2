@@ -23,7 +23,7 @@ to that board.
 | Component selection for the STM32H753 + 4-in-1 ESC board | Parts chosen and checked against datasheets, KiCad libraries and the AM32/PX4 sources. See [designs/fc_h753_aio](designs/fc_h753_aio/README.md). |
 | Symbol generator | Done: IC boxes from a pin table, or a KiCad drawing reused with new pins. KiCad accepts the generated symbols. See [Making symbols](#making-symbols). |
 | Flight controller symbols | Done for the four parts KiCad lacks (ICM-42688-P, BMP390, DRV8328C, BSZ018N04LS6), checked against datasheets and KiCad footprints. |
-| Flight controller schematic | In progress: ESC channel (x4), power and MCU sheets done and verified with KiCad. Sensors, CAN, connectors and the root sheet next. |
+| Flight controller schematic | In progress: ESC channel (x4), power, MCU and sensors sheets done and verified with KiCad. CAN, connectors and the root sheet next. |
 | Footprints still missing (BMP390, BSZ018N04LS6), PCB, DFM | Not started |
 
 ## Install
@@ -183,6 +183,14 @@ root.verify(kicad=True).raise_for_problems()
   sheets with one name on one parent are errors.
 * `power_flag()` also works on signal nets. Use it where ERC cannot see
   through a part, e.g. a regulator input fed through a filter resistor.
+* `allow(code, *pins, reason=...)` accepts an ERC violation the datasheet
+  calls for, e.g. two tri-state outputs that a library symbol types as
+  plain outputs. `save()` runs the ERC, takes the violations of that rule
+  that concern those pins and no other pin of the sheet, in every
+  instance, and writes them into the root's `.kicad_pro` as exclusions
+  with the reason as their comment. KiCad then shows them as excluded,
+  with the reason. `verify()` lists them in `erc_allowed`, and fails if an
+  allowance matches nothing. A reason is required.
 * `verify()` runs from the root. It works out the intended nets of every
   instance (through sheet pins, and by name for global nets) and checks each
   one as for a single sheet. Problems are reported by sheet path

@@ -136,3 +136,19 @@ drops out below about 9.3 V, at the end of a 3S pack.
 | microSD | SDMMC1; 47k pull-ups on CMD and DAT0-3, 10k on card detect, 10 uF + 100 nF | SD Physical Layer spec |
 | Battery voltage | 100k/10k (ratio 11, as PX4's BAT_V_DIV) with 100 nF to PC0: 25.2 V reads 2.29 V, the TVS's 35 V clamp 3.18 V | `calc.py` |
 | LEDs | Red, green, blue, sunk by PE3-PE5 through 1k | design choice |
+
+### Sensors (`sensors`)
+
+All three run from the LP5907's `+3V3S`. Each port is the MCU port of the
+same name, in the other direction.
+
+| Part | Connection | Source |
+|---|---|---|
+| ICM-42688-P (SPI1) | AP_SCLK, AP_SDI, AP_SDO, AP_CS; INT1 to the MCU. VDD 100 nF + 2.2 uF, VDDIO 10 nF. RESV 7 to GND, RESV 2/3/10/11 to GND ("no connect or GND"), FSYNC to GND (unused) | DS-000347 rev 1.8 table 10, figure 7, table 11 |
+| BMI088 (SPI2) | SDO1 and SDO2 both on MISO, CSB1 accelerometer, CSB2 gyroscope; INT1 (accel) and INT3 (gyro) to the MCU, INT2/INT4 unconnected. PS and pin 2 to GND (SPI). 100 nF on VDD and VDDIO | BST-BMI088-DS001 rev 1.9 table 14, figure 8 |
+| BMP390 (I2C2) | CSB to VDDIO (I2C), SDO to GND (address 0x76, PX4's bmp388 default), 4.7k pull-ups to VDDIO, INT to the MCU. 100 nF on VDD and VDDIO | BST-BMP390-DS002-07 5.1, 5.2, figure 25 |
+
+KiCad flags three of these datasheet connections, and each is recorded with
+`allow()` and its reason. SDO1 and SDO2 are typed as outputs in KiCad's
+BMI088 symbol, but only the part whose CSB is low drives MISO. FSYNC and
+SDO are bidirectional pins tied to GND.

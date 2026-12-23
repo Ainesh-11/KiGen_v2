@@ -457,6 +457,9 @@ OPEN_ITEMS = [
     "Shunt resistor (0.25 mOhm, 180 A peak) and its Kelvin layout.",
     "Crystal part number: the 10 pF load capacitors assume CL = 10 pF and 5 pF stray (AN2867); check the "
     "chosen crystal's CL and the gain margin.",
+    "Sensor power sequencing: the sensors run from +3V3S (LP5907), the MCU from +3V3. A sensor pin held high "
+    "while its VDDIO is off can be damaged (BMP390 DS 3.2); check on the bench that +3V3S comes up first and "
+    "goes down last, and the BMP390's supply ramp condition (DS 3.2).",
     "Status LED part numbers (1k series resistors assume ~2 V red/green and ~3 V blue).",
     "Connector part numbers (JST-GH: GPS+I2C, CAN, RC receiver, digital VTX; battery and motor pads).",
     "Gate resistors (3.3 ohm) and the one 10 uF per half bridge are start values: TI leaves both to bench "
