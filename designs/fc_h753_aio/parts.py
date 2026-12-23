@@ -100,7 +100,7 @@ PARTS: dict[str, Part] = {
         manufacturer="Bosch Sensortec",
         quantity=1,
         lib_id="KiGen_FC:BMP390",
-        footprint="LGA-10 2.0 x 2.0 x 0.75 mm (no KiCad footprint; to be made)",
+        footprint="KiGen_FC:Bosch_LGA-10_2x2mm_P0.5mm_BMP390",
         source=Source(
             "Bosch BST-BMP390-DS002-07",
             "https://www.bosch-sensortec.com/media/boschsensortec/downloads/datasheets/bst-bmp390-ds002.pdf",
@@ -267,7 +267,7 @@ PARTS: dict[str, Part] = {
         manufacturer="Infineon",
         quantity=6 * MOTORS,
         lib_id="KiGen_FC:BSZ018N04LS6",
-        footprint="PG-TSDSON-8 FL, 3.3 x 3.3 mm (no KiCad footprint; to be made)",
+        footprint="KiGen_FC:Infineon_PG-TSDSON-8_FL_3.3x3.3mm_P0.65mm",
         source=Source("Infineon BSZ018N04LS6 datasheet rev 2.1", "https://www.infineon.com/assets/row/public/documents/24/49/infineon-bsz018n04ls6-datasheet-en.pdf"),
         ratings={"vds_max": 40.0, "vgs_max": 20.0, "rds_on_max_10v": 0.0018, "qg_10v_nc": 31.0},
         why="40 V, 1.8 mOhm max at 10 V in 3.3 x 3.3 mm: the lowest-loss 40 V part in the package that fits four "
@@ -482,4 +482,7 @@ OPEN_ITEMS = [
     "tuning (SLVSFF3C 9.2.1.1.4 and 10.1). Check switch-node ringing and supply ripple on the first boards.",
     "Capacitor packages are chosen by voltage rating (calc.rated); confirm each value/rating/size with real "
     "parts and their DC-bias derating when the BOM is made.",
+    "BMP390 and PG-TSDSON-8 FL footprints: set mask expansion and check paste against the fab's rules; the "
+    "footprints leave mask expansion to the board setting (Bosch gives none, Infineon draws the mask without a "
+    "dimension).",
 ]

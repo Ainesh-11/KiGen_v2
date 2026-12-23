@@ -1,0 +1,4 @@
+(fp_lib_table
+  (version 7)
+  (lib (name "KiGen_FC")(type "KiCad")(uri "${KIPRJMOD}/../footprints/KiGen_FC.pretty")(options "")(descr "KiGen-generated footprints"))
+)

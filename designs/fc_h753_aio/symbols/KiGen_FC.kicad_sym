@@ -364,7 +364,7 @@
 				(justify right top)
 			)
 		)
-		(property "Footprint" ""
+		(property "Footprint" "KiGen_FC:Bosch_LGA-10_2x2mm_P0.5mm_BMP390"
 			(at 0 0 0)
 			(effects
 				(font
@@ -382,7 +382,7 @@
 				(hide yes)
 			)
 		)
-		(property "Description" "Barometric pressure sensor, I2C/SPI, LGA-10 2.0x2.0x0.75 mm (footprint to be made)"
+		(property "Description" "Barometric pressure sensor, I2C/SPI, LGA-10 2.0x2.0x0.75 mm"
 			(at 0 0 0)
 			(effects
 				(font
@@ -1232,7 +1232,7 @@
 				(justify left)
 			)
 		)
-		(property "Footprint" ""
+		(property "Footprint" "KiGen_FC:Infineon_PG-TSDSON-8_FL_3.3x3.3mm_P0.65mm"
 			(at 5.08 -1.905 0)
 			(effects
 				(font
@@ -1253,7 +1253,7 @@
 				(hide yes)
 			)
 		)
-		(property "Description" "40 V 1.8 mOhm N-channel MOSFET, OptiMOS 6, PG-TSDSON-8 FL 3.3x3.3 mm (footprint to be made)"
+		(property "Description" "40 V 1.8 mOhm N-channel MOSFET, OptiMOS 6, PG-TSDSON-8 FL 3.3x3.3 mm"
 			(at 0 0 0)
 			(effects
 				(font

@@ -96,7 +96,8 @@ def test_stacks_only_join_pins_the_datasheet_lets_share_a_net(libs):
 
 def _pads(footprint: str) -> list[str]:
     library, name = footprint.split(":")
-    tree = parse((FOOTPRINTS / f"{library}.pretty" / f"{name}.kicad_mod").read_text(encoding="utf-8"))
+    folder = DESIGN / "footprints" if library == "KiGen_FC" else FOOTPRINTS
+    tree = parse((folder / f"{library}.pretty" / f"{name}.kicad_mod").read_text(encoding="utf-8"))
     return [
         item.items[1].value
         for item in tree.items
@@ -113,7 +114,8 @@ def test_footprint_fields_and_pads(libs, name):
     if part.footprint.count(":") == 1:
         assert footprint == part.footprint
         # Every pin has its pad and every pad its pin.
-        assert sorted(_pads(footprint), key=int) == sorted((pin.number for pin in symbol.model.pins), key=int)
+        # (A terminal drawn as several pieces repeats its number.)
+        assert set(_pads(footprint)) == {pin.number for pin in symbol.model.pins}
     else:
         # No KiCad footprint yet: the field stays empty, not a guess.
         assert footprint == "" and "to be made" in part.footprint

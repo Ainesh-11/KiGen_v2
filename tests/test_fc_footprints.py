@@ -1,0 +1,207 @@
+"""The flight controller's own footprints (designs/fc_h753_aio/footprints.py)
+against the manufacturers' drawings, the symbols, and KiCad."""
+
+from __future__ import annotations
+
+import importlib.util
+import shutil
+import sys
+from collections import Counter
+from pathlib import Path
+
+import pytest
+
+from kigen.footprint_gen import check_board, footprint
+from kigen.writer import SymbolLibraries
+
+ROOT = Path(__file__).resolve().parents[1]
+DESIGN = ROOT / "designs" / "fc_h753_aio"
+
+
+def _load(name: str, file: str):
+    spec = importlib.util.spec_from_file_location(name, DESIGN / file)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+fp = _load("fc_footprints", "footprints.py")
+fc = _load("fc_parts", "parts.py")
+
+
+def _copper(definition, number=None):
+    return [p for p in definition.pads if p.is_copper and (number is None or p.number == number)]
+
+
+def _apertures(definition):
+    return [p for p in definition.pads if not p.number]
+
+
+def test_committed_library_is_what_the_code_builds():
+    built = fp.build()
+    committed = {path.name: path.read_text(encoding="utf-8") for path in fp.LIBRARY_PATH.glob("*.kicad_mod")}
+
+    assert built == committed, "stale: run python designs/fc_h753_aio/footprints.py"
+
+
+def test_parts_and_symbols_name_these_footprints():
+    names = {f"KiGen_FC:{d().name}" for d in fp.DEFINITIONS}
+    libs = SymbolLibraries(DESIGN / "symbols")
+
+    for key, symbol in (("baro", "BMP390"), ("fet", "BSZ018N04LS6")):
+        assert fc.PARTS[key].footprint in names
+        assert libs.symbol(f"KiGen_FC:{symbol}").model.properties["Footprint"] == fc.PARTS[key].footprint
+
+
+@pytest.mark.parametrize("symbol, make", [("BMP390", fp.bmp390), ("BSZ018N04LS6", fp.tsdson8_fl)])
+def test_every_pin_has_copper_and_every_pad_a_pin(symbol, make):
+    pins = {pin.number for pin in SymbolLibraries(DESIGN / "symbols").symbol(f"KiGen_FC:{symbol}").model.pins}
+    assert {pad.number for pad in _copper(make())} == pins
+
+
+# -- BMP390: Bosch BST-BMP390-DS002-07 figure 26 -------------------------------------
+
+# The bottom view as drawn: number -> (x, y) with y up, and the pad size.
+BOSCH_BOTTOM_VIEW = {
+    "1": (-0.25, 0.7625), "2": (0.25, 0.7625),
+    "3": (0.7625, 0.5), "4": (0.7625, 0), "5": (0.7625, -0.5),
+    "6": (0.25, -0.7625), "7": (-0.25, -0.7625),
+    "8": (-0.7625, -0.5), "9": (-0.7625, 0), "10": (-0.7625, 0.5),
+}
+
+
+def test_bmp390_pads_are_the_bottom_view_seen_from_the_top():
+    pads = {pad.number: pad for pad in _copper(fp.bmp390())}
+
+    for number, (x, y) in BOSCH_BOTTOM_VIEW.items():
+        # Seen from the top, x is mirrored; KiCad's y points down.
+        assert (pads[number].x, pads[number].y) == (pytest.approx(-x), pytest.approx(-y)), number
+
+
+def test_bmp390_pad_sizes_and_edge_distance():
+    for pad in _copper(fp.bmp390()):
+        side = abs(pad.x) > abs(pad.y)
+        assert (pad.width, pad.height) == ((0.275, 0.250) if side else (0.250, 0.275)), pad.number
+        # 0.100 mm from pad edge to body edge.
+        outer = abs(pad.x) + pad.width / 2 if side else abs(pad.y) + pad.height / 2
+        assert outer == pytest.approx(0.9)
+
+
+def test_bmp390_pin1_is_at_the_marked_corner():
+    """Bosch's top view marks pin 1 top right; pin 1 is the top pad nearer it."""
+    pad = _copper(fp.bmp390(), "1")[0]
+    assert pad.x > 0 and pad.y < 0 and abs(pad.y) > abs(pad.x)
+
+
+# -- PG-TSDSON-8 FL: Infineon footprint drawing PG-TSDSON-8-25 ------------------------
+
+
+def _box(pads):
+    return (min(p.box[0] for p in pads), min(p.box[1] for p in pads),
+            max(p.box[2] for p in pads), max(p.box[3] for p in pads))
+
+
+def test_tsdson_terminal_outlines():
+    d = fp.tsdson8_fl()
+    drain = [p for p in _copper(d) if p.number in "5678"]
+    source = [p for p in _copper(d) if p.number in "123"]
+    gate = _copper(d, "4")
+
+    assert _box(drain) == pytest.approx((-1.145, -1.9, 1.145, 0.46))
+    assert _box(source) == pytest.approx((-1.145, 1.0, 0.495, 1.9))
+    assert _box(gate) == pytest.approx((0.805, 1.0, 1.145, 1.9))
+    # Copper areas: the drain body and four fingers; the source bar and three.
+    assert sum(p.width * p.height for p in drain) == pytest.approx(2.29 * 1.71 + 4 * 0.34 * 0.65)
+    assert sum(p.width * p.height for p in source) == pytest.approx(1.64 * 0.45 + 3 * 0.34 * 0.45)
+    # Source bar to gate: the only gap between two terminals in a row.
+    assert _box(gate)[0] - _box(source)[2] == pytest.approx(0.31)
+
+
+def test_tsdson_fingers_sit_on_the_pin_pitch():
+    d = fp.tsdson8_fl()
+    fingers = {p.number: p.x for p in _copper(d) if p.width == pytest.approx(0.34) and p.height < 0.9}
+
+    # Top view: pin 1 bottom left, 4 bottom right, 5 top right, 8 top left.
+    assert fingers == pytest.approx({"1": -0.975, "2": -0.325, "3": 0.325, "5": 0.975, "6": 0.325,
+                                     "7": -0.325, "8": -0.975})
+    assert _copper(d, "4")[0].x == pytest.approx(0.975)
+
+
+def test_tsdson_paste_is_infineons_apertures():
+    d = fp.tsdson8_fl()
+    apertures = _apertures(d)
+
+    # 4 on the drain fingers, 3 on its body, 2 on the source bar, 3 on its
+    # fingers, 1 on the gate.
+    assert len(apertures) == 13
+    assert all(p.radius == 0.075 for p in apertures)
+    assert not any("F.Paste" in p.layers for p in _copper(d))
+
+    # Each aperture lies on the copper of one terminal.
+    def inside(a, pads):
+        return any(p.box[0] - 1e-9 <= a.box[0] and a.box[2] <= p.box[2] + 1e-9 for p in pads) and \
+            _box(pads)[1] - 1e-9 <= a.box[1] and a.box[3] <= _box(pads)[3] + 1e-9
+
+    terminals = {"D": [p for p in _copper(d) if p.number in "5678"],
+                 "S": [p for p in _copper(d) if p.number in "123"], "G": _copper(d, "4")}
+    assert Counter(next(t for t, pads in terminals.items() if inside(a, pads)) for a in apertures) == \
+        {"D": 7, "S": 5, "G": 1}
+
+
+# -- KiCad -----------------------------------------------------------------------------
+
+
+def _symbol_nets(symbol: str) -> dict[str, str]:
+    """Pad number -> net: pins of one name share a net, as the schematic
+    connects stacked pins."""
+    pins = SymbolLibraries(DESIGN / "symbols").symbol(f"KiGen_FC:{symbol}").model.pins
+    return {pin.number: pin.name for pin in pins}
+
+
+def _board(tmp_path, nets_for_fet=None):
+    placements = [
+        (footprint(fp.bmp390()), 100, 100, _symbol_nets("BMP390")),
+        (footprint(fp.tsdson8_fl()), 110, 100, nets_for_fet or _symbol_nets("BSZ018N04LS6")),
+    ]
+    path = tmp_path / "check.kicad_pcb"
+    path.write_text(check_board(placements), encoding="utf-8")
+    return path
+
+
+@pytest.mark.kicad
+def test_kicad_loads_the_library(tmp_path):
+    from kigen.kicad_cli import _run
+    from test_writer import _kicad_cli
+
+    shutil.copytree(fp.LIBRARY_PATH, tmp_path / fp.LIBRARY_PATH.name)
+    result = _run(_kicad_cli(), ["fp", "export", "svg", "-o", "out", fp.LIBRARY_PATH.name], tmp_path)
+
+    assert sorted(p.stem for p in (tmp_path / "out").glob("*.svg")) == sorted(d().name for d in fp.DEFINITIONS), \
+        result.stdout + result.stderr
+
+
+@pytest.mark.kicad
+def test_kicad_drc_is_clean_with_the_symbols_nets(tmp_path):
+    from kigen.kicad_cli import run_drc_json
+    from test_writer import _kicad_cli
+
+    report = run_drc_json(_board(tmp_path), cli=_kicad_cli())
+
+    assert report["violations"] == []
+    # Only the BMP390's three VSS pads wait for tracks; the MOSFET's pieces
+    # of one terminal touch, so KiCad counts them connected.
+    unconnected = {item["description"].split(" of ")[0] for u in report["unconnected_items"] for item in u["items"]}
+    assert unconnected == {"Pad 3 [VSS]", "Pad 8 [VSS]", "Pad 9 [VSS]"}
+
+
+@pytest.mark.kicad
+def test_kicad_drc_sees_touching_pads_of_two_nets(tmp_path):
+    """The check bites: a drain finger on its own net shorts to the drain."""
+    from kigen.kicad_cli import run_drc_json
+    from test_writer import _kicad_cli
+
+    nets = dict(_symbol_nets("BSZ018N04LS6"), **{"6": "OTHER"})
+    report = run_drc_json(_board(tmp_path, nets), cli=_kicad_cli())
+
+    assert "shorting_items" in {v["type"] for v in report["violations"]}

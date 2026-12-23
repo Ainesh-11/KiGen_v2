@@ -137,3 +137,38 @@ def run_erc_json(schematic: Path, output: Path | None = None, cli: str | None = 
     report.pop("date", None)
     output.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     return output
+
+
+def run_drc_json(board: Path, output: Path | None = None, cli: str | None = None) -> dict:
+    """Run ``kicad-cli pcb drc`` (JSON, all severities) on ``board`` and
+    return the report, without its time stamp.  Runs on a copy of the
+    board's directory, as ERC does."""
+    cli = cli or find_kicad_cli()
+
+    if cli is None:
+        raise RuntimeError("kicad-cli not found (set KIGEN_KICAD_CLI)")
+
+    board = Path(board).resolve()
+
+    with tempfile.TemporaryDirectory() as temp:
+        workdir = Path(temp) / "work"
+        shutil.copytree(board.parent, workdir, ignore=shutil.ignore_patterns("*-backups", ".git"))
+        result = _run(
+            cli,
+            ["pcb", "drc", "--format", "json", "--severity-all", "-o", "kigen-oracle.drc.json", board.name],
+            workdir,
+        )
+        produced = workdir / "kigen-oracle.drc.json"
+
+        if not produced.exists():
+            raise RuntimeError(f"kicad-cli DRC failed for {board}:\n{result.stdout}\n{result.stderr}")
+
+        report = json.loads(produced.read_text(encoding="utf-8"))
+
+    report.pop("date", None)
+
+    if output:
+        Path(output).write_text(json.dumps(report, indent=2), encoding="utf-8")
+
+    return report
+

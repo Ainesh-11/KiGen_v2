@@ -22,6 +22,7 @@ to that board.
 | **Schematic writer** | **Hierarchical: place library symbols, connect pins by net, mark no-connects, build hierarchical sheets (including one design placed several times), verify. Every saved file is read back and must give exactly the intended nets. KiCad accepts the cached symbols for about 1,750 library symbols (1,330 derived) from 221 KiCad libraries, plus all 100 power symbols. See [Writing schematics](#writing-schematics).** |
 | Component selection for the STM32H753 + 4-in-1 ESC board | Parts chosen and checked against datasheets, KiCad libraries and the AM32/PX4 sources. See [designs/fc_h753_aio](designs/fc_h753_aio/README.md). |
 | Symbol generator | Done: IC boxes from a pin table, or a KiCad drawing reused with new pins. KiCad accepts the generated symbols. See [Making symbols](#making-symbols). |
+| Footprint generator | Done: footprints from a land pattern table; KiCad loads them and its DRC is clean. See [Making footprints](#making-footprints). |
 | Flight controller symbols | Done for the four parts KiCad lacks (ICM-42688-P, BMP390, DRV8328C, BSZ018N04LS6), checked against datasheets and KiCad footprints. |
 | Flight controller schematic | Done: all sheets and the root, committed as a KiCad project (`designs/fc_h753_aio/kicad/`) and verified with KiCad (ERC and netlist). Open items before layout in `parts.py`. |
 | Footprints still missing (BMP390, BSZ018N04LS6), PCB, DFM | Not started |
@@ -240,6 +241,32 @@ violation. As a control, a library with a moved pin must be reported as
 `lib_symbol_mismatch`. KiCad does not compare pin names, so the tests
 check names against the datasheet table themselves.
 
+### Making footprints
+
+`kigen.footprint_gen` writes `.kicad_mod` footprints from a land pattern
+drawing: each pad's number, centre, size, corner radius and layers, and the
+package body. Fab outline with the pin-1 chamfer, silkscreen kept 0.2 mm
+clear of copper, a pin-1 mark and the courtyard (0.25 mm out, 0.01 mm
+grid) are derived, after KiCad's library conventions.
+
+```python
+from kigen.footprint_gen import FootprintDef, Pad, footprint
+
+text = footprint(FootprintDef(
+    name="MY_PART", description="...", body=(2.0, 2.0),
+    pads=[Pad("1", -0.75, 0, 0.3, 0.5), Pad("2", 0.75, 0, 0.3, 0.5)],
+))
+```
+
+* A terminal drawn as several pieces gives each piece its pin's number;
+  pieces of one terminal may touch, pads of two numbers may not overlap.
+* A pad with no number is a stencil aperture and must be on `F.Paste` only
+  (use `COPPER_NO_PASTE` for copper whose paste is apertures).
+* `check_board()` places footprints on a minimal board with a net per pad,
+  for `kicad-cli pcb drc` (`kicad_cli.run_drc_json`). The tests give pads
+  of one symbol pin name one net: DRC must be clean, and must report a
+  short when one piece is put on another net.
+
 ## Electrical rules check (ERC)
 
 ```bash
@@ -449,7 +476,8 @@ src/kigen/
   erc.py             KiCad 9 electrical rules check, KiCad report comparison
   writer.py          schematic writer: libraries, placement, nets, sheets, verification
   symbol_gen.py      library symbols from pin tables
-  kicad_cli.py       runs kicad-cli (native or docker): netlists, ERC reports
+  footprint_gen.py   footprints from land pattern tables, a DRC check board
+  kicad_cli.py       runs kicad-cli (native or docker): netlists, ERC and DRC reports
   cli.py             kigen-nets, kigen-erc
 tools/               fixture builder and generator, demo validator, inspector, test-library extractor
 tests/               unit tests plus golden tests against KiCad (fixtures/symbols and fixtures/footprints: excerpts of KiCad's libraries)

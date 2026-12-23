@@ -13,11 +13,13 @@ Footprints (checked against each datasheet's package drawing):
 * DRV8328C: KiCad ``WQFN-28-1EP_4x4mm_P0.4mm_EP2.7x2.7mm``. Same pin order,
   0.4 mm pitch, 0.2 mm pads. Its thermal pad is 2.7 mm square; TI's example
   land is 2.6 mm (the package's pad is 2.6 +- 0.1 mm).
-* BMP390: none in KiCad. The 2 x 2 mm LGA-10 footprints have three pads on
-  the top and bottom edges; the BMP390 has two there and three per side.
-  To be made from Bosch's figure 26.
-* BSZ018N04LS6: none in KiCad (PG-TSDSON-8 FL). To be made from Infineon's
-  package drawing.
+* BMP390: none in KiCad (its 2 x 2 mm LGA-10 footprints have three pads on
+  the top and bottom edges; the BMP390 has two there and three per side).
+  ``KiGen_FC:Bosch_LGA-10_2x2mm_P0.5mm_BMP390``, made by ``footprints.py``
+  from Bosch's figure 26.
+* BSZ018N04LS6: none in KiCad (PG-TSDSON-8 FL).
+  ``KiGen_FC:Infineon_PG-TSDSON-8_FL_3.3x3.3mm_P0.65mm``, made by
+  ``footprints.py`` from Infineon's footprint drawing.
 """
 
 from __future__ import annotations
@@ -87,8 +89,9 @@ def definitions() -> list[SymbolDef]:
                 "top": ["10", "1"],
                 "bottom": ["3", "8", "9"],  # VSS: one visible, two stacked
             },
+            footprint=parts["baro"].footprint,
             datasheet=parts["baro"].source.url,
-            description="Barometric pressure sensor, I2C/SPI, LGA-10 2.0x2.0x0.75 mm (footprint to be made)",
+            description="Barometric pressure sensor, I2C/SPI, LGA-10 2.0x2.0x0.75 mm",
             keywords="pressure barometer altimeter Bosch",
         ),
         SymbolDef(
@@ -118,8 +121,9 @@ def mosfet_definition() -> SymbolDef:
         reference="Q",
         pins=_pins("BSZ018N04LS6"),
         layout={},
+        footprint=parts["fet"].footprint,
         datasheet=parts["fet"].source.url,
-        description="40 V 1.8 mOhm N-channel MOSFET, OptiMOS 6, PG-TSDSON-8 FL 3.3x3.3 mm (footprint to be made)",
+        description="40 V 1.8 mOhm N-channel MOSFET, OptiMOS 6, PG-TSDSON-8 FL 3.3x3.3 mm",
         keywords="N-MOS power MOSFET OptiMOS Infineon",
     )
 

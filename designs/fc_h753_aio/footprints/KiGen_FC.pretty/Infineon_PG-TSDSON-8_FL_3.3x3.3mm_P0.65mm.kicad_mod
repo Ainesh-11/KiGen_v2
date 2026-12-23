@@ -1,0 +1,333 @@
+(footprint "Infineon_PG-TSDSON-8_FL_3.3x3.3mm_P0.65mm"
+	(version 20241229)
+	(generator "kigen")
+	(generator_version "1")
+	(layer "F.Cu")
+	(property "Reference" "REF**"
+		(at 0 -2.85 0)
+		(layer "F.SilkS")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "Value" "Infineon_PG-TSDSON-8_FL_3.3x3.3mm_P0.65mm"
+		(at 0 2.85 0)
+		(layer "F.Fab")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "Datasheet" "https://www.infineon.com/assets/row/public/packages/202/footprint_download/infineon-pg-tsdson-8-25-fpd-pdf-footprint-en.pdf"
+		(at 0 0 0)
+		(layer "F.Fab")
+		(hide yes)
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "Description" "Infineon PG-TSDSON-8 FL (TSDSON-8-25/-26) 3.3x3.3 mm, 0.65 mm pitch, Infineon footprint drawing PG-TSDSON-8-25"
+		(at 0 0 0)
+		(layer "F.Fab")
+		(hide yes)
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(tags "TSDSON-8 FL S3O8 Infineon OptiMOS")
+	(attr smd)
+	(fp_line
+		(start -1.7 -1.7)
+		(end 1.7 -1.7)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(layer "F.Fab")
+	)
+	(fp_line
+		(start 1.7 -1.7)
+		(end 1.7 1.7)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(layer "F.Fab")
+	)
+	(fp_line
+		(start 1.7 1.7)
+		(end -1.2 1.7)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(layer "F.Fab")
+	)
+	(fp_line
+		(start -1.2 1.7)
+		(end -1.7 1.2)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(layer "F.Fab")
+	)
+	(fp_line
+		(start -1.7 1.2)
+		(end -1.7 -1.7)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(layer "F.Fab")
+	)
+	(fp_line
+		(start -1.76 -1.76)
+		(end -1.405 -1.76)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.SilkS")
+	)
+	(fp_line
+		(start 1.405 -1.76)
+		(end 1.76 -1.76)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.SilkS")
+	)
+	(fp_line
+		(start -1.76 1.76)
+		(end -1.405 1.76)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.SilkS")
+	)
+	(fp_line
+		(start 1.405 1.76)
+		(end 1.76 1.76)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.SilkS")
+	)
+	(fp_line
+		(start -1.76 -1.76)
+		(end -1.76 1.76)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.SilkS")
+	)
+	(fp_line
+		(start 1.76 -1.76)
+		(end 1.76 1.76)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.SilkS")
+	)
+	(fp_line
+		(start -1.76 2.16)
+		(end -1.26 2.16)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.SilkS")
+	)
+	(fp_line
+		(start -1.95 -2.15)
+		(end 1.95 -2.15)
+		(stroke
+			(width 0.05)
+			(type solid)
+		)
+		(layer "F.CrtYd")
+	)
+	(fp_line
+		(start 1.95 -2.15)
+		(end 1.95 2.15)
+		(stroke
+			(width 0.05)
+			(type solid)
+		)
+		(layer "F.CrtYd")
+	)
+	(fp_line
+		(start 1.95 2.15)
+		(end -1.95 2.15)
+		(stroke
+			(width 0.05)
+			(type solid)
+		)
+		(layer "F.CrtYd")
+	)
+	(fp_line
+		(start -1.95 2.15)
+		(end -1.95 -2.15)
+		(stroke
+			(width 0.05)
+			(type solid)
+		)
+		(layer "F.CrtYd")
+	)
+	(fp_text user "${REFERENCE}"
+		(at 0 0 0)
+		(layer "F.Fab")
+		(effects
+			(font
+				(size 0.5 0.5)
+				(thickness 0.075)
+			)
+		)
+	)
+	(pad "5" smd rect
+		(at 0 -0.395)
+		(size 2.29 1.71)
+		(layers "F.Cu" "F.Mask")
+	)
+	(pad "8" smd rect
+		(at -0.975 -1.575)
+		(size 0.34 0.65)
+		(layers "F.Cu" "F.Mask")
+	)
+	(pad "7" smd rect
+		(at -0.325 -1.575)
+		(size 0.34 0.65)
+		(layers "F.Cu" "F.Mask")
+	)
+	(pad "6" smd rect
+		(at 0.325 -1.575)
+		(size 0.34 0.65)
+		(layers "F.Cu" "F.Mask")
+	)
+	(pad "5" smd rect
+		(at 0.975 -1.575)
+		(size 0.34 0.65)
+		(layers "F.Cu" "F.Mask")
+	)
+	(pad "1" smd rect
+		(at -0.325 1.225)
+		(size 1.64 0.45)
+		(layers "F.Cu" "F.Mask")
+	)
+	(pad "1" smd rect
+		(at -0.975 1.675)
+		(size 0.34 0.45)
+		(layers "F.Cu" "F.Mask")
+	)
+	(pad "2" smd rect
+		(at -0.325 1.675)
+		(size 0.34 0.45)
+		(layers "F.Cu" "F.Mask")
+	)
+	(pad "3" smd rect
+		(at 0.325 1.675)
+		(size 0.34 0.45)
+		(layers "F.Cu" "F.Mask")
+	)
+	(pad "4" smd rect
+		(at 0.975 1.45)
+		(size 0.34 0.9)
+		(layers "F.Cu" "F.Mask")
+	)
+	(pad "" smd roundrect
+		(at -0.975 -1.55)
+		(size 0.24 0.6)
+		(layers "F.Paste")
+		(roundrect_rratio 0.3125)
+	)
+	(pad "" smd roundrect
+		(at -0.325 -1.55)
+		(size 0.24 0.6)
+		(layers "F.Paste")
+		(roundrect_rratio 0.3125)
+	)
+	(pad "" smd roundrect
+		(at 0.325 -1.55)
+		(size 0.24 0.6)
+		(layers "F.Paste")
+		(roundrect_rratio 0.3125)
+	)
+	(pad "" smd roundrect
+		(at 0.975 -1.55)
+		(size 0.24 0.6)
+		(layers "F.Paste")
+		(roundrect_rratio 0.3125)
+	)
+	(pad "" smd roundrect
+		(at -0.975 -0.35)
+		(size 0.24 1.4)
+		(layers "F.Paste")
+		(roundrect_rratio 0.3125)
+	)
+	(pad "" smd roundrect
+		(at 0.975 -0.35)
+		(size 0.24 1.4)
+		(layers "F.Paste")
+		(roundrect_rratio 0.3125)
+	)
+	(pad "" smd roundrect
+		(at 0 -0.35)
+		(size 1.09 1.4)
+		(layers "F.Paste")
+		(roundrect_rratio 0.068807)
+	)
+	(pad "" smd roundrect
+		(at -0.76 1.225)
+		(size 0.668 0.35)
+		(layers "F.Paste")
+		(roundrect_rratio 0.214286)
+	)
+	(pad "" smd roundrect
+		(at 0.11 1.225)
+		(size 0.668 0.35)
+		(layers "F.Paste")
+		(roundrect_rratio 0.214286)
+	)
+	(pad "" smd roundrect
+		(at -0.975 1.7)
+		(size 0.24 0.3)
+		(layers "F.Paste")
+		(roundrect_rratio 0.3125)
+	)
+	(pad "" smd roundrect
+		(at -0.325 1.7)
+		(size 0.24 0.3)
+		(layers "F.Paste")
+		(roundrect_rratio 0.3125)
+	)
+	(pad "" smd roundrect
+		(at 0.325 1.7)
+		(size 0.24 0.3)
+		(layers "F.Paste")
+		(roundrect_rratio 0.3125)
+	)
+	(pad "" smd roundrect
+		(at 0.975 1.5)
+		(size 0.24 0.7)
+		(layers "F.Paste")
+		(roundrect_rratio 0.3125)
+	)
+	(embedded_fonts no)
+)

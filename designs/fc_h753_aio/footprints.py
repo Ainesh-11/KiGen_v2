@@ -1,0 +1,151 @@
+"""Footprints KiCad has none for, from the manufacturers' land patterns.
+
+Run ``python designs/fc_h753_aio/footprints.py`` to write
+``footprints/KiGen_FC.pretty``; the tests fail if the committed files are
+not what this writes.
+
+* BMP390 (LGA-10, 2.0 x 2.0 mm): Bosch BST-BMP390-DS002-07 7.2 says to use
+  the package's bottom-view pads (figure 26) as the land pattern.  Side
+  pads 0.275 x 0.250 mm (6x), top/bottom pads 0.250 x 0.275 mm (4x), 0.100
+  mm from the body edge, 0.5 mm pitch.  The bottom view numbers 1-2 along
+  the top, 3-5 down the right, 6-7 along the bottom, 8-10 up the left; the
+  footprint is that view mirrored left to right (seen from the top), so
+  pin 1's corner is top right, as Bosch's top view shows it.
+* BSZ018N04LS6 (PG-TSDSON-8 FL, 3.3 x 3.3 mm): Infineon's footprint
+  drawing for PG-TSDSON-8-25 (the outline named on the datasheet, figure 1),
+  copper and stencil apertures as dimensioned there.  Drain (5-8) is one
+  copper area at the top with four fingers, source (1-3) three fingers
+  joined by a bar at the bottom left, gate (4) bottom right.  KiGen numbers
+  each piece of copper with its pin, so every symbol pin has a pad; pieces
+  of one terminal touch, and the netlist puts them on one net.  Copper has
+  no paste of its own: the paste is Infineon's 12 apertures.
+"""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent.parent
+sys.path.insert(0, str(ROOT / "src"))
+
+from kigen.footprint_gen import COPPER_NO_PASTE, PASTE_ONLY, FootprintDef, Pad, footprint  # noqa: E402
+
+LIBRARY_NAME = "KiGen_FC"
+LIBRARY_PATH = HERE / "footprints" / f"{LIBRARY_NAME}.pretty"
+
+BMP390_DATASHEET = "https://www.bosch-sensortec.com/media/boschsensortec/downloads/datasheets/bst-bmp390-ds002.pdf"
+TSDSON_FOOTPRINT = ("https://www.infineon.com/assets/row/public/packages/202/footprint_download/"
+                    "infineon-pg-tsdson-8-25-fpd-pdf-footprint-en.pdf")
+
+# -- BMP390 -----------------------------------------------------------------------
+
+BMP390_BODY = 2.0
+BMP390_EDGE = 0.100                  # pad edge to body edge
+BMP390_SIDE_PAD = (0.275, 0.250)     # x, y: pads on the left and right edges
+BMP390_END_PAD = (0.250, 0.275)      # x, y: pads on the top and bottom edges
+BMP390_PITCH = 0.5
+
+
+def bmp390() -> FootprintDef:
+    side_x = BMP390_BODY / 2 - BMP390_EDGE - BMP390_SIDE_PAD[0] / 2   # 0.7625
+    end_y = BMP390_BODY / 2 - BMP390_EDGE - BMP390_END_PAD[1] / 2     # 0.7625
+    p = BMP390_PITCH
+    # Top view (the bottom view mirrored in x).
+    places = {
+        "1": (p / 2, -end_y), "2": (-p / 2, -end_y),
+        "3": (-side_x, -p), "4": (-side_x, 0), "5": (-side_x, p),
+        "6": (-p / 2, end_y), "7": (p / 2, end_y),
+        "8": (side_x, p), "9": (side_x, 0), "10": (side_x, -p),
+    }
+    pads = []
+
+    for number, (x, y) in places.items():
+        w, h = BMP390_SIDE_PAD if abs(x) > abs(y) else BMP390_END_PAD
+        pads.append(Pad(number, x, y, w, h))
+
+    return FootprintDef(
+        name="Bosch_LGA-10_2x2mm_P0.5mm_BMP390",
+        description="Bosch BMP390 LGA-10 2.0x2.0x0.75 mm, land pattern = package pads "
+                    "(BST-BMP390-DS002-07 figure 26, 7.2)",
+        tags="LGA-10 BMP390 BMP388 Bosch",
+        datasheet=BMP390_DATASHEET,
+        body=(BMP390_BODY, BMP390_BODY),
+        pads=pads,
+        # Pads sit 0.1 mm inside the body edge: the courtyard is IPC's
+        # 0.25 mm beyond the 2.05 mm maximum body.
+        courtyard_clearance=0.25 + 0.025,
+    )
+
+
+# -- PG-TSDSON-8 FL (BSZ018N04LS6) ---------------------------------------------------
+
+TSDSON_BODY = 3.3
+PITCH = 0.65
+FINGER_W = 0.34
+OUTER_X = 1.145
+XS = (-1.5 * PITCH, -0.5 * PITCH, 0.5 * PITCH, 1.5 * PITCH)   # pin columns, left to right
+
+
+def _rect(number, x1, y1, x2, y2, layers=COPPER_NO_PASTE, radius=0.0) -> Pad:
+    return Pad(number, round((x1 + x2) / 2, 6), round((y1 + y2) / 2, 6), round(x2 - x1, 6), round(y2 - y1, 6),
+               layers, radius)
+
+
+def tsdson8_fl() -> FootprintDef:
+    w = FINGER_W / 2
+    pads = [
+        # Drain: body from y -1.25 to 0.46, the four 0.65 mm fingers above
+        # it to y -1.9.  Top view: pin 5 opposite the gate, 8 top left.
+        _rect("5", -OUTER_X, -1.25, OUTER_X, 0.46),
+        *(_rect(n, x - w, -1.9, x + w, -1.25) for n, x in zip(("8", "7", "6", "5"), XS)),
+        # Source: a 0.45 mm bar (y 1.0 to 1.45) over three 0.45 mm fingers.
+        _rect("1", -OUTER_X, 1.0, XS[2] + w, 1.45),
+        *(_rect(n, x - w, 1.45, x + w, 1.9) for n, x in zip(("1", "2", "3"), XS[:3])),
+        # Gate.
+        _rect("4", XS[3] - w, 1.0, XS[3] + w, 1.9),
+    ]
+    r = 0.075   # "all undimensioned radii is 0.075 mm"
+
+    def aperture(x, y, width, height):
+        return Pad("", x, y, width, height, PASTE_ONLY, r)
+
+    pads += [aperture(x, -1.55, 0.24, 0.6) for x in XS]                         # drain fingers
+    pads += [aperture(x, -0.35, 0.24, 1.4) for x in (XS[0], XS[3])]             # drain sides
+    pads.append(aperture(0, -0.35, 1.09, 1.4))                                  # drain centre
+    pads += [aperture(-0.76, 1.225, 0.668, 0.35), aperture(0.11, 1.225, 0.668, 0.35)]  # source bar
+    pads += [aperture(x, 1.7, 0.24, 0.3) for x in XS[:3]]                       # source fingers
+    pads.append(aperture(XS[3], 1.5, 0.24, 0.7))                                # gate
+
+    return FootprintDef(
+        name="Infineon_PG-TSDSON-8_FL_3.3x3.3mm_P0.65mm",
+        description="Infineon PG-TSDSON-8 FL (TSDSON-8-25/-26) 3.3x3.3 mm, 0.65 mm pitch, "
+                    "Infineon footprint drawing PG-TSDSON-8-25",
+        tags="TSDSON-8 FL S3O8 Infineon OptiMOS",
+        datasheet=TSDSON_FOOTPRINT,
+        body=(3.4, 3.4),   # D, E maximum
+        pads=pads,
+    )
+
+
+DEFINITIONS = (bmp390, tsdson8_fl)
+
+
+def build() -> dict[str, str]:
+    """File name -> text for every footprint of the library."""
+    return {f"{d.name}.kicad_mod": footprint(d) for d in (make() for make in DEFINITIONS)}
+
+
+def main() -> int:
+    LIBRARY_PATH.mkdir(parents=True, exist_ok=True)
+
+    for name, text in build().items():
+        (LIBRARY_PATH / name).write_text(text, encoding="utf-8")
+
+    print(LIBRARY_PATH)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

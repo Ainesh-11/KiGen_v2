@@ -66,6 +66,8 @@ See `OPEN_ITEMS` in `parts.py`:
 - The shunt part and its layout.
 - The crystal part number.
 - Connector part numbers.
+- Mask expansion and paste for the BMP390 and the MOSFETs at the fab's
+  rules (the footprints leave mask expansion to the board setting).
 
 ## Own symbols (`symbols/KiGen_FC.kicad_sym`)
 
@@ -77,14 +79,35 @@ library differs from the generator's output.
 | Symbol | Drawing | Stacked pins (one net) | Footprint |
 |---|---|---|---|
 | ICM-42688-P | Box. SPI left, interrupts right, VDD/VDDIO top, GND/RESV bottom. | RESV 2, 3, 7, 10, 11. TDK says pin 7 must go to GND and the others may, so all five go to GND. | `Package_LGA:LGA-14_3x2.5mm_P0.5mm_LayoutBorder3x4y`. Same pin order; pad centres at ±1.1625/±0.9125 mm, as TDK's drawing gives. |
-| BMP390 | Box. SPI/I2C left, INT right. | VSS 3, 8, 9 | None yet. KiCad's 2 x 2 mm LGA-10 footprints have 3 pads on the top and bottom edges. The BMP390 has 2 there and 3 on each side. To be made from Bosch's figure 26. |
+| BMP390 | Box. SPI/I2C left, INT right. | VSS 3, 8, 9 | `KiGen_FC:Bosch_LGA-10_2x2mm_P0.5mm_BMP390` (below). KiCad's 2 x 2 mm LGA-10 footprints have 3 pads on the top and bottom edges; the BMP390 has 2 there and 3 on each side. |
 | DRV8328C | Box. PWM inputs left; bootstrap, gate and switch-node pins right, grouped by phase. | GND 28 and thermal pad 29 | `Package_DFN_QFN:WQFN-28-1EP_4x4mm_P0.4mm_EP2.7x2.7mm`. Same pin order and 0.4 mm pitch. Its thermal pad is 2.7 mm square; TI's land is 2.6 mm (the package's pad is 2.6 ± 0.1 mm). |
-| BSZ018N04LS6 | KiCad's N-MOSFET drawing, taken from `Transistor_FET:CSD17581Q3A`, which has the same S S S G / D D D D pins. | S 1-3, D 5-8 | None yet (PG-TSDSON-8 FL). To be made from Infineon's package drawing. |
+| BSZ018N04LS6 | KiCad's N-MOSFET drawing, taken from `Transistor_FET:CSD17581Q3A`, which has the same S S S G / D D D D pins. | S 1-3, D 5-8 | `KiGen_FC:Infineon_PG-TSDSON-8_FL_3.3x3.3mm_P0.65mm` (below). |
 
 The tests check each symbol's pins against its table (number, name, type),
 the exact set of stacked pins, footprint pads against pin numbers, the
 1.27 mm grid, and that pins are at least 2.54 mm apart. kicad-cli loads the
 library, reads the same nets and reports no library violation.
+
+## Own footprints (`footprints/KiGen_FC.pretty`)
+
+`footprints.py` writes them with `kigen.footprint_gen`; regenerate with
+`python designs/fc_h753_aio/footprints.py`. The project's `fp-lib-table`
+adds the library.
+
+| Footprint | Source | Land pattern |
+|---|---|---|
+| `Bosch_LGA-10_2x2mm_P0.5mm_BMP390` | BST-BMP390-DS002-07 7.2: "use the outline dimensions (bottom view) as landing pattern", figure 26 | Side pads 0.275 x 0.250 mm, top/bottom pads 0.250 x 0.275 mm, 0.100 mm inside the body edge, 0.5 mm pitch. The bottom view mirrored: pin 1 top right, as Bosch's top view marks it. Paste 1:1 |
+| `Infineon_PG-TSDSON-8_FL_3.3x3.3mm_P0.65mm` | Infineon footprint drawing PG-TSDSON-8-25 (the datasheet's outline TSDSON-8-25/-26) | Drain: 2.29 x 1.71 mm with four 0.34 x 0.65 mm fingers. Source: a 1.64 x 0.45 mm bar on three 0.34 x 0.45 mm fingers. Gate: 0.34 x 0.9 mm, 0.31 mm from the source. Paste: Infineon's 13 apertures (0.075 mm radius); the copper has none of its own |
+
+Each piece of copper carries its pin's number (drain pieces 5-8, source
+1-3), so every symbol pin has a pad; pieces of one terminal touch.
+
+The tests compare the pads with the drawings (the BMP390 against Bosch's
+bottom view, written out and mirrored in the test), the pad numbers with
+the symbols' pins, and the committed files with the generator. kicad-cli
+loads the library. Its DRC, on a board with both footprints and the
+symbols' nets, finds no violation; with one drain finger moved to another
+net, it reports the short.
 
 ## Schematic
 

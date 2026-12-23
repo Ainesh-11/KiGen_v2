@@ -20,6 +20,15 @@ DESIGN = ROOT / "designs" / "fc_h753_aio"
 SYMBOLS = Path(__file__).parent / "fixtures" / "symbols"
 
 
+def _footprint_table(folder: Path) -> None:
+    """Give kicad-cli (which sees only ``folder``) the KiGen_FC footprints."""
+    shutil.copytree(DESIGN / "footprints" / "KiGen_FC.pretty", folder / "KiGen_FC.pretty", dirs_exist_ok=True)
+    (folder / "fp-lib-table").write_text(
+        '(fp_lib_table\n  (version 7)\n  (lib (name "KiGen_FC")(type "KiCad")(uri "${KIPRJMOD}/KiGen_FC.pretty")'
+        '(options "")(descr ""))\n)\n'
+    )
+
+
 def _load(name: str, file: str):
     if name not in sys.modules:
         spec = importlib.util.spec_from_file_location(name, DESIGN / file)
@@ -234,6 +243,7 @@ def test_kicad_agrees_on_the_esc_channels(libs, tmp_path):
     for name, file in libraries.items():
         shutil.copy(file, tmp_path / f"{name}.kicad_sym")
 
+    _footprint_table(tmp_path)
     (tmp_path / "sym-lib-table").write_text(
         "(sym_lib_table\n  (version 7)\n"
         + "".join(
@@ -382,6 +392,7 @@ def test_kicad_agrees_on_the_power_sheet(libs, tmp_path):
     for name in libraries:
         shutil.copy(SYMBOLS / f"{name}.kicad_sym", tmp_path / f"{name}.kicad_sym")
 
+    _footprint_table(tmp_path)
     (tmp_path / "sym-lib-table").write_text(
         "(sym_lib_table\n  (version 7)\n"
         + "".join(
@@ -518,6 +529,7 @@ def test_kicad_agrees_on_the_mcu_sheet(libs, tmp_path):
     for name in libraries:
         shutil.copy(SYMBOLS / f"{name}.kicad_sym", tmp_path / f"{name}.kicad_sym")
 
+    _footprint_table(tmp_path)
     (tmp_path / "sym-lib-table").write_text(
         "(sym_lib_table\n  (version 7)\n"
         + "".join(
@@ -643,6 +655,7 @@ def test_kicad_agrees_on_the_sensors_sheet(libs, tmp_path):
     for name, folder in libraries.items():
         shutil.copy(folder / f"{name}.kicad_sym", tmp_path / f"{name}.kicad_sym")
 
+    _footprint_table(tmp_path)
     (tmp_path / "sym-lib-table").write_text(
         "(sym_lib_table\n  (version 7)\n"
         + "".join(
@@ -768,6 +781,7 @@ def test_kicad_agrees_on_the_io_sheet(libs, tmp_path):
     for name in ("Device", "power", "Connector_Generic", "Interface_CAN_LIN"):
         shutil.copy(SYMBOLS / f"{name}.kicad_sym", tmp_path / f"{name}.kicad_sym")
 
+    _footprint_table(tmp_path)
     (tmp_path / "sym-lib-table").write_text(
         "(sym_lib_table\n  (version 7)\n"
         + "".join(
@@ -780,7 +794,7 @@ def test_kicad_agrees_on_the_io_sheet(libs, tmp_path):
     assert verification.kicad_checked and verification.ok, verification.problems()
 
     report = json.loads(run_erc_json(path, tmp_path / "erc.json", cli=cli).read_text())
-    assert [v for sheet in report["sheets"] for v in sheet["violations"]] == []
+    assert [(v["type"], v["description"]) for sheet in report["sheets"] for v in sheet["violations"]] == []
 
 
 # -- root sheet: the whole board ---------------------------------------------------------
@@ -881,6 +895,7 @@ def test_kicad_agrees_on_the_committed_board(libs, tmp_path):
     for lib in libraries:
         shutil.copy(lib, path.parent / lib.name)
 
+    _footprint_table(path.parent)
     (path.parent / "sym-lib-table").write_text(
         "(sym_lib_table\n  (version 7)\n"
         + "".join(f'  (lib (name "{lib.stem}")(type "KiCad")(uri "${{KIPRJMOD}}/{lib.name}")(options "")(descr ""))\n'
@@ -905,3 +920,9 @@ def test_committed_library_table_finds_kigen_fc():
     text = (schematic.PROJECT_DIR / "sym-lib-table").read_text()
     uri = text.split('(uri "', 1)[1].split('"', 1)[0]
     assert (schematic.PROJECT_DIR / uri.replace("${KIPRJMOD}/", "")).resolve().is_file()
+
+
+def test_committed_footprint_table_finds_kigen_fc():
+    text = (schematic.PROJECT_DIR / "fp-lib-table").read_text()
+    uri = text.split('(uri "', 1)[1].split('"', 1)[0]
+    assert (schematic.PROJECT_DIR / uri.replace("${KIPRJMOD}/", "")).resolve().is_dir()

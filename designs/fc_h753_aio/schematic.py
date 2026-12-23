@@ -679,8 +679,8 @@ def root(libs: SymbolLibraries) -> Schematic:
 # -- the KiCad project -------------------------------------------------------------------
 
 PROJECT_DIR = HERE / "kicad"
-# KiCad's own libraries come from the user's global table; only KiGen_FC is
-# the project's.
+# KiCad's own libraries come from the user's global tables; only KiGen_FC
+# (symbols and footprints) is the project's.
 SYM_LIB_TABLE = (
     "(sym_lib_table\n  (version 7)\n"
     '  (lib (name "KiGen_FC")(type "KiCad")(uri "${KIPRJMOD}/../symbols/KiGen_FC.kicad_sym")'
@@ -688,13 +688,22 @@ SYM_LIB_TABLE = (
 )
 
 
+FP_LIB_TABLE = (
+    "(fp_lib_table\n  (version 7)\n"
+    '  (lib (name "KiGen_FC")(type "KiCad")(uri "${KIPRJMOD}/../footprints/KiGen_FC.pretty")'
+    '(options "")(descr "KiGen-generated footprints"))\n)\n'
+)
+
+
 def write_project(libs: SymbolLibraries, directory: Path = PROJECT_DIR) -> Path:
     """Write the board's KiCad project (every sheet, the .kicad_pro with its
-    ERC allowances, and the sym-lib-table) and return the root schematic."""
+    ERC allowances, sym-lib-table and fp-lib-table) and return the root
+    schematic."""
     directory = Path(directory)
     directory.mkdir(parents=True, exist_ok=True)
     path = root(libs).save(directory / "fc_h753_aio.kicad_sch", project=True)
     (directory / "sym-lib-table").write_text(SYM_LIB_TABLE, encoding="utf-8")
+    (directory / "fp-lib-table").write_text(FP_LIB_TABLE, encoding="utf-8")
     return path
 
 
