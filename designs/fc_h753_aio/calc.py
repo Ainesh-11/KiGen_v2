@@ -369,3 +369,19 @@ def i2c_max_bus_pf(r_ohm: float) -> float:
 
 def i2c_min_pullup_ohm(vdd: float = 3.3) -> float:
     return (vdd - I2C_VOL_MAX) / (I2C_SINK_MA * 1e-3)
+
+
+# -- root: the shared ESC lines -------------------------------------------------------
+
+# One pull-up to +3V3 on each net the four ESCs share.  nFAULT: TI's
+# SLVSFF3C table 8-1 value; at most 5.5 V and 10 mA (7.3), 0.33 mA here.
+# nSLEEP: high by default so the ESCs run as soon as the FC is powered
+# (their AVDD is off in sleep); the FC drives it low to sleep or to clear a
+# fault (a 1-1.2 us pulse, 6.2).  Telemetry: AM32 drives PB6 open drain
+# (serial_telemetry.c); 10k keeps the line idle high while the ESCs sleep
+# (design choice).  PB4 and PB6 are FT pins (DS13303 table 12), so the
+# pull-ups do not feed a sleeping ESC MCU.
+R_ESC_NFAULT = DRV["r_nfault"]
+R_ESC_NSLEEP = 10e3
+R_ESC_TELEM = 10e3
+ESC_COUNT = 4

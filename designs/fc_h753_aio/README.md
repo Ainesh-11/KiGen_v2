@@ -93,6 +93,31 @@ Built by `schematic.py` with `kigen.writer`; every value comes from
 passive's two nets, and the half bridges on the saved files, and kicad-cli
 must read the same nets with no ERC violation.
 
+The KiCad project is in `kicad/`: open `kicad/fc_h753_aio.kicad_pro`. Its
+`sym-lib-table` adds `KiGen_FC` from `../symbols`; KiCad's own libraries
+come from your global table. The files are generated: change
+`schematic.py` and run `python designs/fc_h753_aio/schematic.py`. A test
+fails if the committed files differ from what the code writes, and
+kicad-cli must find no violation in them other than the three recorded
+exclusions on the sensors sheet.
+
+### Root (`fc_h753_aio.kicad_sch`)
+
+Places every sheet, `esc` four times (`esc1`-`esc4`), and joins the ports
+by name. Each MCU port goes to exactly one sheet, except the shared ESC
+lines, which go to all four channels.
+
+| Net | Connection | Source |
+|---|---|---|
+| DSHOT1-4 | TIM1 CH1-4 (PE9, PE11, PE13, PE14) to channel n's AM32 input PB4 | PX4 output order; AM32 `targets.h` |
+| ESC_TELEM | Four AM32 PB6 (open drain) to UART7 RX (PE7), 10k to +3V3 so it idles high while the ESCs sleep | AM32 `serial_telemetry.c`; design choice |
+| ESC_NSLEEP | Four DRV8328 nSLEEP to PE12, 10k to +3V3: the ESCs wake with the FC; a 1-1.2 us low pulse clears a latched fault | SLVSFF3C 6.2, 8.4.1 |
+| ESC_NFAULT | Four DRV8328 nFAULT (open drain) to PB0 (EXTI), 10k to +3V3 | SLVSFF3C table 8-1 |
+| CURRENT | INA181 output to PC1 (ADC1_INP11) | power sheet |
+
+The G051's PB4 and PB6 are FT pins (DS13303 table 12): the FC's 3.3 V
+pull-ups do not feed a sleeping ESC MCU through its clamp diodes.
+
 ### ESC channel (`esc`, placed four times)
 
 | Function | Connection | Source |

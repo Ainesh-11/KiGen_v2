@@ -781,3 +781,127 @@ def test_kicad_agrees_on_the_io_sheet(libs, tmp_path):
 
     report = json.loads(run_erc_json(path, tmp_path / "erc.json", cli=cli).read_text())
     assert [v for sheet in report["sheets"] for v in sheet["violations"]] == []
+
+
+# -- root sheet: the whole board ---------------------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def board(libs, tmp_path_factory):
+    root = schematic.root(libs)
+    path = root.save(tmp_path_factory.mktemp("board") / "fc_h753_aio.kicad_sch")
+    return root, analyze_connectivity(path)
+
+
+def test_board_verifies(board):
+    root, _ = board
+    verification = root.verify()
+
+    assert verification.ok, verification.problems()
+    assert not verification.erc_warnings
+    # Only the sensors sheet's three datasheet connections.
+    assert len(verification.erc_allowed) == 3
+
+
+def test_every_mcu_port_has_one_partner_sheet():
+    """Each MCU port goes to exactly one sheet, the four ESC lines to the
+    channels (DSHOTn one each, the shared lines to all four)."""
+    partners = {net: [] for net in schematic.MCU_PORTS}
+
+    for name, ports in (("sensors", schematic.SENSOR_PORTS), ("io", schematic.IO_PORTS),
+                        ("power", {"CURRENT": "output"})):
+        for net in ports:
+            partners[net].append(name)
+
+    for net in ("ESC_TELEM", "ESC_NSLEEP", "ESC_NFAULT") + tuple(f"DSHOT{i}" for i in range(1, 5)):
+        partners[net].append("esc")
+
+    assert {net: len(names) for net, names in partners.items() if len(names) != 1} == {}
+
+
+def test_dshot_n_drives_esc_n(board):
+    """DShot output n (TIM1 CHn) reaches the AM32 input (PB4) of channel n only."""
+    root, result = board
+    h753 = next(ref for ref, part in _parts_of(root, "/mcu/").items() if part.value == fc.PARTS["mcu"].mpn)
+
+    for index in range(1, calc.ESC_COUNT + 1):
+        nodes = _nodes(result, f"/DSHOT{index}")
+        number = fc.H753_PINS[f"DSHOT{index}"][0]
+        assert (h753, number) in nodes
+
+        for other in range(1, calc.ESC_COUNT + 1):
+            g051 = next(ref for ref, part in _parts_of(root, f"/esc{other}/").items()
+                        if part.value == fc.PARTS["esc_mcu"].mpn)
+            assert any(ref == g051 for ref, _ in nodes) == (other == index), (index, other)
+
+
+def test_shared_esc_lines_join_all_four_and_are_pulled_up(board):
+    root, result = board
+    values = {ref: part.value for ref, part in _parts_of(root, "/").items()}
+    drivers = {ref for i in range(1, 5) for ref, part in _parts_of(root, f"/esc{i}/").items()
+               if part.value == fc.PARTS["gate_driver"].mpn}
+    g051s = {ref for i in range(1, 5) for ref, part in _parts_of(root, f"/esc{i}/").items()
+             if part.value == fc.PARTS["esc_mcu"].mpn}
+    assert len(drivers) == len(g051s) == 4
+
+    for net, members, ohms in (("/ESC_NSLEEP", drivers, calc.R_ESC_NSLEEP),
+                               ("/ESC_NFAULT", drivers, calc.R_ESC_NFAULT),
+                               ("/ESC_TELEM", g051s, calc.R_ESC_TELEM)):
+        assert members <= {ref for ref, _ in _nodes(result, net)}, net
+        assert _passives_between(result, values, "+3V3", net) == [schematic._ohms(ohms)], net
+
+
+def test_committed_project_is_what_the_code_builds(libs, tmp_path):
+    """designs/fc_h753_aio/kicad holds exactly what write_project writes."""
+    schematic.write_project(libs, tmp_path)
+    built = sorted(p.name for p in tmp_path.iterdir())
+    committed = sorted(p.name for p in schematic.PROJECT_DIR.iterdir())
+
+    assert built == committed
+
+    for name in built:
+        assert (tmp_path / name).read_bytes() == (schematic.PROJECT_DIR / name).read_bytes(), (
+            f"{name} is stale: run python designs/fc_h753_aio/schematic.py")
+
+
+@pytest.mark.kicad
+def test_kicad_agrees_on_the_committed_board(libs, tmp_path):
+    """kicad-cli on the project as committed: no violation except the three
+    recorded exclusions, and its netlist matches KiGen's."""
+    from kigen.kicad_cli import run_erc_json
+    from test_writer import _kicad_cli
+
+    cli = _kicad_cli()
+    shutil.copytree(DESIGN / "kicad", tmp_path / "kicad")
+    path = tmp_path / "kicad" / "fc_h753_aio.kicad_sch"
+    # kicad-cli sees only the project folder (in docker): put the libraries
+    # there, KiCad's by the names of the user's global table.
+    libraries = sorted(SYMBOLS.glob("*.kicad_sym")) + [DESIGN / "symbols" / "KiGen_FC.kicad_sym"]
+
+    for lib in libraries:
+        shutil.copy(lib, path.parent / lib.name)
+
+    (path.parent / "sym-lib-table").write_text(
+        "(sym_lib_table\n  (version 7)\n"
+        + "".join(f'  (lib (name "{lib.stem}")(type "KiCad")(uri "${{KIPRJMOD}}/{lib.name}")(options "")(descr ""))\n'
+                  for lib in libraries)
+        + ")\n"
+    )
+
+    report = json.loads(run_erc_json(path, tmp_path / "erc.json", cli=cli).read_text())
+    violations = [v for sheet in report["sheets"] for v in sheet["violations"]]
+    assert [v["type"] for v in violations if not v.get("excluded")] == []
+    assert len(violations) == 3
+    assert all(v["comment"].startswith("KiGen: ") for v in violations)
+
+    # KiCad's netlist of the whole board matches KiGen's, per instance.
+    root = schematic.root(libs)
+    assert root.save(path, project=True).read_bytes() == (DESIGN / "kicad" / path.name).read_bytes()
+    verification = root.verify(kicad=True, cli=cli)
+    assert verification.kicad_checked and verification.ok, verification.problems()
+
+
+def test_committed_library_table_finds_kigen_fc():
+    text = (schematic.PROJECT_DIR / "sym-lib-table").read_text()
+    uri = text.split('(uri "', 1)[1].split('"', 1)[0]
+    assert (schematic.PROJECT_DIR / uri.replace("${KIPRJMOD}/", "")).resolve().is_file()

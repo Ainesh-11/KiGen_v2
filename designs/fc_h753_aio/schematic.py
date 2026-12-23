@@ -15,6 +15,8 @@ Sheets:
   low-noise +3V3S rail.
 * ``io``: the CAN transceiver and the GPS, CAN, RC receiver and VTX
   connectors.
+* ``root``: places every sheet, the four ESC channels among them, and
+  joins their ports; pull-ups on the lines the ESCs share.
 * ``power``: battery input (TVS, bulk capacitor, current shunt), the 5 V
   and 9 V bucks, the USB/5 V power mux, the 3.3 V buck and the sensors'
   3.3 V LDO.
@@ -632,3 +634,75 @@ def io(libs: SymbolLibraries) -> Schematic:
             sch.connect(net, header[index])
 
     return sch
+
+
+# -- root ------------------------------------------------------------------------------
+
+ROOT_POWER_NETS = ("GND", "+BATT", "+5V", "+9V", "+3V3", "VBUS", SENSOR_RAIL)
+
+
+def root(libs: SymbolLibraries) -> Schematic:
+    """The whole board: every sheet placed and their ports joined by name."""
+    sch = Schematic("fc_h753_aio", libs, paper="A3", title="STM32H753 flight controller with 4-in-1 ESC")
+
+    for net in ROOT_POWER_NETS:
+        sch.power_net(net)
+
+    power_block = sch.add_sheet(power(libs), "power")
+    mcu_block = sch.add_sheet(mcu(libs), "mcu")
+    sensors_block = sch.add_sheet(sensors(libs), "sensors")
+    io_block = sch.add_sheet(io(libs), "io")
+    channel = esc_channel(libs)
+    escs = [sch.add_sheet(channel, f"esc{i}") for i in range(1, calc.ESC_COUNT + 1)]
+
+    sch.connect("CURRENT", mcu_block["CURRENT"], power_block["CURRENT"])
+
+    for net in SENSOR_PORTS:
+        sch.connect(net, mcu_block[net], sensors_block[net])
+
+    for net in IO_PORTS:
+        sch.connect(net, mcu_block[net], io_block[net])
+
+    # Motor n on DShot n (PX4 maps outputs 1-4 to TIM1 CH1-4 in order).
+    for index, block in enumerate(escs, start=1):
+        sch.connect(f"DSHOT{index}", mcu_block[f"DSHOT{index}"], block["DSHOT"])
+
+    sch.connect("ESC_TELEM", mcu_block["ESC_TELEM"], *(block["TELEM"] for block in escs))
+    sch.connect("ESC_NSLEEP", mcu_block["ESC_NSLEEP"], *(block["NSLEEP"] for block in escs))
+    sch.connect("ESC_NFAULT", mcu_block["ESC_NFAULT"], *(block["NFAULT"] for block in escs))
+    resistor(sch, calc.R_ESC_TELEM, "+3V3", "ESC_TELEM")
+    resistor(sch, calc.R_ESC_NSLEEP, "+3V3", "ESC_NSLEEP")
+    resistor(sch, calc.R_ESC_NFAULT, "+3V3", "ESC_NFAULT")
+    return sch
+
+
+# -- the KiCad project -------------------------------------------------------------------
+
+PROJECT_DIR = HERE / "kicad"
+# KiCad's own libraries come from the user's global table; only KiGen_FC is
+# the project's.
+SYM_LIB_TABLE = (
+    "(sym_lib_table\n  (version 7)\n"
+    '  (lib (name "KiGen_FC")(type "KiCad")(uri "${KIPRJMOD}/../symbols/KiGen_FC.kicad_sym")'
+    '(options "")(descr "KiGen-generated symbols"))\n)\n'
+)
+
+
+def write_project(libs: SymbolLibraries, directory: Path = PROJECT_DIR) -> Path:
+    """Write the board's KiCad project (every sheet, the .kicad_pro with its
+    ERC allowances, and the sym-lib-table) and return the root schematic."""
+    directory = Path(directory)
+    directory.mkdir(parents=True, exist_ok=True)
+    path = root(libs).save(directory / "fc_h753_aio.kicad_sch", project=True)
+    (directory / "sym-lib-table").write_text(SYM_LIB_TABLE, encoding="utf-8")
+    return path
+
+
+def main() -> int:
+    libs = SymbolLibraries(ROOT / "tests" / "fixtures" / "symbols", HERE / "symbols")
+    print(write_project(libs))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
