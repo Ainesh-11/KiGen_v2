@@ -15,6 +15,8 @@ FIXTURES = Path(__file__).parent / "fixtures" / "pcb"
 FOOTPRINTS = ROOT / "designs" / "fc_h753_aio" / "footprints"
 LIBRARIES = {p.stem: p for p in (FOOTPRINTS / "kicad9").glob("*.pretty")}
 LIBRARIES["KiGen_FC"] = FOOTPRINTS / "KiGen_FC.pretty"
+# Footprints the design no longer uses but the pcbnew cases keep (THT).
+LIBRARIES["Capacitor_THT"] = Path(__file__).parent / "fixtures" / "footprints" / "Capacitor_THT.pretty"
 CASES = json.loads((FIXTURES / "pcbnew_placements.json").read_text())
 
 

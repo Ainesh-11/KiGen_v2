@@ -41,6 +41,7 @@ def _load(name: str, file: str):
 
 fc = _load("fc_parts", "parts.py")
 calc = _load("fc_calc", "calc.py")
+footprints = _load("fc_footprints", "footprints.py")
 schematic = _load("fc_schematic", "schematic.py")
 
 
@@ -266,11 +267,14 @@ def test_kicad_agrees_on_the_esc_channels(libs, tmp_path):
 
 
 def _power_bench(libs) -> Schematic:
+    """The FC board's power sheet and the ESC board's battery sheet, joined
+    as the stack joins them."""
     root = Schematic("power_bench", libs)
     root.power_net("GND")
     j = root.place("Connector_Generic:Conn_01x02", "J10", "ADC")
-    block = root.add_sheet(schematic.power(libs), "power")
-    root.connect("CURRENT", j[1], block["CURRENT"])
+    root.add_sheet(schematic.power(libs), "power")
+    battery = root.add_sheet(schematic.battery(libs), "battery")
+    root.connect("CURRENT", j[1], battery["CURRENT"])
     root.connect("GND", j[2])
     return root
 
@@ -345,30 +349,34 @@ def test_buck_connections(power_bench, name):
 
 def test_battery_input_and_current_sense(power_bench):
     root, result = power_bench
-    values = {ref: part.value for ref, part in _parts_of(root, "/power/").items()}
+    battery = _parts_of(root, "/battery/")
+    values = {ref: part.value for ref, part in {**_parts_of(root, "/power/"), **battery}.items()}
 
     def between(a, b):
         return _passives_between(result, values, a, b)
 
     # Shunt: current terminals GND (1) and BAT_N (4), sense 2 at the GND end.
     shunt = next(ref for ref, value in values.items() if value == schematic._ohms(calc.R_SHUNT))
-    part = _parts_of(root, "/power/")[shunt]
+    part = battery[shunt]
     assert part.fields["MPN"] == fc.PARTS["shunt"].mpn
-    assert (shunt, "1") in _nodes(result, "GND") and (shunt, "4") in _nodes(result, "/power/BAT_N")
-    assert (shunt, "2") in _nodes(result, "/power/ISNS_P") and (shunt, "3") in _nodes(result, "/power/ISNS_N")
+    assert (shunt, "1") in _nodes(result, "GND") and (shunt, "4") in _nodes(result, "/battery/BAT_N")
+    assert (shunt, "2") in _nodes(result, "/battery/ISNS_P") and (shunt, "3") in _nodes(result, "/battery/ISNS_N")
 
     # INA181: + on the GND end, so discharge reads positive; REF grounded.
     amp = next(ref for ref, value in values.items() if value.startswith("INA181"))
-    assert (amp, "3") in _nodes(result, "/power/ISNS_P") and (amp, "4") in _nodes(result, "/power/ISNS_N")
+    assert (amp, "3") in _nodes(result, "/battery/ISNS_P") and (amp, "4") in _nodes(result, "/battery/ISNS_N")
     assert {(amp, "2"), (amp, "5")} <= _nodes(result, "GND")
     assert (amp, "1") in _nodes(result, "/CURRENT")
 
     # TVS and bulk capacitor across the board's supply, not the shunt.
     tvs = next(ref for ref, value in values.items() if value.startswith("TVS2700"))
     assert (tvs, "4") in _nodes(result, "+BATT") and (tvs, "1") in _nodes(result, "GND")
-    assert "1000u" in between("+BATT", "GND")
-    bulk = next(ref for ref, value in values.items() if value == "1000u")
-    assert _parts_of(root, "/power/")[bulk].fields["MPN"] == fc.PARTS["bulk_cap"].mpn
+    # The bulk capacitor is on its leads, off the PCB: in the BOM, out of
+    # the netlist (KiCad leaves off-board symbols out).
+    bulk = next(ref for ref, part in battery.items() if part.value == "1000u")
+    assert battery[bulk].fields["MPN"] == fc.PARTS["bulk_cap"].mpn
+    assert not battery[bulk].on_board and battery[bulk].in_bom
+    assert "1000u" not in between("+BATT", "GND")
 
     # The power mux: buck on VIN1 (priority, MODE to VIN1), VBUS on VIN2.
     mux = next(ref for ref, value in values.items() if value.startswith("TPS2116"))
@@ -896,8 +904,8 @@ def test_shared_esc_lines_join_all_four_and_are_pulled_up(board):
 def test_committed_project_is_what_the_code_builds(libs, tmp_path):
     """designs/fc_h753_aio/kicad holds exactly what write_project writes."""
     schematic.write_project(libs, tmp_path)
-    built = sorted(p.name for p in tmp_path.iterdir())
-    committed = sorted(p.name for p in schematic.PROJECT_DIR.iterdir())
+    built = sorted(str(p.relative_to(tmp_path)) for p in tmp_path.rglob("*") if p.is_file())
+    committed = sorted(str(p.relative_to(schematic.PROJECT_DIR)) for p in schematic.PROJECT_DIR.rglob("*") if p.is_file())
 
     assert built == committed
 
@@ -906,16 +914,22 @@ def test_committed_project_is_what_the_code_builds(libs, tmp_path):
             f"{name} is stale: run python designs/fc_h753_aio/schematic.py")
 
 
+# Recorded ERC exclusions per board: the sensors sheet's three on the FC.
+EXCLUSIONS = {"fc_h753": 3, "esc_4in1": 0}
+
+
 @pytest.mark.kicad
-def test_kicad_agrees_on_the_committed_board(libs, tmp_path):
-    """kicad-cli on the project as committed: no violation except the three
+@pytest.mark.parametrize("name", sorted(schematic.PROJECTS))
+def test_kicad_agrees_on_the_committed_board(libs, tmp_path, name):
+    """kicad-cli on each project as committed: no violation except the
     recorded exclusions, and its netlist matches KiGen's."""
     from kigen.kicad_cli import run_erc_json
     from test_writer import _kicad_cli
 
     cli = _kicad_cli()
-    shutil.copytree(DESIGN / "kicad", tmp_path / "kicad")
-    path = tmp_path / "kicad" / "fc_h753_aio.kicad_sch"
+    folder, build = schematic.PROJECTS[name]
+    shutil.copytree(DESIGN / "kicad" / folder, tmp_path / folder)
+    path = tmp_path / folder / f"{name}.kicad_sch"
     # kicad-cli sees only the project folder (in docker): put the libraries
     # there, KiCad's by the names of the user's global table.
     libraries = sorted(SYMBOLS.glob("*.kicad_sym")) + [DESIGN / "symbols" / "KiGen_FC.kicad_sym"]
@@ -934,26 +948,90 @@ def test_kicad_agrees_on_the_committed_board(libs, tmp_path):
     report = json.loads(run_erc_json(path, tmp_path / "erc.json", cli=cli).read_text())
     violations = [v for sheet in report["sheets"] for v in sheet["violations"]]
     assert [v["type"] for v in violations if not v.get("excluded")] == []
-    assert len(violations) == 3
+    assert len(violations) == EXCLUSIONS[name]
     assert all(v["comment"].startswith("KiGen: ") for v in violations)
 
-    # KiCad's netlist of the whole board matches KiGen's, per instance.
-    root = schematic.root(libs)
-    assert root.save(path, project=True).read_bytes() == (DESIGN / "kicad" / path.name).read_bytes()
+    # KiCad's netlist of the board matches KiGen's, per instance.
+    root = build(libs)
+    assert root.save(path, project=True).read_bytes() == (DESIGN / "kicad" / folder / path.name).read_bytes()
     verification = root.verify(kicad=True, cli=cli)
     assert verification.kicad_checked and verification.ok, verification.problems()
 
 
-def test_committed_library_table_finds_kigen_fc():
-    text = (schematic.PROJECT_DIR / "sym-lib-table").read_text()
-    uri = text.split('(uri "', 1)[1].split('"', 1)[0]
-    assert (schematic.PROJECT_DIR / uri.replace("${KIPRJMOD}/", "")).resolve().is_file()
+@pytest.mark.parametrize("folder", sorted(f for f, _ in schematic.PROJECTS.values()))
+def test_committed_library_tables_find_kigen_libraries(folder):
+    project = schematic.PROJECT_DIR / folder
+    for table, check in (("sym-lib-table", Path.is_file), ("fp-lib-table", Path.is_dir)):
+        text = (project / table).read_text()
+        uris = [part.split('"', 1)[0] for part in text.split('(uri "')[1:]]
+        assert uris
+        for uri in uris:
+            assert check((project / uri.replace("${KIPRJMOD}/", "")).resolve()), (table, uri)
 
 
-def test_committed_footprint_table_finds_kigen_fc():
-    text = (schematic.PROJECT_DIR / "fp-lib-table").read_text()
-    uri = text.split('(uri "', 1)[1].split('"', 1)[0]
-    assert (schematic.PROJECT_DIR / uri.replace("${KIPRJMOD}/", "")).resolve().is_dir()
+# -- the stack: two boards, one system -------------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def boards(libs, tmp_path_factory):
+    """Each board's root, saved and analysed."""
+    built = {}
+    for name, (folder, build) in schematic.PROJECTS.items():
+        root = build(libs)
+        path = root.save(tmp_path_factory.mktemp(folder) / f"{name}.kicad_sch")
+        built[name] = (root, analyze_connectivity(path))
+    return built
+
+
+def _stack_nets(root, result, value):
+    """{pin: net} of the stack part with ``value`` on a board's root sheet."""
+    refs = [ref for ref, part in _parts_of(root, "/").items() if part.value == value]
+    assert len(refs) == 1, (value, refs)
+    found = {}
+    for net in result.nets:
+        for pin in net.pins:
+            if pin.reference == refs[0]:
+                found[pin.shown_number] = net.name
+    return found
+
+
+def test_both_boards_verify(boards):
+    for name, (root, _) in boards.items():
+        verification = root.verify()
+        assert verification.ok, (name, verification.problems())
+        assert not verification.erc_warnings, name
+        assert len(verification.erc_allowed) == EXCLUSIONS[name]
+
+
+@pytest.mark.parametrize("value, pinout", [("STACK", schematic.STACK_PINOUT), ("STACK_BATT", schematic.STACK_POWER)])
+def test_stack_connectors_carry_the_same_nets_pin_for_pin(boards, value, pinout):
+    """The cable joins pin n to pin n: each pin is the same net on both
+    boards (root nets are /NAME; power nets are global)."""
+    expected = {str(pin): (net if net in ("GND", "+3V3", "+BATT") else f"/{net}")
+                for pin, net in enumerate(pinout, start=1)}
+    for name, (root, result) in boards.items():
+        assert _stack_nets(root, result, value) == expected, name
+
+
+def test_every_signal_between_the_boards_crosses_the_stack():
+    """A net named on both boards' roots is on the stack connector or the
+    battery pair: nothing else joins the boards."""
+    fc_ports = set(schematic.MCU_PORTS) - set(schematic.SENSOR_PORTS) - set(schematic.IO_PORTS)
+    assert fc_ports == set(schematic.STACK_PINOUT) - {"GND", "+3V3"}
+    assert set(schematic.STACK_POWER) | {"+3V3"} >= set(schematic.ESC_ROOT_POWER_NETS)
+
+
+def test_stack_contacts_and_battery_pair_carry_their_currents():
+    """The SH contacts carry signals only; the FC's battery current (all
+    its rails at full load, empty 3S) goes on the 20 AWG pair, which a
+    single SH contact could not carry."""
+    amps = calc.fc_battery_current_a()
+    assert amps > calc.SH_CONTACT_A * schematic.STACK_PINOUT.count("+BATT") + 1
+    assert "+BATT" not in schematic.STACK_PINOUT
+    assert amps < calc.AWG20_A_MAX
+    assert fc.PARTS["stack"].ratings["contact_a"] == calc.SH_CONTACT_A
+    assert fc.PARTS["stack"].ratings["v_max"] >= 3.3
+    assert footprints.WIRE_AWG["stack"] == calc.STACK_POWER_AWG
 
 
 def _footprint_pads(names: set[str]) -> dict[str, set[str]]:
@@ -994,15 +1072,15 @@ def _footprint_pads(names: set[str]) -> dict[str, set[str]]:
 
 
 @pytest.mark.kicad
-def test_every_pin_has_a_pad_in_its_kicad9_footprint(board):
+def test_every_pin_has_a_pad_in_its_kicad9_footprint(boards):
     """Every placed symbol has a footprint, and every pin of it a pad of the
     same number: a pin without one is a net Pcbnew cannot connect."""
-    root, _ = board
     pins: dict[tuple[str, str], set[str]] = {}
+    designs = [design for root, _ in boards.values() for design, _instance in root._hierarchy()]
 
-    for design, _instance in root._hierarchy():
+    for design in designs:
         for part in design.parts:
-            if part.lib_id.startswith("power:") or part.lib_id.startswith("KiGen:"):
+            if part.lib_id.startswith("power:") or part.lib_id.startswith("KiGen:") or not part.on_board:
                 continue
             if not part.footprint:
                 assert part.value in fc.FOOTPRINT_OPEN, f"{part.lib_id} ({part.value}) has no footprint"

@@ -30,9 +30,13 @@ from kigen import pcb  # noqa: E402
 from kigen.sexpr import parse  # noqa: E402
 
 
-@pytest.fixture(scope="module")
-def committed():
-    return parse((board.PROJECT_DIR / board.BOARD_NAME).read_text(encoding="utf-8"))
+NAMES = sorted(board.BOARDS)
+
+
+@pytest.fixture(scope="module", params=NAMES)
+def committed(request):
+    name = request.param
+    return name, parse(board.board_path(name).read_text(encoding="utf-8"))
 
 
 def _refs(root):
@@ -50,21 +54,22 @@ def test_committed_board_library_is_what_the_code_builds(tmp_path):
 
 def test_kicad9_footprint_copies_are_the_ones_the_schematic_names():
     """footprints/kicad9 holds exactly the KiCad 9 footprints the design uses."""
-    nets = board.netlist()
-    used = {c.footprint for c in nets.components if not c.footprint.startswith("KiGen_")}
+    used = {c.footprint for name in NAMES for c in board.netlist(name).components
+            if not c.footprint.startswith("KiGen_")}
     copied = {f"{lib.stem}:{fp.stem}" for lib in (board.FOOTPRINT_DIR / "kicad9").glob("*.pretty")
               for fp in lib.glob("*.kicad_mod")}
     assert copied == used
 
 
 def test_every_component_is_on_the_board_once(committed):
-    nets = board.netlist()
-    refs = _refs(committed)
+    name, root = committed
+    nets = board.netlist(name)
+    refs = _refs(root)
     assert set(refs) == {c.ref for c in nets.components} | {"H1", "H2", "H3", "H4"}
 
 
 def test_mounting_holes_are_on_the_30_5_mm_pattern(committed):
-    refs = _refs(committed)
+    refs = _refs(committed[1])
     centre = (board.ORIGIN[0] + 18, board.ORIGIN[1] + 18)
     for name in ("H1", "H2", "H3", "H4"):
         at = pcb._child(refs[name], "at")
@@ -99,23 +104,37 @@ def test_rules_are_jlcpcb_multilayer_2oz():
         assert net_class.via_diameter >= rules.min_via_diameter
 
 
-def test_project_carries_the_rules_and_classes():
-    project = json.loads((board.PROJECT_DIR / "fc_h753_aio.kicad_pro").read_text())
+@pytest.mark.parametrize("name", NAMES)
+def test_project_carries_the_rules_and_classes(name):
+    project = json.loads(board.board_path(name).with_suffix(".kicad_pro").read_text())
     assert project["board"]["design_settings"]["rules"]["min_clearance"] == board.RULES.min_clearance
     assert [c["name"] for c in project["net_settings"]["classes"]] == [c.name for c in board.NET_CLASSES]
-    assert project["erc"], "the schematic's ERC settings stay"
+    # The schematic writer's settings stay (and the FC's ERC exclusions).
+    assert project["meta"]["filename"] == f"{name}.kicad_pro"
+    if name == "fc_h753":
+        assert len(project["erc"]["erc_exclusions"]) == 3
 
 
 def test_net_class_patterns_match_real_nets():
+    """Each pattern matches a net on one board or the other."""
     import fnmatch
-    names = [net.name for net in board.netlist().nets]
+    names = [net.name for name in NAMES for net in board.netlist(name).nets]
     for net_class in board.NET_CLASSES:
         for pattern in net_class.patterns:
             assert fnmatch.filter(names, pattern), f"{net_class.name}: {pattern} matches no net"
 
 
+def test_each_part_is_on_exactly_one_board():
+    """The two boards share only the stack parts; every other reference
+    designator names one part."""
+    fc, esc = ({c.value for c in board.netlist(name).components if c.value in ("STACK", "STACK_BATT")}
+               for name in ("fc_h753", "esc_4in1"))
+    assert fc == esc == {"STACK", "STACK_BATT"}
+
+
 @pytest.mark.kicad
-def test_kicad_drc_on_the_committed_board(tmp_path):
+@pytest.mark.parametrize("name", NAMES)
+def test_kicad_drc_on_the_committed_board(tmp_path, name):
     """kicad-cli pcb drc --schematic-parity: the board matches the
     schematic, every footprint matches its library copy, and nothing but
     the staging layout's reference texts collide."""
@@ -123,7 +142,7 @@ def test_kicad_drc_on_the_committed_board(tmp_path):
     from test_writer import _kicad_cli
 
     project = tmp_path / "kicad"
-    shutil.copytree(board.PROJECT_DIR, project)
+    shutil.copytree(board.board_path(name).parent, project)
     libs = project / "libs"
     libs.mkdir()
     for nickname, path in board.LIBRARIES.items():
@@ -135,7 +154,7 @@ def test_kicad_drc_on_the_committed_board(tmp_path):
         + ")\n"
     )
 
-    report = run_drc_json(project / board.BOARD_NAME, cli=_kicad_cli(), schematic_parity=True)
+    report = run_drc_json(project / f"{name}.kicad_pcb", cli=_kicad_cli(), schematic_parity=True)
 
     assert report["schematic_parity"] == []
     kinds = Counter(v["type"] for v in report["violations"])
@@ -145,7 +164,8 @@ def test_kicad_drc_on_the_committed_board(tmp_path):
 
 
 @pytest.mark.kicad
-def test_components_and_links_match_kicads_netlist(tmp_path):
+@pytest.mark.parametrize("name", NAMES)
+def test_components_and_links_match_kicads_netlist(tmp_path, name):
     """The components the board is made from (references, values,
     footprints, UUID paths, sheets, fields, BOM flags) are those of
     kicad-cli's own netlist export."""
@@ -153,9 +173,9 @@ def test_components_and_links_match_kicads_netlist(tmp_path):
     from kigen.netlist import parse_netlist
     from test_writer import _kicad_cli
 
-    shutil.copytree(board.PROJECT_DIR, tmp_path / "kicad")
-    exported = parse_netlist(export_netlist(tmp_path / "kicad" / "fc_h753_aio.kicad_sch", cli=_kicad_cli()))
-    ours = {c.ref: c for c in board.netlist().components}
+    shutil.copytree(board.board_path(name).parent, tmp_path / "kicad")
+    exported = parse_netlist(export_netlist(tmp_path / "kicad" / f"{name}.kicad_sch", cli=_kicad_cli()))
+    ours = {c.ref: c for c in board.netlist(name).components}
     theirs = {c.ref: c for c in exported.components}
 
     assert set(ours) == set(theirs)

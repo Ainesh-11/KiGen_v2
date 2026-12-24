@@ -5,21 +5,22 @@ drives them (``parts.AM32_G0_A``), part pins to datasheet pin tables, and
 component values to ``calc.py``.  The tests verify the result with KiGen and
 with kicad-cli.
 
-Sheets:
+Two boards on the 30.5 mm stack pattern, two KiCad projects:
 
-* ``esc``: one ESC channel (STM32G051 running AM32, DRV8328C, six MOSFETs),
-  placed four times.
-* ``mcu``: the STM32H753 with its supplies, crystal, USB-C, microSD, SWD,
-  status LEDs and battery voltage sense; the buses leave it as ports.
-* ``sensors``: ICM-42688-P and BMI088 on SPI, BMP390 on I2C, all from the
-  low-noise +3V3S rail.
-* ``io``: the CAN transceiver and the GPS, CAN, RC receiver and VTX
-  connectors.
-* ``root``: places every sheet, the four ESC channels among them, and
-  joins their ports; pull-ups on the lines the ESCs share.
-* ``power``: battery input (TVS, bulk capacitor, current shunt), the 5 V
-  and 9 V bucks, the USB/5 V power mux, the 3.3 V buck and the sensors'
-  3.3 V LDO.
+* ``esc_4in1`` (ESC board): ``battery`` (battery pads, TVS, the bulk
+  capacitor on its leads, current shunt and amplifier) and ``esc`` four
+  times (STM32G051 running AM32, DRV8328C, six MOSFETs).
+* ``fc_h753`` (FC board): ``power`` (5 V and 9 V bucks, USB/5 V power
+  mux, 3.3 V buck, the sensors' LDO), ``mcu`` (STM32H753, crystal, USB-C,
+  microSD, debug port, LEDs, battery voltage sense; buses leave as
+  ports), ``sensors`` (ICM-42688-P and BMI088 on SPI, BMP390 on I2C),
+  ``io`` (CAN transceiver, GPS, CAN, RC and VTX connectors), and the
+  pull-ups on the lines the ESCs share.
+
+Each board carries the same stack connector (``STACK_PINOUT``) and the
+battery pair (``STACK_POWER``).  ``root`` is the whole system as one
+schematic, both boards' sheets joined by net name, so the tests can
+check connections that cross the stack; it is not written to disk.
 """
 
 from __future__ import annotations
@@ -295,10 +296,11 @@ def _buck(sch: Schematic, rail) -> None:
     sch.power_flag(rail.name)
 
 
-def power(libs: SymbolLibraries) -> Schematic:
-    sch = Schematic("power", libs, paper="A3", title="Power: battery input, current sense, 5 V / 9 V / 3.3 V")
+def battery(libs: SymbolLibraries) -> Schematic:
+    """ESC board: battery input, protection and current sense."""
+    sch = Schematic("battery", libs, paper="A4", title="Battery input: TVS, bulk capacitor, current sense")
 
-    for net in ("GND", "+BATT", "+5V", "+9V", "+3V3", "VBUS", SENSOR_RAIL):
+    for net in ("GND", "+BATT", "+3V3"):
         sch.power_net(net)
 
     sch.port("CURRENT", "output")
@@ -308,17 +310,20 @@ def power(libs: SymbolLibraries) -> Schematic:
     # sits in the return between the board's GND and the pack's negative
     # pad.  TVS and bulk capacitor are on the board side, where the ESCs'
     # ripple current flows without passing the shunt.
-    battery = sch.place("Connector_Generic:Conn_01x02", "J1", "BATTERY",
-                        footprint="KiGen_FC:" + footprints.battery_pads().name)
-    sch.connect("+BATT", battery[1])
-    sch.connect("BAT_N", battery[2])
+    battery_pads = sch.place("Connector_Generic:Conn_01x02", "J1", "BATTERY",
+                             footprint="KiGen_FC:" + footprints.battery_pads().name)
+    sch.connect("+BATT", battery_pads[1])
+    sch.connect("BAT_N", battery_pads[2])
     sch.power_flag("+BATT")
     tvs = sch.place(parts.PARTS["tvs"].lib_id, value=parts.PARTS["tvs"].mpn)
     sch.connect("+BATT", tvs[4])  # IN: 4-6 stacked
     sch.connect("GND", tvs[1])  # GND: 1-3 and the pad stacked
+    # The 12.5 mm electrolytic is soldered on short leads to the battery
+    # pads' board side, as FPV ESCs ship it: in the BOM, not on the PCB.
     choice = parts.PARTS["bulk_cap"]
-    bulk = sch.place(choice.lib_id, value=_uf(calc.C_BULK_UF), footprint=choice.footprint,
-                     fields={"MPN": choice.mpn, "Voltage": f"{calc.C_BULK_V:g}V"})
+    bulk = sch.place(choice.lib_id, value=_uf(calc.C_BULK_UF), on_board=False,
+                     fields={"MPN": choice.mpn, "Voltage": f"{calc.C_BULK_V:g}V",
+                             "Note": "on leads at the battery pads, not on the PCB"})
     sch.connect("+BATT", bulk[1])
     sch.connect("GND", bulk[2])
     shunt = sch.place(parts.PARTS["shunt"].lib_id, value=_ohms(calc.R_SHUNT), footprint=parts.PARTS["shunt"].footprint,
@@ -331,6 +336,8 @@ def power(libs: SymbolLibraries) -> Schematic:
     sch.power_flag("GND")
 
     # INA181A2, unidirectional: REF to GND (SBOS793H 7.4.2), 0.1 uF on VS.
+    # It sits by the shunt (Kelvin lines stay short) and runs from the FC's
+    # +3V3 over the stack connector, so its output suits the FC's ADC.
     amp = sch.place(parts.PARTS["current_amp"].lib_id, value=parts.PARTS["current_amp"].mpn)
     sch.connect("ISNS_P", amp["+"])
     sch.connect("ISNS_N", amp["-"])
@@ -338,9 +345,19 @@ def power(libs: SymbolLibraries) -> Schematic:
     sch.connect("+3V3", amp["V+"])
     sch.connect("CURRENT", amp[1])
     capacitor(sch, 0.1, 3.3, "+3V3", "GND")
+    return sch
+
+
+def power(libs: SymbolLibraries) -> Schematic:
+    """FC board: the rails, from the battery pair and USB."""
+    sch = Schematic("power", libs, paper="A3", title="Power: 5 V / 9 V bucks, power mux, 3.3 V")
+
+    for net in ("GND", "+BATT", "+5V", "+9V", "+3V3", "VBUS", SENSOR_RAIL):
+        sch.power_net(net)
 
     for name in ("+5V_BUCK", "+9V"):
-        sch.new_row()
+        if name != "+5V_BUCK":
+            sch.new_row()
         _buck(sch, calc.RAILS[name])
 
     # TPS2116 power mux, priority mode (SLVSFG1A 7.3.1): the 5 V buck on
@@ -656,21 +673,29 @@ def io(libs: SymbolLibraries) -> Schematic:
 ROOT_POWER_NETS = ("GND", "+BATT", "+5V", "+9V", "+3V3", "VBUS", SENSOR_RAIL)
 
 
-def root(libs: SymbolLibraries) -> Schematic:
-    """The whole board: every sheet placed and their ports joined by name."""
-    sch = Schematic("fc_h753_aio", libs, paper="A3", title="STM32H753 flight controller with 4-in-1 ESC")
+# The stack: the same connector on both boards, pin n to pin n by cable.
+STACK_PINOUT = ("GND", "+3V3", "CURRENT", "ESC_TELEM", "DSHOT1", "DSHOT2", "DSHOT3", "DSHOT4",
+                "ESC_NSLEEP", "ESC_NFAULT")
+STACK_POWER = ("+BATT", "GND")  # soldered 20 AWG pair, pads 1-2
+ESC_ROOT_POWER_NETS = ("GND", "+BATT", "+3V3")
 
-    for net in ROOT_POWER_NETS:
-        sch.power_net(net)
 
+def _stack(sch: Schematic) -> None:
+    part = parts.PARTS["stack"]
+    connector = sch.place(part.lib_id, value="STACK", footprint=part.footprint, fields={"MPN": part.mpn})
+    for pin, net in enumerate(STACK_PINOUT, start=1):
+        sch.connect(net, connector[pin])
+    pads = sch.place("Connector_Generic:Conn_01x02", value="STACK_BATT", in_bom=False,
+                     footprint="KiGen_FC:" + footprints.stack_power_pads().name)
+    for pin, net in enumerate(STACK_POWER, start=1):
+        sch.connect(net, pads[pin])
+
+
+def _fc_sheets(sch: Schematic, libs: SymbolLibraries):
     power_block = sch.add_sheet(power(libs), "power")
     mcu_block = sch.add_sheet(mcu(libs), "mcu")
     sensors_block = sch.add_sheet(sensors(libs), "sensors")
     io_block = sch.add_sheet(io(libs), "io")
-    channel = esc_channel(libs)
-    escs = [sch.add_sheet(channel, f"esc{i}") for i in range(1, calc.ESC_COUNT + 1)]
-
-    sch.connect("CURRENT", mcu_block["CURRENT"], power_block["CURRENT"])
 
     for net in SENSOR_PORTS:
         sch.connect(net, mcu_block[net], sensors_block[net])
@@ -678,56 +703,115 @@ def root(libs: SymbolLibraries) -> Schematic:
     for net in IO_PORTS:
         sch.connect(net, mcu_block[net], io_block[net])
 
-    # Motor n on DShot n (PX4 maps outputs 1-4 to TIM1 CH1-4 in order).
-    for index, block in enumerate(escs, start=1):
-        sch.connect(f"DSHOT{index}", mcu_block[f"DSHOT{index}"], block["DSHOT"])
+    for net in ("CURRENT", "ESC_TELEM", "ESC_NSLEEP", "ESC_NFAULT") + tuple(f"DSHOT{i}" for i in range(1, 5)):
+        sch.connect(net, mcu_block[net])
 
-    sch.connect("ESC_TELEM", mcu_block["ESC_TELEM"], *(block["TELEM"] for block in escs))
-    sch.connect("ESC_NSLEEP", mcu_block["ESC_NSLEEP"], *(block["NSLEEP"] for block in escs))
-    sch.connect("ESC_NFAULT", mcu_block["ESC_NFAULT"], *(block["NFAULT"] for block in escs))
     resistor(sch, calc.R_ESC_TELEM, "+3V3", "ESC_TELEM")
     resistor(sch, calc.R_ESC_NSLEEP, "+3V3", "ESC_NSLEEP")
     resistor(sch, calc.R_ESC_NFAULT, "+3V3", "ESC_NFAULT")
+    return power_block
+
+
+def _esc_sheets(sch: Schematic, libs: SymbolLibraries) -> None:
+    battery_block = sch.add_sheet(battery(libs), "battery")
+    channel = esc_channel(libs)
+    escs = [sch.add_sheet(channel, f"esc{i}") for i in range(1, calc.ESC_COUNT + 1)]
+    sch.connect("CURRENT", battery_block["CURRENT"])
+
+    # Motor n on DShot n (PX4 maps outputs 1-4 to TIM1 CH1-4 in order).
+    for index, block in enumerate(escs, start=1):
+        sch.connect(f"DSHOT{index}", block["DSHOT"])
+
+    sch.connect("ESC_TELEM", *(block["TELEM"] for block in escs))
+    sch.connect("ESC_NSLEEP", *(block["NSLEEP"] for block in escs))
+    sch.connect("ESC_NFAULT", *(block["NFAULT"] for block in escs))
+
+
+def fc_root(libs: SymbolLibraries) -> Schematic:
+    """The FC board."""
+    sch = Schematic("fc_h753", libs, paper="A3", title="STM32H753 flight controller (stack top board)")
+    for net in ROOT_POWER_NETS:
+        sch.power_net(net)
+    _fc_sheets(sch, libs)
+    _stack(sch)
+    # The battery reaches this board on the stack pair (passive pads).
+    sch.power_flag("+BATT")
+    sch.power_flag("GND")
+    return sch
+
+
+def esc_root(libs: SymbolLibraries) -> Schematic:
+    """The ESC board."""
+    sch = Schematic("esc_4in1", libs, paper="A3", title="4-in-1 ESC, AM32 (stack bottom board)")
+    for net in ESC_ROOT_POWER_NETS:
+        sch.power_net(net)
+    _esc_sheets(sch, libs)
+    _stack(sch)
+    # +3V3 comes from the FC board over the stack connector.
+    sch.power_flag("+3V3")
+    return sch
+
+
+def root(libs: SymbolLibraries) -> Schematic:
+    """The whole system as one schematic (both boards' sheets, joined by
+    net name as the stack joins them), for checks across the stack."""
+    sch = Schematic("fc_h753_aio", libs, paper="A3", title="STM32H753 flight controller with 4-in-1 ESC")
+
+    for net in ROOT_POWER_NETS:
+        sch.power_net(net)
+
+    _fc_sheets(sch, libs)
+    _esc_sheets(sch, libs)
     return sch
 
 
 # -- the KiCad project -------------------------------------------------------------------
 
 PROJECT_DIR = HERE / "kicad"
+# name: (folder, builder) for each board's KiCad project.
+PROJECTS = {
+    "fc_h753": ("fc", fc_root),
+    "esc_4in1": ("esc", esc_root),
+}
 # KiCad's own libraries come from the user's global tables; only KiGen_FC
 # (symbols and footprints) is the project's.
 SYM_LIB_TABLE = (
     "(sym_lib_table\n  (version 7)\n"
-    '  (lib (name "KiGen_FC")(type "KiCad")(uri "${KIPRJMOD}/../symbols/KiGen_FC.kicad_sym")'
+    '  (lib (name "KiGen_FC")(type "KiCad")(uri "${KIPRJMOD}/../../symbols/KiGen_FC.kicad_sym")'
     '(options "")(descr "KiGen-generated symbols"))\n)\n'
 )
 
 
 FP_LIB_TABLE = (
     "(fp_lib_table\n  (version 7)\n"
-    '  (lib (name "KiGen_FC")(type "KiCad")(uri "${KIPRJMOD}/../footprints/KiGen_FC.pretty")'
+    '  (lib (name "KiGen_FC")(type "KiCad")(uri "${KIPRJMOD}/../../footprints/KiGen_FC.pretty")'
     '(options "")(descr "KiGen-generated footprints"))\n'
-    '  (lib (name "KiGen_Board")(type "KiCad")(uri "${KIPRJMOD}/../footprints/KiGen_Board.pretty")'
+    '  (lib (name "KiGen_Board")(type "KiCad")(uri "${KIPRJMOD}/../../footprints/KiGen_Board.pretty")'
     '(options "")(descr "KiGen board-only footprints (mounting holes)"))\n)\n'
 )
 
 
-def write_project(libs: SymbolLibraries, directory: Path = PROJECT_DIR) -> Path:
-    """Write the board's KiCad project (every sheet, the .kicad_pro with its
-    ERC allowances and board rules, sym-lib-table, fp-lib-table and the
-    .kicad_pcb made from the schematic) and return the root schematic."""
-    directory = Path(directory)
-    directory.mkdir(parents=True, exist_ok=True)
-    path = root(libs).save(directory / "fc_h753_aio.kicad_sch", project=True)
-    (directory / "sym-lib-table").write_text(SYM_LIB_TABLE, encoding="utf-8")
-    (directory / "fp-lib-table").write_text(FP_LIB_TABLE, encoding="utf-8")
-    _load("fc_board", "board.py").write_board(directory)
-    return path
+def write_project(libs: SymbolLibraries, directory: Path = PROJECT_DIR) -> dict[str, Path]:
+    """Write both boards' KiCad projects, ``<directory>/fc`` and
+    ``<directory>/esc`` (every sheet, the .kicad_pro with its ERC
+    allowances and board rules, sym-lib-table, fp-lib-table and the
+    .kicad_pcb made from the schematic), and return the root schematics."""
+    board_module = _load("fc_board", "board.py")
+    written = {}
+    for name, (folder, build) in PROJECTS.items():
+        target = Path(directory) / folder
+        target.mkdir(parents=True, exist_ok=True)
+        written[name] = build(libs).save(target / f"{name}.kicad_sch", project=True)
+        (target / "sym-lib-table").write_text(SYM_LIB_TABLE, encoding="utf-8")
+        (target / "fp-lib-table").write_text(FP_LIB_TABLE, encoding="utf-8")
+        board_module.write_board(target, name)
+    return written
 
 
 def main() -> int:
     libs = SymbolLibraries(ROOT / "tests" / "fixtures" / "symbols", HERE / "symbols")
-    print(write_project(libs))
+    for path in write_project(libs).values():
+        print(path)
     return 0
 
 

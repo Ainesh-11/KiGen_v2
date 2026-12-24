@@ -1,4 +1,0 @@
-(sym_lib_table
-  (version 7)
-  (lib (name "KiGen_FC")(type "KiCad")(uri "${KIPRJMOD}/../symbols/KiGen_FC.kicad_sym")(options "")(descr "KiGen-generated symbols"))
-)

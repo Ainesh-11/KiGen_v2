@@ -1,5 +1,0 @@
-(fp_lib_table
-  (version 7)
-  (lib (name "KiGen_FC")(type "KiCad")(uri "${KIPRJMOD}/../footprints/KiGen_FC.pretty")(options "")(descr "KiGen-generated footprints"))
-  (lib (name "KiGen_Board")(type "KiCad")(uri "${KIPRJMOD}/../footprints/KiGen_Board.pretty")(options "")(descr "KiGen board-only footprints (mounting holes)"))
-)

@@ -252,12 +252,12 @@ PARTS: dict[str, Part] = {
         why=XGL6060_WHY,
     ),
     "bulk_cap": Part(
-        role="Battery bulk capacitor, 1000 uF 35 V low-ESR electrolytic, at the battery pads",
+        role="Battery bulk capacitor, 1000 uF 35 V low-ESR electrolytic, on short leads at the battery pads (off the PCB)",
         mpn="EEU-FR1V102",
         manufacturer="Panasonic",
         quantity=1,
         lib_id="Device:C_Polarized",
-        footprint="Capacitor_THT:CP_Radial_D12.5mm_P5.00mm",
+        footprint=None,  # soldered on its leads to the battery pads (user decision)
         source=Source("Panasonic FR series datasheet (01-Sep-25)",
                       "https://industrial.panasonic.com/cdbs/www-data/pdf/RDF0000/ABA0000C1259.pdf"),
         # 35 V / 1000 uF row: 12.5 x 20 mm, 2600 mA rms at 100 kHz / 105 C,
@@ -277,6 +277,19 @@ PARTS: dict[str, Part] = {
                       "https://docs.px4.io/main/en/debug/swd_debug.html"),
         why="The Pixhawk connector standard's 6-pin debug port: 1 VREF, 2 console TX, 3 console RX, "
             "4 SWDIO, 5 SWCLK, 6 GND; nRST on a pad beside it. Works with the standard debug cables.",
+    ),
+    "stack": Part(
+        role="Stack signals between the FC and ESC boards: JST SH 1.0 mm, 10 pin, top entry, one per board",
+        mpn="BM10B-SRSS-TB",
+        manufacturer="JST",
+        quantity=2,
+        lib_id="Connector_Generic:Conn_01x10",
+        footprint="Connector_JST:JST_SH_BM10B-SRSS-TB_1x10-1MP_P1.00mm_Vertical",
+        source=Source("JST SH connector catalogue", "https://www.jst-mfg.com/product/pdf/eng/eSH.pdf"),
+        ratings={"contact_a": 1.0, "v_max": 50},
+        why="The FPV stack's usual cable connector. Signals only: GND, +3V3 for the current amplifier, "
+            "CURRENT, ESC telemetry, DShot 1-4, ESC sleep and fault. Battery power for the FC's 3.6 A "
+            "would need four contacts per polarity, so it crosses on a soldered 20 AWG pair instead.",
     ),
     "bridge_cap": Part(
         role="ESC input capacitors at each half bridge: 10 uF 63 V X7R 1210 (two per half bridge, six per ESC)",

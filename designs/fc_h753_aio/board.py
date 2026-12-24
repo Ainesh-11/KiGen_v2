@@ -1,9 +1,11 @@
-"""The FC H753 AIO board: outline, mounting, stackup, design rules and
-placement, written as ``kicad/fc_h753_aio.kicad_pcb`` from the committed
-schematic.
+"""The two boards of the FC H753 stack: outline, mounting, stackup, design
+rules and placement, written as ``kicad/fc/fc_h753.kicad_pcb`` and
+``kicad/esc/esc_4in1.kicad_pcb`` from the committed schematics.
 
 Decisions (asked and answered):
 
+* two stacked boards, FC over ESC (one 36 x 36 mm board cannot hold the
+  parts), the bulk capacitor on leads off the PCB;
 * 36 x 36 mm outline around the 30.5 x 30.5 mm stack pattern;
 * 4.0 mm holes for M3 soft-mount grommets;
 * 6 copper layers, 2 oz on every layer;
@@ -32,7 +34,16 @@ from kigen.connectivity import analyze_connectivity  # noqa: E402
 from kigen.netlist import Netlist, netlist_from_connectivity  # noqa: E402
 
 PROJECT_DIR = HERE / "kicad"
-BOARD_NAME = "fc_h753_aio.kicad_pcb"
+# Board name -> (project folder, title).  The same outline, holes and
+# stackup for both.
+BOARDS = {
+    "fc_h753": ("fc", "FC H753 (stack top)"),
+    "esc_4in1": ("esc", "4-in-1 ESC (stack bottom)"),
+}
+
+
+def board_path(name: str, directory: Path = PROJECT_DIR) -> Path:
+    return Path(directory) / BOARDS[name][0] / f"{name}.kicad_pcb"
 
 # Footprint libraries: KiCad 9's own (the files this design uses, copied
 # from the kicad/kicad:9.0 image) and KiGen's generated ones.
@@ -106,7 +117,7 @@ NET_CLASSES = [
     pcb.NetClass("Default", clearance=0.15, track_width=0.2, via_diameter=0.45, via_drill=0.2),
     # Battery and motor phases: copper pours in the layout; tracks, if any, wide.
     pcb.NetClass("HighCurrent", clearance=0.2, track_width=1.0, via_diameter=0.6, via_drill=0.3,
-                 patterns=["+BATT", "/power/BAT_N", "/power/ISNS_*", "/esc*/PHASE_*"]),
+                 patterns=["+BATT", "/battery/BAT_N", "/battery/ISNS_*", "/esc*/PHASE_*"]),
     pcb.NetClass("Power", clearance=0.15, track_width=0.4, via_diameter=0.6, via_drill=0.3,
                  patterns=["+9V", "+5V", "+3V3", "+3V3S", "VBUS", "/power/SW_*", "/power/+5V_BUCK",
                            "/esc*/GVDD", "/esc*/VDD_ESC"]),
@@ -115,9 +126,11 @@ NET_CLASSES = [
 ]
 
 
-def netlist(directory: Path = PROJECT_DIR) -> Netlist:
-    """The schematic's netlist, components included."""
-    result = analyze_connectivity(Path(directory) / "fc_h753_aio.kicad_sch", cli_semantics=True)
+def netlist(name: str, directory: Path | None = None) -> Netlist:
+    """A board's schematic netlist, components included.  ``directory`` is
+    the board's project folder (default: the committed one)."""
+    folder = Path(directory) if directory is not None else PROJECT_DIR / BOARDS[name][0]
+    result = analyze_connectivity(folder / f"{name}.kicad_sch", cli_semantics=True)
     return netlist_from_connectivity(result)
 
 
@@ -152,15 +165,16 @@ def staging_placements(nets: Netlist, gap: float = 1.0, row_width: float = 140.0
     return placements
 
 
-def build(directory: Path = PROJECT_DIR, placements: dict[str, pcb.Placement] | None = None) -> pcb.Board:
-    nets = netlist(directory)
+def build(name: str, directory: Path | None = None,
+          placements: dict[str, pcb.Placement] | None = None) -> pcb.Board:
+    nets = netlist(name, directory)
     board = pcb.Board(
         stackup=STACKUP,
         width=BOARD_SIZE,
         height=BOARD_SIZE,
         corner_radius=CORNER_RADIUS,
         origin=ORIGIN,
-        title="FC H753 AIO",
+        title=BOARDS[name][1],
         revision="A",
     )
     pcb.build_board(nets, placements or staging_placements(nets), LIBRARIES, board)
@@ -170,13 +184,14 @@ def build(directory: Path = PROJECT_DIR, placements: dict[str, pcb.Placement] | 
     return board
 
 
-def write_board(directory: Path = PROJECT_DIR) -> Path:
-    """Write the board and merge its rules and net classes into the
-    project file the schematic writer made."""
+def write_board(directory: Path, name: str) -> Path:
+    """Write board ``name`` into its project folder ``directory`` and merge
+    its rules and net classes into the project file the schematic writer
+    made."""
     directory = Path(directory)
-    path = directory / BOARD_NAME
-    path.write_text(pcb.board_text(build(directory)), encoding="utf-8")
-    project_file = directory / "fc_h753_aio.kicad_pro"
+    path = directory / f"{name}.kicad_pcb"
+    path.write_text(pcb.board_text(build(name, directory)), encoding="utf-8")
+    project_file = directory / f"{name}.kicad_pro"
     existing = json.loads(project_file.read_text(encoding="utf-8")) if project_file.exists() else {}
     project = pcb.project_settings(RULES, NET_CLASSES, existing)
     project_file.write_text(json.dumps(project, indent=2) + "\n", encoding="utf-8")
@@ -185,4 +200,5 @@ def write_board(directory: Path = PROJECT_DIR) -> Path:
 
 if __name__ == "__main__":
     print(write_library())
-    print(write_board())
+    for board_name, (folder, _) in BOARDS.items():
+        print(write_board(PROJECT_DIR / folder, board_name))

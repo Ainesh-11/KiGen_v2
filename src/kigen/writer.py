@@ -295,6 +295,7 @@ class Part:
     alternates: dict[str, str] = field(default_factory=dict)
     in_bom: bool = True
     dnp: bool = False
+    on_board: bool = True
 
     @property
     def lib_id(self) -> str:
@@ -702,13 +703,15 @@ class Schematic:
         fields: dict[str, str] | None = None,
         in_bom: bool = True,
         dnp: bool = False,
+        on_board: bool = True,
     ) -> Part:
         """Place one unit of a library symbol.  ``at`` is in mm (the symbol
         anchor, which should be on the 1.27 mm grid); without it the part is
         positioned by :meth:`save`.  ``reference`` defaults to the library's
         prefix and the next free number.  ``in_bom=False`` leaves the part
         out of the bill of materials (a bare test pad); ``dnp`` marks it
-        "do not populate"."""
+        "do not populate"; ``on_board=False`` keeps it off the PCB (a part
+        soldered on wires)."""
         symbol = self.libraries.symbol(lib_id)
 
         if symbol.is_power:
@@ -763,6 +766,7 @@ class Schematic:
             uuid=self._new_uuid(),
             in_bom=in_bom,
             dnp=dnp,
+            on_board=on_board,
         )
         self.parts.append(part)
         self._mark_row(part)
@@ -1513,7 +1517,7 @@ class Schematic:
         return (
             f"\t(symbol (lib_id {_q(part.lib_id)}) (at {_fmt(x)} {_fmt(y)} {part.rotation}){mirror} "
             f"(unit {part.unit}) (exclude_from_sim no) (in_bom {'yes' if part.in_bom else 'no'}) "
-            f"(on_board yes) (dnp {'yes' if part.dnp else 'no'}) "
+            f"(on_board {'yes' if part.on_board else 'no'}) (dnp {'yes' if part.dnp else 'no'}) "
             f"(uuid {_q(part.uuid)}) {' '.join(property_text)} {pin_text} "
             f"{self._instances_text(references, part.unit)})"
         )

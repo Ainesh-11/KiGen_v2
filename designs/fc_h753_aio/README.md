@@ -8,7 +8,7 @@
 | Motor current | 45 A continuous per motor, 4 motors |
 | Flight firmware | PX4 |
 | ESC | 4 separate ESC MCUs running AM32, commanded by DShot |
-| Board | All-in-one, 30.5 x 30.5 mm mounting |
+| Board | Two-board stack, FC over a 4-in-1 ESC, both 36 x 36 mm on the 30.5 x 30.5 mm pattern (the parts need about 3,770 mm2; one board offers about 2,400 mm2 on both sides). Bulk capacitor on leads off the PCB |
 | Sensors | ICM-42688-P + BMI088 (redundant IMUs), barometer |
 | Interfaces | 1 CAN port (DroneCAN), digital VTX port, microSD (PX4 needs it) |
 
@@ -121,7 +121,9 @@ Built by `schematic.py` with `kigen.writer`; every value comes from
 passive's two nets, and the half bridges on the saved files, and kicad-cli
 must read the same nets with no ERC violation.
 
-The KiCad project is in `kicad/`: open `kicad/fc_h753_aio.kicad_pro`. Its
+There are two KiCad projects, one per board: `kicad/fc/fc_h753.kicad_pro`
+(FC: power, mcu, sensors, io) and `kicad/esc/esc_4in1.kicad_pro` (ESC:
+battery, esc x4). Each has
 `sym-lib-table` adds `KiGen_FC` from `../symbols`; KiCad's own libraries
 come from your global table. The files are generated: change
 `schematic.py` and run `python designs/fc_h753_aio/schematic.py`. A test
@@ -129,10 +131,25 @@ fails if the committed files differ from what the code writes, and
 kicad-cli must find no violation in them other than the three recorded
 exclusions on the sensors sheet.
 
-### Root (`fc_h753_aio.kicad_sch`)
+### The stack (both roots)
 
-Places every sheet, `esc` four times (`esc1`-`esc4`), and joins the ports
-by name. Each MCU port goes to exactly one sheet, except the shared ESC
+Each board's root places the same stack parts, joined pin for pin by the
+cable and the wire pair:
+
+| Part | Pins | Why |
+|---|---|---|
+| STACK, JST SH BM10B-SRSS-TB (top entry) | 1 GND, 2 +3V3, 3 CURRENT, 4 ESC_TELEM, 5-8 DSHOT1-4, 9 ESC_NSLEEP, 10 ESC_NFAULT | signals only; +3V3 runs the current amplifier by the shunt |
+| STACK_BATT, 20 AWG pads | 1 +BATT, 2 GND | the FC board's 3.6 A (all rails at full load, empty 3S, 85 % efficiency) is beyond SH contacts (1.0 A each, JST eSH.pdf) |
+
+`schematic.root` joins both boards' sheets by name into one schematic, so
+the tests check the connections that cross the stack (DShot n to ESC n,
+the shared lines and their pull-ups) as one design.
+
+### Roots (`fc_h753.kicad_sch`, `esc_4in1.kicad_sch`)
+
+The FC root places power, mcu, sensors and io and the pull-ups on the
+shared ESC lines; the ESC root places battery and `esc` four times
+(`esc1`-`esc4`). Ports are joined by name. Each MCU port goes to exactly one sheet, except the shared ESC
 lines, which go to all four channels.
 
 | Net | Connection | Source |
@@ -141,7 +158,7 @@ lines, which go to all four channels.
 | ESC_TELEM | Four AM32 PB6 (open drain) to UART7 RX (PE7), 10k to +3V3 so it idles high while the ESCs sleep | AM32 `serial_telemetry.c`; design choice |
 | ESC_NSLEEP | Four DRV8328 nSLEEP to PE12, 10k to +3V3: the ESCs wake with the FC; a 1-1.2 us low pulse clears a latched fault | SLVSFF3C 6.2, 8.4.1 |
 | ESC_NFAULT | Four DRV8328 nFAULT (open drain) to PB0 (EXTI), 10k to +3V3 | SLVSFF3C table 8-1 |
-| CURRENT | INA181 output to PC1 (ADC1_INP11) | power sheet |
+| CURRENT | INA181 output (ESC board) over the stack to PC1 (ADC1_INP11) | battery sheet |
 
 The G051's PB4 and PB6 are FT pins (DS13303 table 12): the FC's 3.3 V
 pull-ups do not feed a sleeping ESC MCU through its clamp diodes.
@@ -163,11 +180,11 @@ pull-ups do not feed a sleeping ESC MCU through its clamp diodes.
 | nFAULT | Port: open drain, wired-OR to an FC input | SLVSFF3C table 6-1 |
 | Telemetry | Port: wired-OR of the four ESCs (AM32 drives PB6 open drain with pull-up) | AM32 `serial_telemetry.c` |
 
-### Power (`power`)
+### Battery (`battery`, ESC board) and power (`power`, FC board)
 
 | Function | Connection | Source |
 |---|---|---|
-| Battery input | Pads to +BATT and BAT_N; TVS2700 (27 V standoff, 35 V max clamp) and 1000 uF / 35 V low-ESR electrolytic across +BATT-GND | SLVSED6A; `calc.bulk_min_uf` (four ESCs at 45 A, 24 kHz, 1 V ripple) |
+| Battery input | Pads to +BATT and BAT_N; TVS2700 (27 V standoff, 35 V max clamp) and 1000 uF / 35 V low-ESR electrolytic across +BATT-GND, the capacitor on leads at the pads (off the PCB, out of the netlist, in the BOM) | SLVSED6A; `calc.bulk_min_uf` (four ESCs at 45 A, 24 kHz, 1 V ripple) |
 | Current sense | WSLP3921 0.2 mOhm shunt on the low side (GND to BAT_N), Kelvin sensed: the INA181's inputs stand only 26 V, below the TVS clamp. INA181A2 (gain 50), REF to GND, 100 nF on V+: 180 A gives 1.8 V on CURRENT (full scale about 310 A); offset at most 0.75 A | SBOS793H 6.1, 6.5, 7.4.2; Vishay doc 30176 |
 | 5 V, 9 V, 3.3 V | Three LMR33630ADDA (400 kHz), EN tied to VIN, PG unused. 5 V and 9 V run from +BATT, 3.3 V from the muxed +5V. CIN 10 uF + 220 nF, CBOOT 100 nF, CVCC 1 uF, 4 x 22 uF out (16/25/10 V). Feedback 100k over 24.9k / 12.4k / 43.2k (5.02 / 9.06 / 3.32 V). Inductors Coilcraft XGL6060-103 / -123 / -332 (10 / 12 / 3.3 uH): ripple 28-37 % of 3 A at the nominal input; saturation (20 % drop) 5.5 / 5.1 / 10.1 A, above the 5.05 A current limit | SNVSAN3F table 9-2, eq. 3-5; Coilcraft doc 1621 |
 | USB power | TPS2116 power mux, priority mode: the 5 V buck on VIN1 (MODE to VIN1, PR1 from 100k/30.1k: hands over below 3.98-4.67 V), VBUS on VIN2, 1 uF in, 100 uF out. Without a battery USB powers +5V and so +3V3; reverse blocking keeps VBUS off the bucks and the bulk capacitor. Soft start: about 0.3 A inrush from USB | SLVSFG1A 7.3, 8.2 |
@@ -222,10 +239,11 @@ SDO are bidirectional pins tied to GND.
 Check the VTX harness of the chosen unit before layout: DJI, Walksnail and
 HDZero units differ.
 
-## Board (`kicad/fc_h753_aio.kicad_pcb`)
+## Boards (`kicad/fc/fc_h753.kicad_pcb`, `kicad/esc/esc_4in1.kicad_pcb`)
 
-Written by `board.py` with `kigen.pcb` from the committed schematic, as
-part of `python designs/fc_h753_aio/schematic.py`. The nets, the
+Written by `board.py` with `kigen.pcb` from the committed schematics, as
+part of `python designs/fc_h753_aio/schematic.py`. Both boards share the
+outline, holes, stackup and rules below. The nets, the
 footprints and each footprint's link to its symbol come from the
 schematic through KiGen's connectivity, which a test compares with
 kicad-cli's own netlist export.

@@ -1,23 +1,7 @@
 {
   "meta": {
-    "filename": "fc_h753_aio.kicad_pro",
+    "filename": "esc_4in1.kicad_pro",
     "version": 1
-  },
-  "erc": {
-    "erc_exclusions": [
-      [
-        "pin_to_pin|381000|1866900|2390457f-3600-5068-89ac-a0c6a7046e79|6e6ab025-d404-5c00-aba0-a779dd19150e|/aea86368-9d96-5237-9f3b-bfe8d9f8fe9b/afd154bc-b204-5238-9746-9f0b462b03bc|/aea86368-9d96-5237-9f3b-bfe8d9f8fe9b/afd154bc-b204-5238-9746-9f0b462b03bc|/aea86368-9d96-5237-9f3b-bfe8d9f8fe9b/f1fdc23e-2ab9-5e66-a347-16f3262b5c3f",
-        "KiGen: BMP390 SDO to GND sets I2C address 0x76 (DS002-07 5.2)"
-      ],
-      [
-        "pin_to_pin|406400|1244600|abc88b02-77b4-5986-aff4-0c7dd0009d5b|46a50819-5a4d-5f8d-8e09-a2ac378bde9b|/aea86368-9d96-5237-9f3b-bfe8d9f8fe9b/afd154bc-b204-5238-9746-9f0b462b03bc|/aea86368-9d96-5237-9f3b-bfe8d9f8fe9b/afd154bc-b204-5238-9746-9f0b462b03bc|/aea86368-9d96-5237-9f3b-bfe8d9f8fe9b/afd154bc-b204-5238-9746-9f0b462b03bc",
-        "KiGen: BMI088 SDO1/SDO2 are tri-state: only the part whose CSB is low drives MISO (BST-BMI088-DS001 figure 8 ties them)"
-      ],
-      [
-        "pin_to_pin|914400|571500|28af104e-ae2d-5329-a048-a426cea577a9|6e6ab025-d404-5c00-aba0-a779dd19150e|/aea86368-9d96-5237-9f3b-bfe8d9f8fe9b/afd154bc-b204-5238-9746-9f0b462b03bc|/aea86368-9d96-5237-9f3b-bfe8d9f8fe9b/afd154bc-b204-5238-9746-9f0b462b03bc|/aea86368-9d96-5237-9f3b-bfe8d9f8fe9b/f1fdc23e-2ab9-5e66-a347-16f3262b5c3f",
-        "KiGen: ICM-42688-P FSYNC unused: DS-000347 table 10 says connect to GND"
-      ]
-    ]
   },
   "board": {
     "design_settings": {
@@ -144,11 +128,11 @@
       },
       {
         "netclass": "HighCurrent",
-        "pattern": "/power/BAT_N"
+        "pattern": "/battery/BAT_N"
       },
       {
         "netclass": "HighCurrent",
-        "pattern": "/power/ISNS_*"
+        "pattern": "/battery/ISNS_*"
       },
       {
         "netclass": "HighCurrent",

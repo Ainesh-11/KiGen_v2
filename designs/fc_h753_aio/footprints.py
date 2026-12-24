@@ -34,7 +34,8 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
-WIRE_AWG = {"battery": 12, "motor": 16}   # battery 180 A peak, motors 45 A continuous (user confirmed)
+WIRE_AWG = {"battery": 12, "motor": 16,   # battery 180 A peak, motors 45 A continuous (user confirmed)
+            "stack": 20}                 # ESC board to FC board battery pair, 3.6 A (calc.fc_battery_current_a)
 
 from kigen.footprint_gen import COPPER_NO_PASTE, PASTE_ONLY, FootprintDef, Pad, footprint  # noqa: E402
 
@@ -239,7 +240,11 @@ def motor_pads() -> FootprintDef:
     return wire_pads(3, WIRE_AWG["motor"], "Motor leads")
 
 
-DEFINITIONS = (bmp390, tsdson8_fl, wslp3921, abm8aig, battery_pads, motor_pads)
+def stack_power_pads() -> FootprintDef:
+    return wire_pads(2, WIRE_AWG["stack"], "Battery pair between the stacked boards")
+
+
+DEFINITIONS = (bmp390, tsdson8_fl, wslp3921, abm8aig, battery_pads, motor_pads, stack_power_pads)
 
 
 def build() -> dict[str, str]:

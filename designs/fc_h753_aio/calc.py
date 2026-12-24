@@ -421,3 +421,29 @@ R_ESC_NFAULT = DRV["r_nfault"]
 R_ESC_NSLEEP = 10e3
 R_ESC_TELEM = 10e3
 ESC_COUNT = 4
+
+
+# -- the stack: FC board over ESC board ------------------------------------------
+#
+# Two boards on the 30.5 mm pattern (the parts need about 3,770 mm2 of
+# courtyard; one 36 x 36 mm board offers about 2,400 mm2 on both sides).
+# The ESC board takes the battery, the shunt and its amplifier; the FC
+# board runs its bucks from the battery through a soldered 20 AWG pair, and
+# the signals cross on a 10-pin JST SH cable.
+BUCK_EFFICIENCY_MIN = 0.85   # design assumption, below the LMR33630's typical curves at these loads
+SH_CONTACT_A = 1.0           # JST SH catalogue (eSH.pdf): 1.0 A AC/DC at AWG 28
+STACK_POWER_AWG = 20
+AWG20_A_MAX = 7.5            # chassis wiring rating commonly used for 20 AWG PVC; ours is 5 cm
+
+
+def fc_battery_current_a() -> float:
+    """What the FC board draws from the battery at full rail load and the
+    lowest battery voltage.  The 3.3 V buck runs from +5V, so the 5 V budget
+    covers it."""
+    watts = sum(rail.vout * rail.load_a for rail in RAILS.values() if rail.supply == "+BATT")
+    return watts / BUCK_EFFICIENCY_MIN / V_MIN
+
+
+def sh_pins_needed(amps: float) -> int:
+    """Contacts of one polarity, at the catalogue rating."""
+    return math.ceil(amps / SH_CONTACT_A)
