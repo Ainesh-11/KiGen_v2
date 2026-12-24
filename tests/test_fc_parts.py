@@ -16,15 +16,16 @@ SYMBOLS = Path(__file__).parent / "fixtures" / "symbols"
 FC_SYMBOLS = ROOT / "designs" / "fc_h753_aio" / "symbols"
 
 
-def _load_parts():
-    spec = importlib.util.spec_from_file_location("fc_parts", ROOT / "designs" / "fc_h753_aio" / "parts.py")
+def _load(name: str, file: str):
+    spec = importlib.util.spec_from_file_location(name, ROOT / "designs" / "fc_h753_aio" / file)
     module = importlib.util.module_from_spec(spec)
-    sys.modules["fc_parts"] = module  # dataclasses look their module up
+    sys.modules[name] = module  # dataclasses look their module up
     spec.loader.exec_module(module)
     return module
 
 
-fc = _load_parts()
+fc = _load("fc_parts", "parts.py")
+footprints = _load("fc_footprints", "footprints.py")
 
 
 @pytest.fixture(scope="module")
@@ -45,7 +46,10 @@ def test_library_parts_exist_in_kicad(libs, key):
 
     if part.footprint and part.footprint.count(":") == 1:
         library_footprint = symbol.model.properties.get("Footprint", "")
-        assert library_footprint in ("", part.footprint), f"{key}: library says {library_footprint}"
+        # A design footprint made from the library's own counts as it.
+        name = part.footprint.partition(":")[2]
+        made_from = footprints.DERIVED[name][0] if name in footprints.DERIVED else None
+        assert library_footprint in ("", part.footprint, made_from), f"{key}: library says {library_footprint}"
 
 
 def test_every_part_has_a_symbol():

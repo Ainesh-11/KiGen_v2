@@ -177,7 +177,12 @@ def build(name: str, directory: Path | None = None,
         title=BOARDS[name][1],
         revision="A",
     )
-    pcb.build_board(nets, placements or staging_placements(nets), LIBRARIES, board)
+    if placements is None:
+        layout = LAYOUTS.get(name)
+        placements = layout(nets).placements if layout else staging_placements(nets)
+    # Too dense for readable references on the silkscreen: they stay on the
+    # fabrication layers (assembly drawing).
+    pcb.build_board(nets, placements, LIBRARIES, board, reference_on_silk=False)
     hole = board_footprints()[HOLE_FOOTPRINT]
     for index, (x, y) in enumerate(hole_positions(), start=1):
         board.footprints.append(pcb.place_board_item(hole, f"KiGen_Board:{HOLE_FOOTPRINT}", f"H{index}", x, y))
@@ -202,3 +207,365 @@ if __name__ == "__main__":
     print(write_library())
     for board_name, (folder, _) in BOARDS.items():
         print(write_board(PROJECT_DIR / folder, board_name))
+
+
+# ---------------------------------------------------------------------------
+# Placement
+# ---------------------------------------------------------------------------
+#
+# Board coordinates: x right, y down (KiCad), the board's front (the
+# aircraft's nose) at the top edge.  PX4 quad X: motor 1 front right,
+# 2 rear left, 3 front left, 4 rear right (PX4 airframe reference); each
+# ESC channel sits at its motor's corner so the motor leads are short.
+
+from kigen.placement import Footprint, Placer, served_pins  # noqa: E402
+
+DECOUPLES = "KiGen_Decouples"   # schematic.DECOUPLES: the pin a capacitor serves
+
+EDGE_MARGIN = 0.1     # courtyard to edge: pads keep 0.35 mm (courtyards are pad + 0.25)
+MOTOR_CORNERS = {1: ("right", "front"), 2: ("left", "rear"), 3: ("left", "front"), 4: ("right", "rear")}
+# Stack parts at the same spot on both boards (the cable and the pair run straight up).
+STACK_AT = (118.0, 102.8)       # STACK connector, top side
+STACK_ROTATION = 180
+USB_EDGE_LINE = 3.675           # GCT USB4105 footprint: its "PCB Edge" line, footprint y
+STACK_BATT_AT = (127.5, 133.6)  # STACK_BATT pads, top side
+PLANE_NETS = {"GND", "+BATT"}  # inner planes: say nothing about where a part belongs
+
+
+def _placer(name: str, nets: Netlist) -> Placer:
+    footprints = {c.ref: Footprint.load(c.ref, c.footprint, LIBRARIES, silk_gap=RULES.min_silk_clearance)
+                  for c in nets.components}
+    outline = (ORIGIN[0], ORIGIN[1], ORIGIN[0] + BOARD_SIZE, ORIGIN[1] + BOARD_SIZE)
+    hole = board_footprints()[HOLE_FOOTPRINT]
+    box = pcb.courtyard_box(hole)
+    keepouts = [((x + box[0], y + box[1], x + box[2], y + box[3]), "both") for x, y in hole_positions()]
+    return Placer(outline, footprints, nets, keepouts=keepouts, margin=EDGE_MARGIN, grid=0.25)
+
+
+def _orient(placer: Placer, ref: str, x: float, y: float, back: bool, want) -> float:
+    """The rotation (of 0/90/180/270) whose pads satisfy ``want(pads)``,
+    ``pads`` mapping number to board (x, y)."""
+    from kigen.placement import pad_position
+    fp = placer.footprints[ref]
+    for rotation in (0, 90, 180, 270):
+        p = pcb.Placement(ref, x, y, rotation, back)
+        pads: dict[str, list[tuple[float, float]]] = {}
+        for number, px, py in fp.pads:
+            pads.setdefault(number, []).append(pad_position(fp, px, py, p))
+        # Each number at the centre of its pads.
+        centres = {n: (sum(x for x, _ in v) / len(v), sum(y for _, y in v) / len(v)) for n, v in pads.items()}
+        if want(centres):
+            return rotation
+    raise ValueError(f"no rotation of {ref} meets the condition")
+
+
+def _refs(nets: Netlist, sheet: str, value: str) -> list[str]:
+    return sorted((c.ref for c in nets.components if c.sheet_path == sheet and c.value == value), key=pcb._ref_key)
+
+
+def _fet_roles(nets: Netlist, sheet: str) -> dict[tuple[str, str], str]:
+    """(phase, "H"/"L") -> MOSFET reference, from the nets on its pins."""
+    roles = {}
+    pins = {}
+    for net in nets.nets:
+        for node in net.nodes:
+            pins.setdefault(node.ref, {})[node.pin] = net.name
+    for ref in _refs(nets, sheet, "BSZ018N04LS6"):
+        gate = pins[ref]["4"]                       # /escN/GATE_HA ...
+        side, phase = gate[-2], gate[-1]
+        roles[(phase, side)] = ref
+    return roles
+
+
+def esc_layout(nets: Netlist) -> Placer:
+    placer = _placer("esc_4in1", nets)
+    x0, y0 = ORIGIN
+    x1, y1 = x0 + BOARD_SIZE, y0 + BOARD_SIZE
+    cx = x0 + BOARD_SIZE / 2
+    inset = (BOARD_SIZE - HOLE_PITCH) / 2 + HOLE_DRILL / 2 + HOLE_KEEPOUT  # hole keep-out edge from the board edge
+    motor = placer.footprints[_refs(nets, "/esc1/", "MOTOR")[0]]
+    fet = placer.footprints[_refs(nets, "/esc1/", "BSZ018N04LS6")[0]]
+    # A channel's length along the edge: its motor pads or three MOSFETs side by side.
+    span = max(motor.box[2] - motor.box[0], 3 * (fet.box[2] - fet.box[0]))
+    centres = {"front": y0 + inset + span / 2 + EDGE_MARGIN, "rear": y1 - inset - span / 2 - EDGE_MARGIN}
+
+    # Fixed: stack parts, battery pads (rear edge), shunt under them.
+    root = {c.value: c.ref for c in nets.components if c.sheet_path == "/"}
+    placer.fix(root["STACK"], *STACK_AT, rotation=STACK_ROTATION)
+    placer.fix(root["STACK_BATT"], *STACK_BATT_AT)
+    battery = _refs(nets, "/battery/", "BATTERY")[0]
+    placer.flush(battery, x=cx, bottom=True)
+    shunt = next(c.ref for c in nets.components if c.sheet_path == "/battery/" and c.value == "0.2m")
+    placer.flush(shunt, x=cx, bottom=True, back=True)
+
+    served = served_pins(nets, DECOUPLES)
+    blocks = {}
+    for index, (edge, end) in MOTOR_CORNERS.items():
+        sheet = f"/esc{index}/"
+        cy = centres[end]
+        inward = 1 if edge == "left" else -1
+        xedge = x0 if edge == "left" else x1
+        # Motor pads on top at the edge, pads along the edge, phase A at the front.
+        pads = _refs(nets, sheet, "MOTOR")[0]
+        rotation = _orient(placer, pads, 0, 0, False, lambda p: p["1"][1] < p["3"][1])
+        placer.flush(pads, y=cy, rotation=rotation, left=edge == "left", right=edge == "right")
+        # MOSFETs on the bottom under the pads: one row per phase at its
+        # pad, low side at the edge, high side inboard with its drain
+        # (+BATT) facing the board centre, the switch node between them.
+        roles = _fet_roles(nets, sheet)
+        motor_pads = dict((n, (x, y)) for n, x, y in placer.pads(pads))
+
+        def towards_centre(p, s=inward):
+            drain = [p[n] for n in ("5", "6", "7", "8")]
+            source = [p[n] for n in ("1", "2", "3")]
+            dx = sum(x for x, _ in drain) / 4 - sum(x for x, _ in source) / 3
+            dy = sum(y for _, y in drain) / 4 - sum(y for _, y in source) / 3
+            return dx * s > 0 and abs(dx) > abs(dy)
+
+        for number, phase in (("1", "A"), ("2", "B"), ("3", "C")):
+            py = motor_pads[number][1]
+            low, high = roles[(phase, "L")], roles[(phase, "H")]
+            r_low = _orient(placer, low, 0, 0, True, towards_centre)
+            p_low = placer.flush(low, y=py, rotation=r_low, back=True,
+                                 left=edge == "left", right=edge == "right")
+            r_high = _orient(placer, high, 0, 0, True, towards_centre)
+            rel = placer.box_of(high, pcb.Placement(high, 0, 0, r_high, True))
+            low_box = placer.box_of(low)
+            hx = low_box[2] - rel[0] if edge == "left" else low_box[0] - rel[2]
+            placer.fix(high, round(hx, 4), py, r_high, back=True)
+
+        blocks[index] = (xedge + inward * 9.0, cy)
+        # Gate driver and ESC MCU on top, inboard of the pads.
+        driver = _refs(nets, sheet, "DRV8328CRUYR")[0]
+        placer.place_near(driver, (xedge + inward * 9.5, cy), sides=(False,))
+        mcu = _refs(nets, sheet, "STM32G051G8U6")[0]
+        placer.place_connected(mcu, ignore=PLANE_NETS, sides=(False,), rotations=(0, 90, 180, 270))
+
+    # The bridge capacitors once every MOSFET is down (a channel's must not
+    # take the next one's room), on their side, each by its high side's
+    # drain: the half-bridge's switching loop.
+    fets = {c.ref for c in nets.components if c.value == "BSZ018N04LS6"}
+    for cap, pin in sorted(served.items(), key=lambda item: pcb._ref_key(item[0])):
+        if pin[0] in fets:
+            placer.place_by_pin(cap, pin, placer.decoupling(cap, {"GND"}), sides=(True,))
+
+    # Battery sheet's small parts by the battery pads and shunt.
+    for component in nets.components:
+        if component.sheet_path == "/battery/" and component.ref not in placer.placements:
+            placer.place_connected(component.ref, ignore={"GND"}, fallback=(cx, y1 - 8))
+
+    # The rest: decoupling by the pins the schematic names (the bridge
+    # capacitors by their high side's drain), the others by what they
+    # connect to, +BATT and GND being planes here.
+    def fallback(component):
+        index = int(component.sheet_path[4]) if component.sheet_path.startswith("/esc") else None
+        return blocks.get(index, (cx, y0 + BOARD_SIZE / 2))
+
+    _place_rest(placer, nets, {"GND"}, fallback, ignore=PLANE_NETS)
+
+    assert not placer.overlaps()
+    return placer
+
+
+_SI = {"p": 1e-12, "n": 1e-9, "u": 1e-6, "m": 1e-3}
+
+
+def _farads(value: str) -> float:
+    number = value.rstrip("FfpnumPNUM")
+    unit = value[len(number):len(number) + 1].lower()
+    try:
+        return float(number) * _SI.get(unit, 1.0)
+    except ValueError:
+        return float("inf")
+
+
+def _place_rest(placer: Placer, nets: Netlist, ground: set[str], fallback, first=(),
+                ignore: set[str] | None = None) -> None:
+    """Everything not yet placed: the remaining multi-pad parts (ICs,
+    crystals) by what they connect to, then each decoupling capacitor by
+    the pin it is given, smallest value first (the high-frequency ones
+    nearest), then the rest by what they connect to, biggest first.
+    Sheets in ``first`` order go first within each step; ``ignore``: nets
+    that say nothing about where a part belongs (default ``ground``)."""
+    by_ref = {c.ref: c for c in nets.components}
+    sheet_of = {c.ref: c.sheet_path for c in nets.components}
+    rank = {sheet: i for i, sheet in enumerate(first)}
+    ignore = ground if ignore is None else ignore
+
+    def area(ref: str) -> float:
+        b = placer.footprints[ref].box
+        return (b[2] - b[0]) * (b[3] - b[1])
+
+    def remaining():
+        return [c.ref for c in nets.components if c.ref not in placer.placements]
+
+    big = sorted((r for r in remaining() if len(placer.footprints[r].pads) > 2),
+                 key=lambda r: (rank.get(sheet_of[r], len(rank)), -area(r), pcb._ref_key(r)))
+    for ref in big:
+        placer.place_connected(ref, ignore=ignore, fallback=fallback(by_ref[ref]))
+
+    caps = sorted((r for r in remaining() if placer.decoupling(r, ground)),
+                  key=lambda r: (_farads(by_ref[r].value), rank.get(sheet_of[r], len(rank)), pcb._ref_key(r)))
+    # The pin each serves, from the schematic; the others get one.
+    pins = served_pins(nets, DECOUPLES)
+    for cap, (other, number) in pins.items():
+        if placer.nets(other).get(number) != placer.decoupling(cap, ground):
+            raise ValueError(f"{cap} serves {other}.{number}, which is not on its net")
+    pins.update(placer.assign_pins([c for c in caps if c not in pins], ground, sheet_of))
+    for cap in caps:
+        if cap in pins:
+            placer.place_by_pin(cap, pins[cap], placer.decoupling(cap, ground))
+    same = lambda a, b: (by_ref[a].footprint, by_ref[a].value) == (by_ref[b].footprint, by_ref[b].value)  # noqa: E731
+
+    for ref in sorted(remaining(), key=lambda r: (rank.get(sheet_of[r], len(rank)), -area(r), pcb._ref_key(r))):
+        placer.place_connected(ref, ignore=ignore, fallback=fallback(by_ref[ref]))
+    placer.refine(pins, ground, same)
+
+
+def _value_ref(nets: Netlist, sheet: str, value: str) -> str:
+    refs = _refs(nets, sheet, value)
+    if len(refs) != 1:
+        raise ValueError(f"{len(refs)} parts {value!r} on {sheet}")
+    return refs[0]
+
+
+def _mate(placer: Placer, ref: str, x: float, y: float, top_rotation: float) -> None:
+    """Fix ``ref`` on the bottom at (x, y), turned so each pad is at the
+    same x as the same pad of its mate on the top of the board below
+    (placed at (x, y) with ``top_rotation``): the cable or wire pair then
+    runs straight down."""
+    from kigen.placement import pad_position
+    fp = placer.footprints[ref]
+    mate = pcb.Placement(ref, x, y, top_rotation, False)
+    def columns(p: pcb.Placement) -> dict[str, list[float]]:
+        found: dict[str, list[float]] = {}
+        for number, px, py in fp.pads:
+            found.setdefault(number, []).append(round(pad_position(fp, px, py, p)[0], 6))
+        return {number: sorted(xs) for number, xs in found.items()}
+
+    want = columns(pcb.Placement(ref, x, y, top_rotation, False))
+    for rotation in (0, 90, 180, 270):
+        p = pcb.Placement(ref, x, y, rotation, True)
+        if columns(p) == want:
+            placer.fix(ref, x, y, rotation, back=True)
+            return
+    raise ValueError(f"{ref} cannot mate pad for pad")
+
+
+# Edge band between the corner keep-outs, as (start, end) along an edge.
+def _band() -> tuple[float, float]:
+    inset = (BOARD_SIZE - HOLE_PITCH) / 2 + HOLE_DRILL / 2 + HOLE_KEEPOUT
+    return inset + EDGE_MARGIN, BOARD_SIZE - inset - EDGE_MARGIN
+
+
+def fc_layout(nets: Netlist) -> Placer:
+    """FC board: MCU in the middle of the top with the connectors on the
+    top edges (cable entry outwards); on the bottom the microSD (card out
+    of the left edge), the stack parts over their mates, the sensors near
+    the centre and the three bucks along the right."""
+    placer = _placer("fc_h753", nets)
+    x0, y0 = ORIGIN
+    cx = cy = x0 + BOARD_SIZE / 2
+    start, end = _band()
+    ref = lambda sheet, value: _value_ref(nets, sheet, value)  # noqa: E731
+
+    def along(r: str, edge: str, where: str | float) -> float:
+        """Origin position along ``edge`` putting the part at the band's
+        start, end or middle, or starting at board coordinate ``where``."""
+        rotation = placer.facing(edge, False)
+        box = placer.box_of(r, pcb.Placement(r, 0, 0, rotation, False))
+        lo, hi = (box[0], box[2]) if edge in ("top", "bottom") else (box[1], box[3])
+        if not isinstance(where, str):
+            return where - lo
+        return {"start": x0 + start - lo, "end": x0 + end - hi,
+                "middle": x0 + (start + end) / 2 - (lo + hi) / 2}[where]
+
+    # Top: connectors on the edges, cable entry outwards.
+    for value, edge, where in (("GPS", "top", "start"), ("VTX", "top", "end")):
+        r = ref("/io/", value)
+        placer.at_edge(r, edge, along(r, edge, where))
+    # RC and CAN down the left edge below the GPS connector, which takes the
+    # front-left corner; the rear-left corner is the USB's.
+    previous = ref("/io/", "GPS")
+    for value in ("RC", "CAN"):
+        r = ref("/io/", value)
+        placer.at_edge(r, "left", along(r, "left", placer.box_of(previous)[3]))
+        previous = r
+    # USB at the rear left: its shell pins come through the board, and the
+    # right of the bottom is the bucks'.  Debug beside it at the rear right:
+    # the top's right edge, over the bucks' inductors, is for their output
+    # capacitors.
+    usb = ref("/mcu/", "USB-C")
+    placer.at_edge(usb, "bottom", along(usb, "bottom", "start"), edge_line=USB_EDGE_LINE)
+    debug = ref("/mcu/", "DEBUG")
+    placer.at_edge(debug, "bottom", along(debug, "bottom", "end"))
+    # MCU against the left connectors: the bucks' heat-spreader pads come
+    # through to the top at the right, clear of its pins.
+    mcu = ref("/mcu/", "STM32H753VIT6")
+    left = max(placer.box_of(ref("/io/", v))[2] for v in ("RC", "CAN"))
+    mcu_box = placer.box_of(mcu, pcb.Placement(mcu, 0, 0, 0, False))
+    placer.fix(mcu, round(left - mcu_box[0], 2) + 0.01, cy)
+
+    # Bottom: stack parts over their mates on the ESC board.
+    root = {c.value: c.ref for c in nets.components if c.sheet_path == "/"}
+    _mate(placer, root["STACK"], *STACK_AT, STACK_ROTATION)
+    _mate(placer, root["STACK_BATT"], *STACK_BATT_AT, 0)
+    placer.at_edge(ref("/mcu/", "microSD"), "left", cy, back=True)
+
+    bottom = (True,)
+    # Bucks in rows along the right of the bottom, the inductors against
+    # the edge: 9 V (from +BATT) at the rear by the battery pair, 5 V in the
+    # middle, 3.3 V (from +5 V) at the front.  Each buck by its inductor.
+    served = served_pins(nets, DECOUPLES)
+    by_ref = {c.ref: c for c in nets.components}
+    rows = ("+3V3", "+5V_BUCK", "+9V")
+    inductors = [next(c.ref for c in nets.components if c.sheet_path == "/power/" and c.ref.startswith("L")
+                      and any(n.split("/")[-1] == rail for n in placer.nets(c.ref).values()))
+                 for rail in rows]
+    heights = [placer.box_of(r, pcb.Placement(r, 0, 0, 0, True)) for r in inductors]
+    total = sum(b[3] - b[1] for b in heights)
+    gap = ((end - start) - total) / (len(rows) - 1)
+    y = y0 + start
+    placed_rows = []
+    for inductor, box in zip(inductors, heights):
+        placed_rows.append((inductor, round(y - box[1], 4)))
+        y += box[3] - box[1] + gap
+    for inductor, row_y in placed_rows:
+        placer.flush(inductor, y=row_y, right=True, back=True)
+    # The bucks, rear row first: the USB pins and the battery pair crowd it.
+    bucks = []
+    for inductor, row_y in reversed(placed_rows):
+        sw = next(n for n in placer.nets(inductor).values() if "SW_" in n)
+        buck = next(c.ref for c in nets.components if c.ref.startswith("U") and sw in placer.nets(c.ref).values())
+        placer.place_near(buck, (placer.box_of(inductor)[0] - 3.0, row_y), sides=bottom,
+                          cost=lambda p, b=buck: 2.0 * placer.wire_length(b, p, {"GND"}))
+        bucks.append((buck, sw))
+
+    # Sensors by the board centre (the IMUs as near it as the card and the
+    # bucks allow), the barometer at the front, away from the bucks' heat.
+    placer.place_near(ref("/sensors/", "ICM-42688-P"), (cx + 2, cy - 2), sides=bottom)
+    placer.place_near(ref("/sensors/", "BMI088"), (cx + 2, cy + 3), sides=bottom)
+    placer.place_near(ref("/sensors/", "BMP390"), (cx + 2, y0 + 8), sides=bottom)
+
+    # Each buck's input loop before anything else takes the room: the
+    # capacitors on its pins (smallest, the high-frequency one, first), then
+    # the boot capacitor (BOOT to SW).
+    for buck, sw in bucks:
+        for cap, pin in sorted(((c, p) for c, p in served.items() if p[0] == buck),
+                               key=lambda item: (_farads(by_ref[item[0]].value), pcb._ref_key(item[0]))):
+            placer.place_by_pin(cap, pin, placer.decoupling(cap, {"GND"}), sides=bottom)
+        boot = next(c.ref for c in nets.components if len(placer.nets(c.ref)) == 2 and c.ref not in placer.placements
+                    and {n.split("/")[-1].split("_")[0] for n in placer.nets(c.ref).values()} == {"BOOT", "SW"}
+                    and sw in placer.nets(c.ref).values())
+        placer.place_connected(boot, sides=bottom)
+
+    # The rest: the power sheet first, so its capacitors get the room by
+    # their bucks.
+    _place_rest(placer, nets, {"GND"}, lambda c: (cx, cy), first=("/power/", "/sensors/", "/mcu/"))
+
+    assert not placer.overlaps()
+    return placer
+
+
+# Each board's layout: its Placer, whose placements build() uses.
+LAYOUTS = {"esc_4in1": esc_layout, "fc_h753": fc_layout}

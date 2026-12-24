@@ -181,7 +181,8 @@ def test_kicad_loads_the_library(tmp_path):
     shutil.copytree(fp.LIBRARY_PATH, tmp_path / fp.LIBRARY_PATH.name)
     result = _run(_kicad_cli(), ["fp", "export", "svg", "-o", "out", fp.LIBRARY_PATH.name], tmp_path)
 
-    assert sorted(p.stem for p in (tmp_path / "out").glob("*.svg")) == sorted(d().name for d in fp.DEFINITIONS), \
+    expected = [d().name for d in fp.DEFINITIONS] + list(fp.DERIVED)
+    assert sorted(p.stem for p in (tmp_path / "out").glob("*.svg")) == sorted(expected), \
         result.stdout + result.stderr
 
 
@@ -294,3 +295,36 @@ def test_wire_pads_follow_the_gauge(make, gauge, count):
 def test_awg_diameters():
     assert fp.awg_diameter_mm(12) == pytest.approx(2.053, abs=0.002)
     assert fp.awg_diameter_mm(16) == pytest.approx(1.291, abs=0.002)
+
+
+def test_derived_footprints_are_kicads_with_the_named_change():
+    """The HSOP without its far pad: KiCad's footprint, the B.Cu-only pad
+    gone, every other item as KiCad has it (name and description aside)."""
+    from kigen import pcb
+    from kigen.sexpr import dumps, parse
+
+    for name, (source, _description, _change) in fp.DERIVED.items():
+        library = source.partition(":")[0]
+        original = pcb.load_footprint(source, {library: fp.KICAD_COPIES / f"{library}.pretty"})
+        made = parse((fp.LIBRARY_PATH / f"{name}.kicad_mod").read_text(encoding="utf-8"))
+        assert made.items[1].value == name
+
+        def items(node, drop_far):
+            kept = []
+            for item in node.items[2:]:
+                head = pcb._head(item)
+                if head == "descr":
+                    continue
+                if drop_far and head == "pad" and \
+                        [a.value for a in pcb._child(item, "layers").items[1:]] == ["B.Cu"]:
+                    continue
+                kept.append(dumps(item))
+            return kept
+
+        assert items(made, False) == items(original, True)
+        far = [item for item in original.items if pcb._head(item) == "pad"
+               and [a.value for a in pcb._child(item, "layers").items[1:]] == ["B.Cu"]]
+        assert len(far) == 1                      # the exposed pad's copy
+        assert not any(pcb._head(item) == "pad" and "B.Cu" == pcb._child(item, "layers").items[1].value
+                       and len(pcb._child(item, "layers").items) == 2 for item in made.items)
+

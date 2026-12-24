@@ -141,7 +141,7 @@ PARTS: dict[str, Part] = {
         manufacturer="Texas Instruments",
         quantity=1,
         lib_id="Regulator_Switching:LMR33630ADDA",
-        footprint="Package_SO:Texas_HSOP-8-1EP_3.9x4.9mm_P1.27mm_ThermalVias",
+        footprint="KiGen_FC:Texas_HSOP-8-1EP_3.9x4.9mm_P1.27mm_ThermalVias_NoFarPad",
         source=Source("TI SNVSAN3F", "https://www.ti.com/lit/ds/symlink/lmr33630.pdf"),
         ratings={"vin_max": 36.0, "iout_max": 3.0},
         why="36 V input covers 6S with margin; 3 A; same part for every buck rail.",
@@ -152,7 +152,7 @@ PARTS: dict[str, Part] = {
         manufacturer="Texas Instruments",
         quantity=1,
         lib_id="Regulator_Switching:LMR33630ADDA",
-        footprint="Package_SO:Texas_HSOP-8-1EP_3.9x4.9mm_P1.27mm_ThermalVias",
+        footprint="KiGen_FC:Texas_HSOP-8-1EP_3.9x4.9mm_P1.27mm_ThermalVias_NoFarPad",
         source=Source("TI SNVSAN3F", "https://www.ti.com/lit/ds/symlink/lmr33630.pdf"),
         ratings={"vin_max": 36.0, "iout_max": 3.0},
         why="9 V stays in regulation down to a sagging 3S pack (9.9 V; dropout 150 mV typ). Check the chosen air unit's input range.",
@@ -163,7 +163,7 @@ PARTS: dict[str, Part] = {
         manufacturer="Texas Instruments",
         quantity=1,
         lib_id="Regulator_Switching:LMR33630ADDA",
-        footprint="Package_SO:Texas_HSOP-8-1EP_3.9x4.9mm_P1.27mm_ThermalVias",
+        footprint="KiGen_FC:Texas_HSOP-8-1EP_3.9x4.9mm_P1.27mm_ThermalVias_NoFarPad",
         source=Source("TI SNVSAN3F", "https://www.ti.com/lit/ds/symlink/lmr33630.pdf"),
         ratings={"vin_max": 36.0, "iout_max": 3.0},
         why="An LDO from 5 V would burn ~0.6 W at the H753's current; a separate buck keeps 3.3 V up when 5 V is overloaded.",
@@ -663,4 +663,10 @@ OPEN_ITEMS = [
     "PCB stackup: dielectric thicknesses in board.py (0.20/0.24/0.28/0.24/0.20 mm, 1.6 mm total with six "
     "2 oz layers) are nominal; JLCPCB fixes the build-up per order. Take their 6-layer 2 oz stackup before "
     "any impedance-controlled routing (USB D+/D- 90 Ohm differential).",
+    "FC board placement is area-bound (about 73 % of each side under courtyards): the MCU's left-side "
+    "capacitors (VDD pin 11: 100 nF and 4.7 uF, NRST, PC0 filter, pin 21) sit 5-9 mm from their pins on the "
+    "far side, because the RC and CAN connectors flank the MCU on top and the microSD is under it; and some "
+    "buck output capacitors (4 x 22 uF per rail, 1210) are 6-16 mm from their inductor. Before routing, "
+    "decide whether to move the microSD (or another part) to the ESC board, or use smaller output "
+    "capacitors, to bring them in.",
 ]

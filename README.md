@@ -25,7 +25,7 @@ to that board.
 | Footprint generator | Done: footprints from a land pattern table; KiCad loads them and its DRC is clean. See [Making footprints](#making-footprints). |
 | Flight controller symbols | Done for the four parts KiCad lacks (ICM-42688-P, BMP390, DRV8328C, BSZ018N04LS6), checked against datasheets and KiCad footprints. |
 | Flight controller schematic | Done: two boards (FC and 4-in-1 ESC, stacked), committed as two KiCad projects (`designs/fc_h753_aio/kicad/fc`, `kicad/esc`) and verified with KiCad (ERC and netlist). Open items before layout in `parts.py`. |
-| PCB writer (`kigen.pcb`) | Done: boards from the schematic's netlist with KiCad 9's footprint transform, checked against pcbnew and by `kicad-cli pcb drc --schematic-parity`. Both boards are written with their parts staged beside the outline; placement and routing next. |
+| PCB writer (`kigen.pcb`) | Done: boards from the schematic's netlist with KiCad 9's footprint transform, checked against pcbnew and by `kicad-cli pcb drc --schematic-parity`. Both boards are placed (`kigen.placement`: floorplan plus connection- and pin-driven search, DRC-clean in KiCad); routing next. |
 | Footprints still missing (BMP390, BSZ018N04LS6), PCB, DFM | Not started |
 
 ## Install

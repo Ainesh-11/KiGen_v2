@@ -111,11 +111,23 @@ def resistor(sch: Schematic, ohms: float, net_1: str, net_2: str):
     return part
 
 
-def capacitor(sch: Schematic, microfarads: float, working_v: float, net_1: str, net_2: str, *, voltage=None):
+# Hidden field linking a decoupling capacitor to the pin it serves, as
+# "<symbol uuid>:<pin number>" (references change on annotation, the uuid
+# does not).  The board's placement puts the capacitor by that pin.
+DECOUPLES = "KiGen_Decouples"
+
+
+def capacitor(sch: Schematic, microfarads: float, working_v: float, net_1: str, net_2: str, *, voltage=None,
+              serves=None):
+    """A capacitor from ``net_1`` to ``net_2``; ``serves``: the pin it
+    decouples (or filters), for the board's placement."""
     value = _uf(microfarads)
     voltage = voltage or calc.rated(working_v)
     footprint = C_FOOTPRINTS[(value, int(voltage) if voltage == int(voltage) else voltage)]
-    part = sch.place("Device:C", value=value, footprint=footprint, fields={"Voltage": f"{voltage:g}V", "Dielectric": "X7R"})
+    fields = {"Voltage": f"{voltage:g}V", "Dielectric": "X7R"}
+    if serves is not None:
+        fields[DECOUPLES] = f"{serves.part.uuid}:{serves.number}"
+    part = sch.place("Device:C", value=value, footprint=footprint, fields=fields)
     sch.connect(net_1, part[1])
     sch.connect(net_2, part[2])
     return part
@@ -179,20 +191,20 @@ def esc_channel(libs: SymbolLibraries) -> Schematic:
     sch.connect("NFAULT", drv["nFAULT"])
 
     for microfarads in calc.C_MCU_VDD_UF:
-        capacitor(sch, microfarads, calc.VDD_ESC, "VDD_ESC", "GND")
+        capacitor(sch, microfarads, calc.VDD_ESC, "VDD_ESC", "GND", serves=mcu["VDD"])
 
-    capacitor(sch, calc.C_AVDD_UF, calc.VDD_ESC, "VDD_ESC", "GND")
-    capacitor(sch, calc.DRV["c_pvdd_small_uf"], calc.V_MAX, "+BATT", "GND")
-    capacitor(sch, calc.C_PVDD_BULK_UF, calc.V_MAX, "+BATT", "GND")
+    capacitor(sch, calc.C_AVDD_UF, calc.VDD_ESC, "VDD_ESC", "GND", serves=drv["AVDD"])
+    capacitor(sch, calc.DRV["c_pvdd_small_uf"], calc.V_MAX, "+BATT", "GND", serves=drv["PVDD"])
+    capacitor(sch, calc.C_PVDD_BULK_UF, calc.V_MAX, "+BATT", "GND", serves=drv["PVDD"])
     capacitor(sch, calc.DRV["c_cp_nf"] / 1000, calc.V_MAX, "CPH", "CPL")
     sch.connect("CPH", drv["CPH"])
     sch.connect("CPL", drv["CPL"])
-    capacitor(sch, calc.C_GVDD_UF, calc.DRV["gvdd_max"], "GVDD", "GND")
+    capacitor(sch, calc.C_GVDD_UF, calc.DRV["gvdd_max"], "GVDD", "GND", serves=drv["GVDD"])
     sch.connect("GVDD", drv["GVDD"])
 
     # Reset and programming.
     sch.connect("NRST", mcu["PF2"])
-    capacitor(sch, calc.C_NRST_UF, calc.VDD_ESC, "NRST", "GND")
+    capacitor(sch, calc.C_NRST_UF, calc.VDD_ESC, "NRST", "GND", serves=mcu["PF2"])
     sch.connect("SWDIO", mcu.use_alternate("PA13", "SYS_SWDIO"))
     sch.connect("SWCLK", mcu.use_alternate("PA14", "SYS_SWCLK"))
 
@@ -239,7 +251,8 @@ def esc_channel(libs: SymbolLibraries) -> Schematic:
         sch.connect(f"BST_{phase}", drv[pins["BST"]])
         bridge = parts.PARTS["bridge_cap"]
         for _ in range(calc.BRIDGE_CAPS_PER_PHASE):
-            part = capacitor(sch, bridge.ratings["uf"], calc.V_MAX, "+BATT", "GND")
+            # At the high side's drain: the bridge's switching loop.
+            part = capacitor(sch, bridge.ratings["uf"], calc.V_MAX, "+BATT", "GND", serves=high[5])
             part.fields["MPN"] = bridge.mpn
 
         # PWM: AM32 drives each high and low gate input separately (6x PWM).
@@ -266,19 +279,20 @@ def _buck(sch: Schematic, rail) -> None:
     """One LMR33630ADDA: TI SNVSAN3F figure 9-1 and table 9-2."""
     buck = calc.BUCK
     tag = rail.name.strip("+")
-    u = sch.place(parts.PARTS["reg_5v"].lib_id, value=parts.PARTS["reg_5v"].mpn)
+    spec = parts.PARTS["reg_5v"]
+    u = sch.place(spec.lib_id, value=spec.mpn, footprint=spec.footprint)
     # EN may connect directly to VIN (pin table); PG is not used.
     vin_max = calc.vin_range(rail)[3]
     sch.connect(rail.supply, u["VIN"], u["EN"])
     sch.connect("GND", u[1])
     sch.no_connect(u["PG"])
-    capacitor(sch, buck["c_in_uf"], vin_max, rail.supply, "GND")
-    capacitor(sch, buck["c_hf_nf"] / 1000, vin_max, rail.supply, "GND")
+    capacitor(sch, buck["c_in_uf"], vin_max, rail.supply, "GND", serves=u["VIN"])
+    capacitor(sch, buck["c_hf_nf"] / 1000, vin_max, rail.supply, "GND", serves=u["VIN"])
     sch.connect(f"SW_{tag}", u["SW"])
     sch.connect(f"BOOT_{tag}", u["BOOT"])
     capacitor(sch, buck["c_boot_nf"] / 1000, 5.0, f"BOOT_{tag}", f"SW_{tag}")
     sch.connect(f"VCC_{tag}", u["VCC"])
-    capacitor(sch, buck["c_vcc_uf"], 5.0, f"VCC_{tag}", "GND")
+    capacitor(sch, buck["c_vcc_uf"], 5.0, f"VCC_{tag}", "GND", serves=u["VCC"])
     choice = parts.PARTS[f"inductor_{rail.inductor_uh:g}u"]
     inductor = sch.place(choice.lib_id, value=f"{rail.inductor_uh:g}u", footprint=choice.footprint,
                          fields={"MPN": choice.mpn, "Isat_min": f"{buck['isc_max']:g}A"})
@@ -290,7 +304,8 @@ def _buck(sch: Schematic, rail) -> None:
     value, count = buck["c_out_uf"]
 
     for _ in range(count):
-        capacitor(sch, value, rail.vout, rail.name, "GND", voltage=calc.output_cap_rating(rail.vout))
+        capacitor(sch, value, rail.vout, rail.name, "GND", voltage=calc.output_cap_rating(rail.vout),
+                  serves=inductor[2])
 
     # The inductor is passive: tell ERC the rail is driven.
     sch.power_flag(rail.name)
@@ -344,7 +359,7 @@ def battery(libs: SymbolLibraries) -> Schematic:
     sch.connect("GND", amp["GND"], amp["REF"])
     sch.connect("+3V3", amp["V+"])
     sch.connect("CURRENT", amp[1])
-    capacitor(sch, 0.1, 3.3, "+3V3", "GND")
+    capacitor(sch, 0.1, 3.3, "+3V3", "GND", serves=amp["V+"])
     return sch
 
 
@@ -374,8 +389,8 @@ def power(libs: SymbolLibraries) -> Schematic:
     sch.no_connect(mux["ST"])
     resistor(sch, calc.R_PR1[0], "+5V_BUCK", "PR1")
     resistor(sch, calc.R_PR1[1], "PR1", "GND")
-    capacitor(sch, calc.MUX["c_in_uf"], calc.USB_VBUS_MAX, "VBUS", "GND")
-    capacitor(sch, calc.MUX["c_out_uf"], calc.USB_VBUS_MAX, "+5V", "GND")
+    capacitor(sch, calc.MUX["c_in_uf"], calc.USB_VBUS_MAX, "VBUS", "GND", serves=mux["VIN2"])
+    capacitor(sch, calc.MUX["c_out_uf"], calc.USB_VBUS_MAX, "+5V", "GND", serves=mux[2])
     sch.power_flag("VBUS")  # the mux's VOUT drives +5V
 
 
@@ -384,8 +399,8 @@ def power(libs: SymbolLibraries) -> Schematic:
     sch.connect("+5V", ldo["IN"], ldo["EN"])
     sch.connect("GND", ldo["GND"])
     sch.connect(SENSOR_RAIL, ldo["OUT"])
-    capacitor(sch, 1.0, 5.0, "+5V", "GND")
-    capacitor(sch, 1.0, 3.3, SENSOR_RAIL, "GND")
+    capacitor(sch, 1.0, 5.0, "+5V", "GND", serves=ldo["IN"])
+    capacitor(sch, 1.0, 3.3, SENSOR_RAIL, "GND", serves=ldo["OUT"])
 
     sch.new_row()
     _buck(sch, calc.RAILS["+3V3"])
@@ -440,21 +455,25 @@ def mcu(libs: SymbolLibraries) -> Schematic:
 
     h = calc.H753
 
-    for _ in range(h["vdd_pins"]):
-        capacitor(sch, h["c_vdd_nf"] / 1000, 3.3, "+3V3", "GND")
+    vdd = u.pins_named("VDD")
+    if len(vdd) != h["vdd_pins"]:
+        raise ValueError(f"{len(vdd)} VDD pins, expected {h['vdd_pins']}")
 
-    capacitor(sch, h["c_vdd_bulk_uf"], 3.3, "+3V3", "GND")
+    for pin in vdd:
+        capacitor(sch, h["c_vdd_nf"] / 1000, 3.3, "+3V3", "GND", serves=pin)
+
+    capacitor(sch, h["c_vdd_bulk_uf"], 3.3, "+3V3", "GND", serves=vdd[0])
 
     for vcap in u.pins_named("VCAP"):
         sch.connect(f"VCAP{vcap.number}", vcap)
-        capacitor(sch, h["c_vcap_uf"], 3.3, f"VCAP{vcap.number}", "GND")  # VCORE <= 1.4 V
+        capacitor(sch, h["c_vcap_uf"], 3.3, f"VCAP{vcap.number}", "GND", serves=vcap)  # VCORE <= 1.4 V
         used.add(vcap.number)
 
     for value in h["c_vdda_uf"]:
-        capacitor(sch, value, 3.3, "+3V3", "GND")
+        capacitor(sch, value, 3.3, "+3V3", "GND", serves=u["VDDA"])
 
     sch.connect("NRST", u["NRST"])
-    capacitor(sch, h["c_nrst_uf"], 3.3, "NRST", "GND")
+    capacitor(sch, h["c_nrst_uf"], 3.3, "NRST", "GND", serves=u["NRST"])
     sch.connect("BOOT0", u["BOOT0"])
     resistor(sch, calc.R_BOOT0, "BOOT0", "GND")
     used |= {u["NRST"].number, u["BOOT0"].number}
@@ -470,8 +489,8 @@ def mcu(libs: SymbolLibraries) -> Schematic:
     sch.connect("HSE_OUT", crystal[3])
     sch.connect("GND", crystal[2])
     load = calc.hse_load_cap_pf() * 1e-6
-    capacitor(sch, load, 3.3, "HSE_IN", "GND")
-    capacitor(sch, load, 3.3, "HSE_OUT", "GND")
+    capacitor(sch, load, 3.3, "HSE_IN", "GND", serves=crystal[1])
+    capacitor(sch, load, 3.3, "HSE_OUT", "GND", serves=crystal[3])
 
     # Pixhawk Debug Mini (JST SH, 6 pin) with nRST on a pad beside it.
     debug = parts.PARTS["debug"]
@@ -491,7 +510,7 @@ def mcu(libs: SymbolLibraries) -> Schematic:
     # Battery voltage: 100k/10k to PC0, filtered.
     resistor(sch, calc.R_VBAT_FC[0], "+BATT", "VBAT_SENSE")
     resistor(sch, calc.R_VBAT_FC[1], "VBAT_SENSE", "GND")
-    capacitor(sch, 0.1, 3.3, "VBAT_SENSE", "GND")
+    capacitor(sch, 0.1, 3.3, "VBAT_SENSE", "GND", serves=u[parts.H753_PINS["VBAT_SENSE"][0]])
 
     # USB-C, USB 2.0 sink.
     sch.new_row()
@@ -531,7 +550,7 @@ def mcu(libs: SymbolLibraries) -> Schematic:
     resistor(sch, calc.R_SD_DETECT, "+3V3", "SD_DET")
 
     for value in calc.C_SD_UF:
-        capacitor(sch, value, 3.3, "+3V3", "GND")
+        capacitor(sch, value, 3.3, "+3V3", "GND", serves=sd["VDD"])
 
     return sch
 
@@ -571,9 +590,9 @@ def sensors(libs: SymbolLibraries) -> Schematic:
               reason="ICM-42688-P FSYNC unused: DS-000347 table 10 says connect to GND")
 
     for value in calc.C_ICM_VDD_UF:
-        capacitor(sch, value, 3.3, rail, "GND")
+        capacitor(sch, value, 3.3, rail, "GND", serves=icm["VDD"])
 
-    capacitor(sch, calc.C_ICM_VDDIO_UF, 3.3, rail, "GND")
+    capacitor(sch, calc.C_ICM_VDDIO_UF, 3.3, rail, "GND", serves=icm["VDDIO"])
 
     # BMI088 on SPI2 (BST-BMI088-DS001 figure 8): SDO1 and SDO2 both drive
     # MISO, PS to GND selects SPI, pin 2 (NC) to GND, unused INT2/INT4 left
@@ -594,8 +613,8 @@ def sensors(libs: SymbolLibraries) -> Schematic:
     sch.connect(rail, bmi["VDD"], bmi["VDDIO"])
     sch.connect("GND", bmi[4], bmi["GNDIO"], bmi["PS"])  # GNDA 4 (2 stacked)
 
-    for _ in range(2):
-        capacitor(sch, calc.C_BMI_UF, 3.3, rail, "GND")
+    for pin in ("VDD", "VDDIO"):
+        capacitor(sch, calc.C_BMI_UF, 3.3, rail, "GND", serves=bmi[pin])
 
     # BMP390 on I2C2 (BST-BMP390-DS002-07 figure 25): CSB to VDDIO selects
     # I2C (5.1), SDO to GND sets 0x76, pull-ups to VDDIO.
@@ -608,8 +627,8 @@ def sensors(libs: SymbolLibraries) -> Schematic:
     sch.connect("GND", bmp[3], bmp["SDO"])  # VSS 3 (8, 9 stacked)
     sch.allow("pin_to_pin", bmp["SDO"], reason="BMP390 SDO to GND sets I2C address 0x76 (DS002-07 5.2)")
 
-    for _ in range(2):
-        capacitor(sch, calc.C_BMP_UF, 3.3, rail, "GND")
+    for pin in ("VDD", "VDDIO"):
+        capacitor(sch, calc.C_BMP_UF, 3.3, rail, "GND", serves=bmp[pin])
 
     resistor(sch, calc.R_I2C_BARO, rail, "BARO_SCL")
     resistor(sch, calc.R_I2C_BARO, rail, "BARO_SDA")
@@ -644,7 +663,7 @@ def io(libs: SymbolLibraries) -> Schematic:
     sch.connect("+3V3", can["VCC"])
     sch.connect("CANH", can["CANH"])
     sch.connect("CANL", can["CANL"])
-    capacitor(sch, calc.C_CAN_UF, 3.3, "+3V3", "GND")
+    capacitor(sch, calc.C_CAN_UF, 3.3, "+3V3", "GND", serves=can["VCC"])
 
     # Split termination (7.2.2): this board ends the bus.
     resistor(sch, calc.R_CAN_HALF, "CANH", "CAN_SPLIT")

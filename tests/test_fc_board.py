@@ -25,6 +25,7 @@ def _load(name, file):
 
 
 board = _load("fc_board", "board.py")
+footprints = _load("fc_footprints", "footprints.py")
 
 from kigen import pcb  # noqa: E402
 from kigen.sexpr import parse  # noqa: E402
@@ -56,6 +57,7 @@ def test_kicad9_footprint_copies_are_the_ones_the_schematic_names():
     """footprints/kicad9 holds exactly the KiCad 9 footprints the design uses."""
     used = {c.footprint for name in NAMES for c in board.netlist(name).components
             if not c.footprint.startswith("KiGen_")}
+    used |= {source for source, _, _ in footprints.DERIVED.values()}   # what KiGen_FC's are made from
     copied = {f"{lib.stem}:{fp.stem}" for lib in (board.FOOTPRINT_DIR / "kicad9").glob("*.pretty")
               for fp in lib.glob("*.kicad_mod")}
     assert copied == used
@@ -136,8 +138,8 @@ def test_each_part_is_on_exactly_one_board():
 @pytest.mark.parametrize("name", NAMES)
 def test_kicad_drc_on_the_committed_board(tmp_path, name):
     """kicad-cli pcb drc --schematic-parity: the board matches the
-    schematic, every footprint matches its library copy, and nothing but
-    the staging layout's reference texts collide."""
+    schematic, every footprint matches its library copy, and the placement
+    breaks no rule."""
     from kigen.kicad_cli import run_drc_json
     from test_writer import _kicad_cli
 
@@ -157,8 +159,9 @@ def test_kicad_drc_on_the_committed_board(tmp_path, name):
     report = run_drc_json(project / f"{name}.kicad_pcb", cli=_kicad_cli(), schematic_parity=True)
 
     assert report["schematic_parity"] == []
-    kinds = Counter(v["type"] for v in report["violations"])
-    assert set(kinds) <= {"silk_overlap"}, kinds
+    # Placement leaves nothing for KiCad to object to: courtyards, edge
+    # clearance, copper and holes through the board, silkscreen.
+    assert report["violations"] == [], Counter(v["type"] for v in report["violations"])
     # Nothing is routed yet: every net with two or more pads waits for copper.
     assert report["unconnected_items"]
 
@@ -183,3 +186,201 @@ def test_components_and_links_match_kicads_netlist(tmp_path, name):
         for name in ("value", "footprint", "sheet_path", "uuid_path", "sheet_name", "sheet_file",
                      "datasheet", "description", "fields", "in_bom", "dnp"):
             assert getattr(ours[ref], name) == getattr(component, name), (ref, name)
+
+
+# -- placement ------------------------------------------------------------------------
+
+import math  # noqa: E402
+
+from kigen.placement import pad_position  # noqa: E402
+
+
+@pytest.fixture(scope="module")
+def layouts():
+    return {name: board.LAYOUTS[name](board.netlist(name)) for name in NAMES}
+
+
+def _by_value(placer, sheet, value):
+    nets = placer.netlist
+    return sorted((c.ref for c in nets.components if c.sheet_path == sheet and c.value == value), key=pcb._ref_key)
+
+
+def _pad(placer, ref, number):
+    return next((x, y) for n, x, y in placer.pads(ref) if n == number)
+
+
+def _usable(placer):
+    return placer.usable
+
+
+def test_layouts_place_every_part_inside_without_overlap(layouts):
+    for name, placer in layouts.items():
+        assert set(placer.placements) == {c.ref for c in placer.netlist.components}, name
+        assert placer.overlaps() == [], name
+        usb = _by_value(placer, "/mcu/", "USB-C")
+        for ref in placer.placements:
+            if ref not in usb:   # the receptacle overhangs the edge by design
+                box = placer.box_of(ref)
+                u = _usable(placer)
+                assert u[0] - 1e-6 <= box[0] and box[2] <= u[2] + 1e-6 and u[1] - 1e-6 <= box[1] \
+                    and box[3] <= u[3] + 1e-6, (name, ref)
+
+
+def test_committed_boards_have_the_layouts_placements(layouts):
+    for name, placer in layouts.items():
+        root = parse(board.board_path(name).read_text(encoding="utf-8"))
+        placed = {}
+        for fp in pcb._children(root, "footprint"):
+            ref = next(p.items[2].value for p in pcb._children(fp, "property") if p.items[1].value == "Reference")
+            at = pcb._child(fp, "at")
+            angle = float(at.items[3].value) if len(at.items) > 3 else 0.0
+            placed[ref] = (float(at.items[1].value), float(at.items[2].value), angle % 360,
+                           pcb._child(fp, "layer").items[1].value == "B.Cu")
+        for ref, p in placer.placements.items():
+            assert placed[ref] == pytest.approx((p.x, p.y, p.rotation % 360, p.back)), (name, ref)
+
+
+def test_esc_channels_sit_at_their_motor_corners(layouts):
+    """PX4 quad X: motor 1 front right, 2 rear left, 3 front left, 4 rear
+    right; each channel's motor pads on the top at that side's edge, phase
+    A towards the front, its six MOSFETs on the bottom by the pads."""
+    placer = layouts["esc_4in1"]
+    x0, y0, x1, y1 = placer.outline
+    for index, (edge, end) in board.MOTOR_CORNERS.items():
+        sheet = f"/esc{index}/"
+        pads = _by_value(placer, sheet, "MOTOR")[0]
+        p = placer.placements[pads]
+        box = placer.box_of(pads)
+        assert not p.back
+        assert (box[0] - x0 if edge == "left" else x1 - box[2]) < 0.2
+        assert (p.y < (y0 + y1) / 2) == (end == "front")
+        a, c = _pad(placer, pads, "1"), _pad(placer, pads, "3")
+        assert a[1] < c[1]                                   # phase A at the front
+        for fet in _by_value(placer, sheet, "BSZ018N04LS6"):
+            q = placer.placements[fet]
+            assert q.back
+            assert abs(q.x - p.x) < 10 and abs(q.y - p.y) < 7, fet
+
+
+def test_esc_high_sides_turn_their_drains_inboard(layouts):
+    placer = layouts["esc_4in1"]
+    cx = (placer.outline[0] + placer.outline[2]) / 2
+    for index in board.MOTOR_CORNERS:
+        roles = board._fet_roles(placer.netlist, f"/esc{index}/")
+        for (phase, side), fet in roles.items():
+            drain = [_pad(placer, fet, n) for n in ("5", "6", "7", "8")]
+            source = [_pad(placer, fet, n) for n in ("1", "2", "3")]
+            dx = sum(x for x, _ in drain) / 4 - sum(x for x, _ in source) / 3
+            towards = 1 if placer.placements[fet].x < cx else -1
+            assert dx * towards > 0, fet
+
+
+def test_esc_bridge_capacitors_sit_by_their_high_sides(layouts):
+    placer = layouts["esc_4in1"]
+    served = board.served_pins(placer.netlist, board.DECOUPLES)
+    fets = {c.ref for c in placer.netlist.components if c.value == "BSZ018N04LS6"}
+    costs = []
+    for cap, pin in served.items():
+        if pin[0] in fets:
+            assert placer.placements[cap].back, cap           # with the MOSFETs
+            costs.append(placer.pin_cost(cap, pin, "+BATT"))
+    assert len(costs) == 4 * 3 * 2
+    costs.sort()
+    # Regression bounds for the greedy placement on this board.
+    assert costs[len(costs) // 2] < 4.0 and costs[-1] < 12, costs
+
+
+def _stack_pads(placer, ref):
+    found = {}
+    for number, x, y in placer.pads(ref):
+        found.setdefault(number, []).append(round(x, 4))
+    return {n: sorted(v) for n, v in found.items()}
+
+
+def test_stack_parts_mate_pin_for_pin_across_the_boards(layouts):
+    """The FC's stack connector and battery pair are on its bottom, each
+    pad straight over the same pad on the ESC board's top."""
+    fc, esc = layouts["fc_h753"], layouts["esc_4in1"]
+    for value in ("STACK", "STACK_BATT"):
+        a = next(c.ref for c in fc.netlist.components if c.sheet_path == "/" and c.value == value)
+        b = next(c.ref for c in esc.netlist.components if c.sheet_path == "/" and c.value == value)
+        assert fc.placements[a].back and not esc.placements[b].back
+        assert (fc.placements[a].x, fc.placements[a].y) == (esc.placements[b].x, esc.placements[b].y)
+        assert _stack_pads(fc, a) == _stack_pads(esc, b)
+
+
+def test_fc_connectors_face_out_of_their_edges(layouts):
+    """Cable entries (the footprints' +y) out of the nearest edge; the
+    USB receptacle's drawn PCB edge on the board edge; the card out of the
+    left edge."""
+    placer = layouts["fc_h753"]
+    x0, y0, x1, y1 = placer.outline
+    for sheet, value in (("/io/", "GPS"), ("/io/", "VTX"), ("/io/", "RC"), ("/io/", "CAN"),
+                         ("/mcu/", "USB-C"), ("/mcu/", "DEBUG"), ("/mcu/", "microSD")):
+        ref = _by_value(placer, sheet, value)[0]
+        p = placer.placements[ref]
+        fp = placer.footprints[ref]
+        ox, oy = pad_position(fp, 0, 0, p)
+        dx, dy = (a - b for a, b in zip(pad_position(fp, 0, 1, p), (ox, oy)))
+        edge = min((("left", p.x - x0), ("right", x1 - p.x), ("top", p.y - y0), ("bottom", y1 - p.y)),
+                   key=lambda e: e[1])[0]
+        assert (round(dx), round(dy)) == {"left": (-1, 0), "right": (1, 0), "top": (0, -1), "bottom": (0, 1)}[edge], \
+            (value, edge)
+        if value == "USB-C":
+            line = pad_position(fp, 0, board.USB_EDGE_LINE, p)
+            assert line[1] == pytest.approx(y1)
+        if value == "microSD":
+            assert edge == "left" and p.back
+
+
+def test_fc_bucks_keep_switch_nodes_and_input_loops_short(layouts):
+    """Each LMR33630's SW pin within 4 mm of its inductor, both on the
+    bottom; its 220 nF high-frequency input capacitor by VIN on the same
+    side (SNVSAN3F 11.1: the input loop is the one to keep smallest)."""
+    placer = layouts["fc_h753"]
+    served = board.served_pins(placer.netlist, board.DECOUPLES)
+    bucks = _by_value(placer, "/power/", "LMR33630ADDAR")
+    assert len(bucks) == 3
+    for buck in bucks:
+        nets = placer.nets(buck)
+        sw_pin = next(n for n, net in nets.items() if "SW_" in net)
+        sw = nets[sw_pin]
+        inductor = next(r for r in placer.placements if r.startswith("L") and sw in placer.nets(r).values())
+        l_pin = next(n for n, net in placer.nets(inductor).items() if net == sw)
+        assert math.dist(_pad(placer, buck, sw_pin), _pad(placer, inductor, l_pin)) < 4.0, buck
+        assert placer.placements[buck].back and placer.placements[inductor].back
+        hf = [c for c, pin in served.items() if pin[0] == buck
+              and board._farads(next(x.value for x in placer.netlist.components if x.ref == c)) < 1e-6
+              and placer.decoupling(c, {"GND"}) == nets[pin[1]]]
+        assert hf, buck
+        for cap in hf:
+            assert placer.placements[cap].back == placer.placements[buck].back, cap
+            assert placer.pin_cost(cap, served[cap], placer.decoupling(cap, {"GND"})) < 3.0, cap
+
+
+def test_fc_imus_sit_near_the_board_centre(layouts):
+    placer = layouts["fc_h753"]
+    cx = (placer.outline[0] + placer.outline[2]) / 2
+    cy = (placer.outline[1] + placer.outline[3]) / 2
+    # The primary IMU by the centre; the second as near as the card and the
+    # bucks allow (PX4 corrects the lever arm from the sensor position).
+    for value, limit in (("ICM-42688-P", 4.0), ("BMI088", 7.0)):
+        p = placer.placements[_by_value(placer, "/sensors/", value)[0]]
+        assert p.back
+        assert math.dist((p.x, p.y), (cx, cy)) < limit, value
+
+
+# FC: 17 over 5 mm, the MCU's left-side pins and buck outputs, which the
+# floorplan leaves no room by (parts.OPEN_ITEMS); the bound catches anything
+# worse.
+@pytest.mark.parametrize("name, median, over_5", [("fc_h753", 3.0, 17), ("esc_4in1", 3.0, 9)])
+def test_decoupling_capacitors_sit_by_their_pins(layouts, name, median, over_5):
+    """Every capacitor the schematic links to a pin is placed by it.
+    Regression bounds for the greedy placement: the median pad-to-pin
+    distance (a via counts 1 mm), and how many are over 5 mm."""
+    placer = layouts[name]
+    served = board.served_pins(placer.netlist, board.DECOUPLES)
+    costs = sorted(placer.pin_cost(c, pin, placer.decoupling(c, {"GND"})) for c, pin in served.items())
+    assert costs[len(costs) // 2] < median, costs
+    assert sum(c > 5 for c in costs) <= over_5, costs
+

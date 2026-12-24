@@ -312,11 +312,15 @@ def place_footprint(
     component: NetlistComponent,
     placement: Placement,
     pad_nets: dict[str, PadNet],
+    *,
+    reference_on_silk: bool = True,
 ) -> ListNode:
     """The board copy of ``library_fp`` for ``component``, at ``placement``.
 
     ``pad_nets`` maps pad number to net; pads it does not name (mechanical
-    pads, pins on no net) get no net."""
+    pads, pins on no net) get no net.  ``reference_on_silk=False`` hides
+    the reference on the silkscreen (dense boards; the fabrication layer's
+    ``${REFERENCE}`` text stays for the assembly drawing)."""
     fp = parse(dumps(library_fp))  # deep copy
     back = placement.back
     rotation = placement.rotation  # the angle KiCad stores (and shows) on either side
@@ -360,6 +364,13 @@ def place_footprint(
             if _head(item) in _TEXTS:
                 layer_node = _child(item, "layer")
                 _set_mirror(item, layer_node is not None and layer_node.items[1].value.startswith("B."))
+
+    if not reference_on_silk:
+        for prop in _children(fp, "property"):
+            layer_node = _child(prop, "layer")
+            if prop.items[1].value == "Reference" and layer_node is not None \
+                    and layer_node.items[1].value.endswith(".SilkS") and _child(prop, "hide") is None:
+                prop.items.insert(prop.items.index(layer_node) + 1, _list("hide", "yes"))
 
     # Properties: the library's four, filled in, then the symbol's fields.
     fields = {"Reference": ref, "Value": component.value or "",
@@ -681,6 +692,8 @@ def build_board(
     placements: dict[str, Placement],
     libraries: dict[str, Path],
     board: Board,
+    *,
+    reference_on_silk: bool = True,
 ) -> Board:
     """Fill ``board`` with every netlist component at its placement.
 
@@ -704,7 +717,8 @@ def build_board(
         if unpadded:
             raise ValueError(f"{component.ref}: pins {unpadded} have no pad in {component.footprint}")
         board.footprints.append(place_footprint(library_fp, component.footprint, component,
-                                                placements[component.ref], nets))
+                                                placements[component.ref], nets,
+                                                reference_on_silk=reference_on_silk))
     return board
 
 

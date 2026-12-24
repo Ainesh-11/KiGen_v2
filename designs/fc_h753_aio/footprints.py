@@ -23,6 +23,15 @@ not what this writes.
   net-tied to them (see ``wslp3921``).
 * ABM8AIG (HSE crystal): Abracon's land pattern (see ``abm8aig``).
 * Battery and motor solder pads, sized from the wire gauge (see ``wire_pads``).
+
+One is KiCad's own with a change (see ``DERIVED``):
+
+* LMR33630 (HSOP-8 with thermal vias): KiCad's
+  ``Texas_HSOP-8-1EP_3.9x4.9mm_P1.27mm_ThermalVias`` without its copy of
+  the exposed pad on the far layer.  The vias stay: they take the heat to
+  the inner planes (GND, see ``board.STACKUP``) and the pours.  The far
+  side of the FC board under a buck is the MCU's, and a bare 2.95 x 4.9 mm
+  GND pad there would land on its pins.
 """
 
 from __future__ import annotations
@@ -246,10 +255,45 @@ def stack_power_pads() -> FootprintDef:
 
 DEFINITIONS = (bmp390, tsdson8_fl, wslp3921, abm8aig, battery_pads, motor_pads, stack_power_pads)
 
+KICAD_COPIES = HERE / "footprints" / "kicad9"
+
+HSOP_NO_FAR_PAD = "Texas_HSOP-8-1EP_3.9x4.9mm_P1.27mm_ThermalVias_NoFarPad"
+
+
+def _without_far_pads(node) -> None:
+    """Drop the pads that are copper on the far layer only."""
+    from kigen import pcb
+    node.items[:] = [item for item in node.items
+                     if not (pcb._head(item) == "pad"
+                             and [a.value for a in pcb._child(item, "layers").items[1:]] == ["B.Cu"])]
+
+
+# name -> (KiCad footprint it is made from, description, change)
+DERIVED = {
+    HSOP_NO_FAR_PAD: ("Package_SO:Texas_HSOP-8-1EP_3.9x4.9mm_P1.27mm_ThermalVias",
+                      "KiCad's Texas_HSOP-8-1EP_3.9x4.9mm_P1.27mm_ThermalVias without the exposed pad's "
+                      "copy on the far layer: thermal vias to the inner planes only",
+                      _without_far_pads),
+}
+
+
+def derived(name: str) -> str:
+    from kigen import pcb
+    from kigen.sexpr import Atom
+    source, description, change = DERIVED[name]
+    library = source.partition(":")[0]
+    node = pcb.load_footprint(source, {library: KICAD_COPIES / f"{library}.pretty"})
+    node.items[1] = Atom(name, quoted=True)
+    pcb._child(node, "descr").items[1] = Atom(description, quoted=True)
+    change(node)
+    return pcb.library_text(node)
+
 
 def build() -> dict[str, str]:
     """File name -> text for every footprint of the library."""
-    return {f"{d.name}.kicad_mod": footprint(d) for d in (make() for make in DEFINITIONS)}
+    texts = {f"{d.name}.kicad_mod": footprint(d) for d in (make() for make in DEFINITIONS)}
+    texts.update({f"{name}.kicad_mod": derived(name) for name in DERIVED})
+    return texts
 
 
 def main() -> int:
