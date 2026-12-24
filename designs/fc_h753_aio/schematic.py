@@ -121,7 +121,7 @@ def capacitor(sch: Schematic, microfarads: float, working_v: float, net_1: str, 
 
 
 def test_point(sch: Schematic, net: str):
-    part = sch.place("Connector:TestPoint", value=net, footprint="TestPoint:TestPoint_Pad_D1.0mm")
+    part = sch.place("Connector:TestPoint", value=net, footprint="TestPoint:TestPoint_Pad_D1.0mm", in_bom=False)
     sch.connect(net, part[1])
     return part
 
@@ -461,7 +461,7 @@ def mcu(libs: SymbolLibraries) -> Schematic:
     connector = sch.place(debug.lib_id, value="DEBUG", footprint=debug.footprint, fields={"MPN": debug.mpn})
     for index, net in enumerate(DEBUG_PINOUT, start=1):
         sch.connect(net, connector[index])
-    nrst = sch.place("Connector:TestPoint", value="NRST", footprint="TestPoint:TestPoint_Pad_D1.0mm")
+    nrst = sch.place("Connector:TestPoint", value="NRST", footprint="TestPoint:TestPoint_Pad_D1.0mm", in_bom=False)
     sch.connect("NRST", nrst[1])
 
     # Status LEDs, sunk by the MCU.
@@ -706,19 +706,22 @@ SYM_LIB_TABLE = (
 FP_LIB_TABLE = (
     "(fp_lib_table\n  (version 7)\n"
     '  (lib (name "KiGen_FC")(type "KiCad")(uri "${KIPRJMOD}/../footprints/KiGen_FC.pretty")'
-    '(options "")(descr "KiGen-generated footprints"))\n)\n'
+    '(options "")(descr "KiGen-generated footprints"))\n'
+    '  (lib (name "KiGen_Board")(type "KiCad")(uri "${KIPRJMOD}/../footprints/KiGen_Board.pretty")'
+    '(options "")(descr "KiGen board-only footprints (mounting holes)"))\n)\n'
 )
 
 
 def write_project(libs: SymbolLibraries, directory: Path = PROJECT_DIR) -> Path:
     """Write the board's KiCad project (every sheet, the .kicad_pro with its
-    ERC allowances, sym-lib-table and fp-lib-table) and return the root
-    schematic."""
+    ERC allowances and board rules, sym-lib-table, fp-lib-table and the
+    .kicad_pcb made from the schematic) and return the root schematic."""
     directory = Path(directory)
     directory.mkdir(parents=True, exist_ok=True)
     path = root(libs).save(directory / "fc_h753_aio.kicad_sch", project=True)
     (directory / "sym-lib-table").write_text(SYM_LIB_TABLE, encoding="utf-8")
     (directory / "fp-lib-table").write_text(FP_LIB_TABLE, encoding="utf-8")
+    _load("fc_board", "board.py").write_board(directory)
     return path
 
 

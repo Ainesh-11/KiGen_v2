@@ -221,3 +221,34 @@ SDO are bidirectional pins tied to GND.
 
 Check the VTX harness of the chosen unit before layout: DJI, Walksnail and
 HDZero units differ.
+
+## Board (`kicad/fc_h753_aio.kicad_pcb`)
+
+Written by `board.py` with `kigen.pcb` from the committed schematic, as
+part of `python designs/fc_h753_aio/schematic.py`. The nets, the
+footprints and each footprint's link to its symbol come from the
+schematic through KiGen's connectivity, which a test compares with
+kicad-cli's own netlist export.
+
+| Item | Value | Source |
+|---|---|---|
+| Outline | 36 x 36 mm, 2.5 mm corner radius | decided |
+| Mounting | four 4.0 mm non-plated holes on the 30.5 mm pattern for M3 grommets, 0.5 mm copper keepout (`KiGen_Board.pretty`) | decided |
+| Stackup | 6 layers, 2 oz on all, 1.6 mm nominal: F.Cu, In1 GND, In2 signals, In3 power, In4 GND, B.Cu | decided; build-up to confirm with JLCPCB |
+| Rules | 0.15/0.15 mm track/space, 0.2/0.45 mm vias, 0.28 mm hole to copper, 0.5 mm hole to hole, 0.3 mm copper to edge, 0.15 mm silk clearance | JLCPCB capabilities page, multilayer at 2 oz |
+| Net classes | HighCurrent (battery, shunt, motor phases), Power (rails, switch nodes, gate supply), Gate (gate and bootstrap), Default | `board.py` |
+
+KiCad 9's own footprint files the design uses are copied into
+`footprints/kicad9/` from the `kicad/kicad:9.0` image, so the board is
+written without KiCad installed; a test checks the copies are exactly
+the footprints the schematic names.
+
+Checked by KiCad (`kicad-cli pcb drc --schematic-parity`): the board
+matches the schematic (no parity issue), every footprint is identical to
+its library copy, and the footprint transform (both sides, any angle,
+THT/NPTH pads, zones, net ties) matches pcbnew's own placement of the
+same footprints (`tests/fixtures/pcb`).
+
+Status: every footprint is staged beside the outline, as KiCad's "Update
+PCB from schematic" leaves them. Placement and routing are next.
+

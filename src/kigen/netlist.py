@@ -50,6 +50,16 @@ class NetlistComponent:
     lib: str | None = None
     part: str | None = None
     sheet_path: str | None = None
+    # For the board: the symbol's UUID path ("/sheet-uuid/.../symbol-uuid"),
+    # and the sheet it is on (KiCad's Sheetname / Sheetfile properties).
+    uuid_path: str | None = None
+    sheet_name: str | None = None
+    sheet_file: str | None = None
+    datasheet: str | None = None
+    description: str | None = None
+    fields: dict[str, str] = field(default_factory=dict)
+    in_bom: bool = True
+    dnp: bool = False
 
 
 @dataclass
@@ -110,6 +120,20 @@ def _text(node: ListNode | None, name: str) -> str | None:
     return child.items[1].value
 
 
+def _fields(comp: ListNode) -> dict[str, str]:
+    """``(fields (field (name "N") "value") ...)``: user fields such as MPN."""
+    found: dict[str, str] = {}
+    block = _child(comp, "fields")
+
+    for item in _children(block, "field") if block is not None else []:
+        name = _text(item, "name")
+        values = [part.value for part in item.items[1:] if isinstance(part, Atom)]
+        if name:
+            found[name] = values[-1] if values else ""
+
+    return found
+
+
 def parse_netlist(source: str | Path) -> Netlist:
     """Parse a KiCad s-expression netlist (``(export (version "E") ...)``).
 
@@ -133,6 +157,10 @@ def parse_netlist(source: str | Path) -> Netlist:
         for comp in _children(components, "comp"):
             libsource = _child(comp, "libsource")
             sheetpath = _child(comp, "sheetpath")
+            properties = {
+                _text(prop, "name"): _text(prop, "value")
+                for prop in _children(comp, "property")
+            }
             netlist.components.append(
                 NetlistComponent(
                     ref=_text(comp, "ref") or "",
@@ -141,6 +169,14 @@ def parse_netlist(source: str | Path) -> Netlist:
                     lib=_text(libsource, "lib"),
                     part=_text(libsource, "part"),
                     sheet_path=_text(sheetpath, "names"),
+                    uuid_path=(_text(sheetpath, "tstamps") or "/") + (_text(comp, "tstamps") or ""),
+                    sheet_name=properties.get("Sheetname"),
+                    sheet_file=properties.get("Sheetfile"),
+                    datasheet=_text(comp, "datasheet"),
+                    description=_text(comp, "description"),
+                    fields=_fields(comp),
+                    in_bom="exclude_from_bom" not in properties,
+                    dnp="dnp" in properties,
                 )
             )
 
@@ -228,7 +264,63 @@ def netlist_from_connectivity(result) -> Netlist:
         if entry.nodes:
             nets.append(entry)
 
-    return Netlist(nets=nets, tool="KiGen")
+    netlist = Netlist(nets=nets, tool="KiGen")
+    netlist.components = components_from_hierarchy(result.hierarchy)
+    return netlist
+
+
+def components_from_hierarchy(hierarchy) -> list[NetlistComponent]:
+    """The ``(components ...)`` of KiCad's netlist: one entry per reference,
+    in sheet order, with the UUID path a board footprint links to.
+
+    As in ``NETLIST_EXPORTER_BASE``: ``#`` references and symbols or sheets
+    excluded from the board are left out, and the units of one reference
+    give one component (the first unit found)."""
+    components: list[NetlistComponent] = []
+    seen: set[str] = set()
+    root_file = None
+
+    for instance in hierarchy.kicad_order():
+        if instance.is_root:
+            source = getattr(instance.schematic, "source_path", None)
+            root_file = Path(source).name if source else None
+        if not instance.on_board:
+            continue
+
+        sheet_file = instance.sheet.file_name if instance.sheet is not None else root_file
+        prefix = "/" + "".join(f"{uuid}/" for uuid in instance.sheet_uuids)
+
+        for symbol in instance.schematic.placed_symbols():
+            reference = symbol.reference_for(instance.kiid_path) or ""
+
+            if not symbol.on_board or reference.startswith("#") or reference in seen:
+                continue
+
+            seen.add(reference)
+            properties = dict(symbol.properties)
+            library = symbol.resolve_library_symbol(instance.schematic)
+            lib, _, part = (symbol.lib_id or "").partition(":")
+            components.append(
+                NetlistComponent(
+                    ref=reference,
+                    value=properties.get("Value", symbol.value),
+                    footprint=properties.get("Footprint") or None,
+                    lib=lib or None,
+                    part=part or None,
+                    sheet_path=instance.human_path,
+                    uuid_path=prefix + (symbol.uuid or ""),
+                    sheet_name=instance.names[-1] if instance.names else "",
+                    sheet_file=sheet_file,
+                    datasheet=properties.get("Datasheet"),
+                    description=properties.get("Description") or (getattr(library, "description", None) if library else None),
+                    fields={name: value for name, value in properties.items()
+                            if name not in ("Reference", "Value") and not name.startswith("ki_")},
+                    in_bom=symbol.in_bom and getattr(instance.sheet, "in_bom", True) is not False,
+                    dnp=symbol.dnp or bool(getattr(instance.sheet, "dnp", False)),
+                )
+            )
+
+    return components
 
 
 # ---------------------------------------------------------------------------

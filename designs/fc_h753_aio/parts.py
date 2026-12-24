@@ -647,4 +647,7 @@ OPEN_ITEMS = [
     "BMP390 and PG-TSDSON-8 FL footprints: set mask expansion and check paste against the fab's rules; the "
     "footprints leave mask expansion to the board setting (Bosch gives none, Infineon draws the mask without a "
     "dimension).",
+    "PCB stackup: dielectric thicknesses in board.py (0.20/0.24/0.28/0.24/0.20 mm, 1.6 mm total with six "
+    "2 oz layers) are nominal; JLCPCB fixes the build-up per order. Take their 6-layer 2 oz stackup before "
+    "any impedance-controlled routing (USB D+/D- 90 Ohm differential).",
 ]

@@ -1,0 +1,13 @@
+[["Connector_USB","USB_C_Receptacle_GCT_USB4105-xx-A_16P_TopMnt_Horizontal",0,false],
+ ["Connector_USB","USB_C_Receptacle_GCT_USB4105-xx-A_16P_TopMnt_Horizontal",90,true],
+ ["Package_QFP","LQFP-100_14x14mm_P0.5mm",45,false],
+ ["Package_QFP","LQFP-100_14x14mm_P0.5mm",30,true],
+ ["Resistor_SMD","R_0402_1005Metric",180,true],
+ ["Resistor_SMD","R_0402_1005Metric",-90,true],
+ ["KiGen_FC","R_Shunt_Vishay_WSLP3921_KelvinConnection",90,true],
+ ["KiGen_FC","Infineon_PG-TSDSON-8_FL_3.3x3.3mm_P0.65mm",270,true],
+ ["KiGen_FC","Bosch_LGA-10_2x2mm_P0.5mm_BMP390",0,true],
+ ["Capacitor_THT","CP_Radial_D12.5mm_P5.00mm",90,true],
+ ["Connector_Card","microSD_HC_Hirose_DM3AT-SF-PEJM5",180,true],
+ ["Connector_JST","JST_SH_SM06B-SRSS-TB_1x06-1MP_P1.00mm_Horizontal",-90,true],
+ ["Connector_JST","JST_GH_SM04B-GHS-TB_1x04-1MP_P1.25mm_Horizontal",135,false]]

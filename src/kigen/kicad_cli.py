@@ -139,10 +139,12 @@ def run_erc_json(schematic: Path, output: Path | None = None, cli: str | None = 
     return output
 
 
-def run_drc_json(board: Path, output: Path | None = None, cli: str | None = None) -> dict:
+def run_drc_json(board: Path, output: Path | None = None, cli: str | None = None,
+                 schematic_parity: bool = False) -> dict:
     """Run ``kicad-cli pcb drc`` (JSON, all severities) on ``board`` and
     return the report, without its time stamp.  Runs on a copy of the
-    board's directory, as ERC does."""
+    board's directory, as ERC does.  With ``schematic_parity`` KiCad also
+    compares the board with the project's schematic."""
     cli = cli or find_kicad_cli()
 
     if cli is None:
@@ -155,7 +157,9 @@ def run_drc_json(board: Path, output: Path | None = None, cli: str | None = None
         shutil.copytree(board.parent, workdir, ignore=shutil.ignore_patterns("*-backups", ".git"))
         result = _run(
             cli,
-            ["pcb", "drc", "--format", "json", "--severity-all", "-o", "kigen-oracle.drc.json", board.name],
+            ["pcb", "drc", "--format", "json", "--severity-all"]
+            + (["--schematic-parity"] if schematic_parity else [])
+            + ["-o", "kigen-oracle.drc.json", board.name],
             workdir,
         )
         produced = workdir / "kigen-oracle.drc.json"
