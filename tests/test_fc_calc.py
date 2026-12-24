@@ -147,6 +147,20 @@ def test_current_sense_range():
     assert calc.INA_VOS_MAX_V / calc.R_SHUNT < 1.0
 
 
+def test_hse_crystal_starts_and_is_loaded():
+    """AN2867: the crystal's critical gm under the H753's maximum (1.5 mA/V),
+    and the load capacitors set from the crystal's own CL."""
+    x = fc.PARTS["hse"].ratings
+
+    assert x["cl_pf"] == calc.HSE_CL_PF
+    gm = calc.crystal_gmcrit(x["mhz"], x["esr_max_ohm"], x["c0_max_pf"], x["cl_pf"])
+    assert gm == pytest.approx(0.728e-3, rel=0.01)
+    assert gm < calc.HSE_GMCRIT_MAX
+    # The standard 18 pF version would not be guaranteed to start.
+    assert calc.crystal_gmcrit(x["mhz"], x["esr_max_ohm"], x["c0_max_pf"], 18.0) > calc.HSE_GMCRIT_MAX
+    assert calc.hse_load_cap_pf() == 10.0
+
+
 def test_h753_support_values():
     h = calc.H753
 

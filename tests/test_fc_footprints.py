@@ -57,7 +57,7 @@ def test_parts_and_symbols_name_these_footprints():
 
 
 @pytest.mark.parametrize("symbol, make", [("KiGen_FC:BMP390", fp.bmp390), ("KiGen_FC:BSZ018N04LS6", fp.tsdson8_fl),
-                                          ("Device:R_Shunt", fp.wslp3921)])
+                                          ("Device:R_Shunt", fp.wslp3921), ("Device:Crystal_GND24", fp.abm8aig)])
 def test_every_pin_has_copper_and_every_pad_a_pin(symbol, make):
     libs = SymbolLibraries(DESIGN / "symbols", ROOT / "tests" / "fixtures" / "symbols")
     pins = {pin.number for pin in libs.symbol(symbol).model.pins}
@@ -260,3 +260,17 @@ def test_kicad_drc_accepts_the_kelvin_net_ties(tmp_path):
         assert found.count("shorting_items") == shorts, (name, found)
         if not shorts:
             assert found == [] and report["unconnected_items"] == []
+
+
+# -- ABM8AIG crystal: Abracon recommended land pattern ------------------------------------
+
+
+def test_abm8aig_pads_are_abracons():
+    pads = {p.number: p for p in _copper(fp.abm8aig())}
+
+    assert all((p.width, p.height) == (1.4, 1.2) for p in pads.values())
+    assert pads["2"].x - pads["1"].x == pytest.approx(2.2)
+    assert pads["1"].y - pads["4"].y == pytest.approx(1.6)
+    # Top view: 1 bottom left, 2 bottom right, 3 top right, 4 top left (y down).
+    assert pads["1"].x < 0 < pads["1"].y and pads["3"].x > 0 > pads["3"].y
+    assert fc.PARTS["hse"].footprint == "KiGen_FC:" + fp.abm8aig().name

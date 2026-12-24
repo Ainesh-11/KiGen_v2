@@ -21,6 +21,7 @@ not what this writes.
   no paste of its own: the paste is Infineon's 13 apertures.
 * WSLP3921 (current shunt): Vishay's solder pads, with Kelvin sense pads
   net-tied to them (see ``wslp3921``).
+* ABM8AIG (HSE crystal): Abracon's land pattern (see ``abm8aig``).
 """
 
 from __future__ import annotations
@@ -169,7 +170,38 @@ def wslp3921() -> FootprintDef:
     )
 
 
-DEFINITIONS = (bmp390, tsdson8_fl, wslp3921)
+# -- ABM8AIG crystal, 3.2 x 2.5 mm ---------------------------------------------------
+
+# Abracon ABM8AIG datasheet (rev. 06-13-19), "recommended land pattern":
+# pads 1.4 x 1.2 mm on a 2.2 mm (x) by 1.6 mm (y) grid.  Top view: 1
+# bottom left (crystal), 2 bottom right (GND), 3 top right (crystal), 4 top
+# left (GND), as KiCad's Crystal_GND24 numbers them.  KiCad's
+# Crystal_SMD_3225-4Pin is TXC's pattern, rows 1.7 mm apart.
+ABM8AIG_PAD = (1.4, 1.2)
+ABM8AIG_PITCH = (2.2, 1.6)
+ABM8AIG_BODY = (3.2, 2.5)
+ABRACON_ABM8AIG = "https://abracon.com/AIGcrystals/ABM8AIG.pdf"
+
+
+def abm8aig() -> FootprintDef:
+    w, h = ABM8AIG_PAD
+    x, y = ABM8AIG_PITCH[0] / 2, ABM8AIG_PITCH[1] / 2
+    return FootprintDef(
+        name="Crystal_SMD_Abracon_ABM8AIG-4Pin_3.2x2.5mm",
+        description="Abracon ABM8AIG crystal, 3.2x2.5 mm, 4 pads (recommended land pattern, rev. 06-13-19)",
+        tags="crystal 3225 ABM8AIG Abracon",
+        datasheet=ABRACON_ABM8AIG,
+        body=ABM8AIG_BODY,
+        pads=[
+            Pad("1", -x, y, w, h),
+            Pad("2", x, y, w, h),
+            Pad("3", x, -y, w, h),
+            Pad("4", -x, -y, w, h),
+        ],
+    )
+
+
+DEFINITIONS = (bmp390, tsdson8_fl, wslp3921, abm8aig)
 
 
 def build() -> dict[str, str]:

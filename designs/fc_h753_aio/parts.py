@@ -311,12 +311,20 @@ PARTS: dict[str, Part] = {
         why="PX4 keeps parameters and flight logs on the SD card (SDMMC1 on the H753).",
     ),
     "hse": Part(
-        role="H753 main crystal, 8 MHz, 3.2 x 2.5 mm (exact part chosen with the load capacitors)",
-        mpn="8 MHz 3225 crystal",
-        manufacturer="-",
+        role="H753 main crystal (HSE), 8 MHz, 3.2 x 2.5 mm, CL 10 pF",
+        mpn="ABM8AIG-8.000MHZ-10-2Z-T",
+        manufacturer="Abracon",
         quantity=1,
         lib_id="Device:Crystal_GND24",
-        source=Source("ST AN2867 (oscillator design guide)", "https://www.st.com/resource/en/application_note/an2867-guidelines-for-oscillator-design-on-stm8afals-and-stm32-mcus-and-mpus-stmicroelectronics.pdf"),
+        footprint="KiGen_FC:Crystal_SMD_Abracon_ABM8AIG-4Pin_3.2x2.5mm",
+        source=Source("Abracon ABM8AIG datasheet (rev. 06-13-19)", "https://abracon.com/AIGcrystals/ABM8AIG.pdf"),
+        # 8.000-9.999 MHz row: ESR 500 Ohm max; C0 2 pF max; CL 10 (ordered);
+        # +-20 ppm at 25 C (2), +-50 ppm over -40..+125 C (Z).
+        ratings={"mhz": 8.0, "esr_max_ohm": 500.0, "c0_max_pf": 2.0, "cl_pf": 10.0,
+                 "tolerance_ppm": 20.0, "stability_ppm": 50.0, "t_max_c": 125.0},
+        why="AEC-Q200, 8 MHz in range. CL ordered at 10 pF: the standard 18 pF fails the H753's start-up "
+            "limit (Gmcritmax 1.5 mA/V) at this ESR; 10 pF gives 0.73 mA/V. Order code from Abracon's "
+            "part identification table: check distributor stock for this exact code.",
     ),
     # -- ESC (one set per motor) ---------------------------------------------
     "esc_mcu": Part(
@@ -546,7 +554,7 @@ PIN_TABLES: dict[str, list[tuple[str, str, str]]] = {
 }
 
 # Still to decide in the schematic phase (needs values, not new chip choices):
-# shunt resistor part, TVS on the battery input, bulk capacitors, crystal part
+# shunt resistor part, TVS on the battery input, bulk capacitors
 # and load capacitors, connectors (JST-GH for GPS, CAN, RC, VTX), LEDs, buzzer.
 OPEN_ITEMS = [
     "+9V inductor (XGL6060-123): its 20 % saturation (5.1 A at 25 C) is only 1 % above the LMR33630's "
@@ -556,8 +564,6 @@ OPEN_ITEMS = [
     "2 oz copper, both sides used for the bridges and prop-wash airflow; derate if a thermal check says so.",
     "Shunt (WSLP3921, 0.2 mOhm): route the Kelvin sense pads (2, 3) as a pair to the INA181, and give the "
     "power pads copper and vias for 6.5 W at 180 A peak (Vishay: rating depends on the board's heat spreading).",
-    "Crystal part number: the 10 pF load capacitors assume CL = 10 pF and 5 pF stray (AN2867); check the "
-    "chosen crystal's CL and the gain margin.",
     "Sensor power sequencing: the sensors run from +3V3S (LP5907), the MCU from +3V3. A sensor pin held high "
     "while its VDDIO is off can be damaged (BMP390 DS 3.2); check on the bench that +3V3S comes up first and "
     "goes down last, and the BMP390's supply ramp condition (DS 3.2).",

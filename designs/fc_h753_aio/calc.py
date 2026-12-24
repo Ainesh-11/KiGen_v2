@@ -7,6 +7,8 @@ checks the limits.  Values that datasheets leave to bench tuning say so.
 
 from __future__ import annotations
 
+import math
+
 import importlib.util
 import sys
 from dataclasses import dataclass
@@ -299,13 +301,21 @@ H753 = {
 R_BOOT0 = 10e3            # BOOT0 to GND: boots from flash
 
 
-# HSE crystal, 8 MHz.  AN2867: CL = C1 * C2 / (C1 + C2) + Cstray.
-HSE_CL_PF = 10.0          # to confirm with the chosen crystal (OPEN_ITEMS)
+# HSE crystal, 8 MHz (ABM8AIG-8.000MHZ-10, parts.py).  AN2867:
+# CL = C1 * C2 / (C1 + C2) + Cstray.
+HSE_CL_PF = 10.0          # the crystal's ordered load capacitance
 HSE_STRAY_PF = 5.0        # AN2867's typical board and pin capacitance
+HSE_GMCRIT_MAX = 1.5e-3   # DS12117 table 33: maximum critical crystal gm, A/V
 
 
 def hse_load_cap_pf() -> float:
     return 2 * (HSE_CL_PF - HSE_STRAY_PF)
+
+
+def crystal_gmcrit(mhz: float, esr_ohm: float, c0_pf: float, cl_pf: float) -> float:
+    """AN2867: the transconductance a crystal needs to start,
+    4 x ESR x (2 pi F)^2 x (C0 + CL)^2, in A/V."""
+    return 4 * esr_ohm * (2 * math.pi * mhz * 1e6) ** 2 * ((c0_pf + cl_pf) * 1e-12) ** 2
 
 
 # The FC's battery voltage divider (PX4 BAT_V_DIV = 11): 100k/10k puts a

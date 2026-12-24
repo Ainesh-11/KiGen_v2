@@ -438,9 +438,8 @@ def mcu(libs: SymbolLibraries) -> Schematic:
 
     # HSE crystal with its load capacitors (AN2867).
     sch.new_row()
-    crystal = sch.place(parts.PARTS["hse"].lib_id, value="8MHz",
-                        footprint="Crystal:Crystal_SMD_3225-4Pin_3.2x2.5mm",
-                        fields={"Note": "CL to be confirmed (OPEN_ITEMS)"})
+    crystal = sch.place(parts.PARTS["hse"].lib_id, value="8MHz", footprint=parts.PARTS["hse"].footprint,
+                        fields={"MPN": parts.PARTS["hse"].mpn, "CL": f"{calc.HSE_CL_PF:g}pF"})
     sch.connect("HSE_IN", crystal[1])
     sch.connect("HSE_OUT", crystal[3])
     sch.connect("GND", crystal[2])

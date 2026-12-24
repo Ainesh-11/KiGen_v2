@@ -488,6 +488,8 @@ def test_h753_supplies_and_decoupling(mcu_bench):
     assert between("/mcu/NRST", "GND") == ["100n"]
     assert between("/mcu/BOOT0", "GND") == ["10k"]
     assert between("/mcu/HSE_IN", "GND") == ["10p"] and between("/mcu/HSE_OUT", "GND") == ["10p"]
+    crystal = next(ref for ref, _ in _nodes(result, "/mcu/HSE_IN") if ref.startswith("Y"))
+    assert (crystal, "3") in _nodes(result, "/mcu/HSE_OUT") and (crystal, "2") in _nodes(result, "GND")
 
 
 def test_usb_and_sd(mcu_bench):
