@@ -53,6 +53,14 @@ class Part:
     why: str = ""
 
 
+# Coilcraft gives XGL6060 and XAL6060 the same recommended land pattern
+# (two 1.43 x 5.50 mm pads, 4.04 mm apart: docs 1621-1 and 887-4); the
+# XGL body (6.51 x 6.71 mm, 6.1 max) fits inside KiCad's XAL6060 courtyard.
+XGL6060_FOOTPRINT = "Inductor_SMD:L_Coilcraft_XAL6060-XXX"
+XGL6060_WHY = ("One 6 x 6 mm family for the three bucks: AEC-Q200, 80 V, lowest DCR; saturation above the "
+               "LMR33630's 5.05 A current limit at a 20 % inductance drop (soft-saturating composite core).")
+
+
 PARTS: dict[str, Part] = {
     "mcu": Part(
         role="Flight controller MCU",
@@ -198,6 +206,45 @@ PARTS: dict[str, Part] = {
         source=Source("JST GH connector catalogue", "https://www.jst-mfg.com/product/pdf/eng/eGH.pdf"),
         ratings={"contact_a": 1.0, "v_max": 50.0},
         why="As the 4 pin.",
+    ),
+    "inductor_10u": Part(
+        role="+5V_BUCK buck inductor, 10 uH",
+        mpn="XGL6060-103MEC",
+        manufacturer="Coilcraft",
+        quantity=1,
+        lib_id="Device:L",
+        footprint=XGL6060_FOOTPRINT,
+        source=Source("Coilcraft XGL6060 datasheet (doc 1621, rev. 02/19/26)",
+                      "https://www.coilcraft.com/getmedia/329fe97c-7311-4726-9bf3-37718f42b168/xgl6060.pdf"),
+        ratings={"uh": 10, "dcr_max_ohm": 0.0204, "isat_10pct_a": 3.6, "isat_20pct_a": 5.5,
+                 "isat_30pct_a": 7.3, "irms_20c_a": 7.3, "irms_40c_a": 10.0, "v_max": 80.0},
+        why=XGL6060_WHY,
+    ),
+    "inductor_12u": Part(
+        role="+9V buck inductor, 12 uH",
+        mpn="XGL6060-123MEC",
+        manufacturer="Coilcraft",
+        quantity=1,
+        lib_id="Device:L",
+        footprint=XGL6060_FOOTPRINT,
+        source=Source("Coilcraft XGL6060 datasheet (doc 1621, rev. 02/19/26)",
+                      "https://www.coilcraft.com/getmedia/329fe97c-7311-4726-9bf3-37718f42b168/xgl6060.pdf"),
+        ratings={"uh": 12, "dcr_max_ohm": 0.0242, "isat_10pct_a": 3.4, "isat_20pct_a": 5.1,
+                 "isat_30pct_a": 6.7, "irms_20c_a": 6.9, "irms_40c_a": 9.4, "v_max": 80.0},
+        why=XGL6060_WHY,
+    ),
+    "inductor_3.3u": Part(
+        role="+3V3 buck inductor, 3.3 uH",
+        mpn="XGL6060-332MEC",
+        manufacturer="Coilcraft",
+        quantity=1,
+        lib_id="Device:L",
+        footprint=XGL6060_FOOTPRINT,
+        source=Source("Coilcraft XGL6060 datasheet (doc 1621, rev. 02/19/26)",
+                      "https://www.coilcraft.com/getmedia/329fe97c-7311-4726-9bf3-37718f42b168/xgl6060.pdf"),
+        ratings={"uh": 3.3, "dcr_max_ohm": 0.0065, "isat_10pct_a": 6.6, "isat_20pct_a": 10.1,
+                 "isat_30pct_a": 13.4, "irms_20c_a": 12.5, "irms_40c_a": 17.2, "v_max": 80.0},
+        why=XGL6060_WHY,
     ),
     "shunt": Part(
         role="Battery current shunt, low side, Kelvin sensed",
@@ -502,6 +549,9 @@ PIN_TABLES: dict[str, list[tuple[str, str, str]]] = {
 # shunt resistor part, TVS on the battery input, bulk capacitors, crystal part
 # and load capacitors, connectors (JST-GH for GPS, CAN, RC, VTX), LEDs, buzzer.
 OPEN_ITEMS = [
+    "+9V inductor (XGL6060-123): its 20 % saturation (5.1 A at 25 C) is only 1 % above the LMR33630's "
+    "5.05 A current limit; 30 % drop at 6.7 A. Fine for overload, but check Coilcraft's Isat temperature "
+    "derating against the board's hot spot.",
     "45 A continuous per motor puts up to ~5.5 W into a conducting MOSFET when hot (45 A^2 x 1.8 mOhm x 1.5): needs "
     "2 oz copper, both sides used for the bridges and prop-wash airflow; derate if a thermal check says so.",
     "Shunt (WSLP3921, 0.2 mOhm): route the Kelvin sense pads (2, 3) as a pair to the INA181, and give the "

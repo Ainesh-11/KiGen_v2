@@ -333,6 +333,9 @@ def test_buck_connections(power_bench, name):
     inductors = [ref for ref, _ in _nodes(result, f"/power/SW_{tag}") if ref.startswith("L")]
     assert len(inductors) == 1 and (inductors[0], "2") in _nodes(result, rail)
     assert values[inductors[0]] == f"{spec.inductor_uh:g}u"
+    chosen = fc.PARTS[f"inductor_{spec.inductor_uh:g}u"]
+    assert parts_by_ref[inductors[0]].fields["MPN"] == chosen.mpn
+    assert parts_by_ref[inductors[0]].footprint == chosen.footprint
 
     outputs = [ref for ref, _ in _nodes(result, rail) if ref.startswith("C") and ref in values
                and (ref, "2") in _nodes(result, "GND") and values[ref] == "22u"]

@@ -117,6 +117,23 @@ def test_battery_input_protection():
     assert calc.C_BULK_V > calc.V_MAX
 
 
+@pytest.mark.parametrize("name", sorted(calc.RAILS))
+def test_buck_inductor_parts(name):
+    """Each buck's inductor (Coilcraft XGL6060) has the rail's inductance,
+    stays out of saturation (20 % drop) up to the LMR33630's current limit,
+    and carries the rail's load and the converter's 3 A with a 20 C rise."""
+    rail = calc.RAILS[name]
+    part = fc.PARTS[f"inductor_{rail.inductor_uh:g}u"]
+    r = part.ratings
+
+    assert r["uh"] == rail.inductor_uh
+    assert r["isat_20pct_a"] >= calc.BUCK["isc_max"]
+    assert r["irms_20c_a"] >= calc.BUCK["iout_max"] >= rail.load_a
+    assert r["v_max"] >= calc.V_MAX
+    # Copper loss at the rail's budget under a quarter watt.
+    assert rail.load_a ** 2 * r["dcr_max_ohm"] < 0.25
+
+
 def test_current_sense_range():
     full_scale = calc.I_BATTERY_PEAK_A * calc.R_SHUNT * calc.INA_GAIN
 

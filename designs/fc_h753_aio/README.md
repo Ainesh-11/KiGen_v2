@@ -165,12 +165,12 @@ pull-ups do not feed a sleeping ESC MCU through its clamp diodes.
 |---|---|---|
 | Battery input | Pads to +BATT and BAT_N; TVS2700 (27 V standoff, 35 V max clamp) and 1000 uF / 35 V low-ESR electrolytic across +BATT-GND | SLVSED6A; `calc.bulk_min_uf` (four ESCs at 45 A, 24 kHz, 1 V ripple) |
 | Current sense | WSLP3921 0.2 mOhm shunt on the low side (GND to BAT_N), Kelvin sensed: the INA181's inputs stand only 26 V, below the TVS clamp. INA181A2 (gain 50), REF to GND, 100 nF on V+: 180 A gives 1.8 V on CURRENT (full scale about 310 A); offset at most 0.75 A | SBOS793H 6.1, 6.5, 7.4.2; Vishay doc 30176 |
-| 5 V, 9 V, 3.3 V | Three LMR33630ADDA (400 kHz), EN tied to VIN, PG unused. 5 V and 9 V run from +BATT, 3.3 V from the muxed +5V. CIN 10 uF + 220 nF, CBOOT 100 nF, CVCC 1 uF, 4 x 22 uF out (16/25/10 V). Feedback 100k over 24.9k / 12.4k / 43.2k (5.02 / 9.06 / 3.32 V). Inductors 10 / 12 / 3.3 uH: ripple 28-37 % of 3 A at the nominal input, Isat >= 5.05 A | SNVSAN3F table 9-2, eq. 3-5 |
+| 5 V, 9 V, 3.3 V | Three LMR33630ADDA (400 kHz), EN tied to VIN, PG unused. 5 V and 9 V run from +BATT, 3.3 V from the muxed +5V. CIN 10 uF + 220 nF, CBOOT 100 nF, CVCC 1 uF, 4 x 22 uF out (16/25/10 V). Feedback 100k over 24.9k / 12.4k / 43.2k (5.02 / 9.06 / 3.32 V). Inductors Coilcraft XGL6060-103 / -123 / -332 (10 / 12 / 3.3 uH): ripple 28-37 % of 3 A at the nominal input; saturation (20 % drop) 5.5 / 5.1 / 10.1 A, above the 5.05 A current limit | SNVSAN3F table 9-2, eq. 3-5; Coilcraft doc 1621 |
 | USB power | TPS2116 power mux, priority mode: the 5 V buck on VIN1 (MODE to VIN1, PR1 from 100k/30.1k: hands over below 3.98-4.67 V), VBUS on VIN2, 1 uF in, 100 uF out. Without a battery USB powers +5V and so +3V3; reverse blocking keeps VBUS off the bucks and the bulk capacitor. Soft start: about 0.3 A inrush from USB | SLVSFG1A 7.3, 8.2 |
 | Sensor 3.3 V | LP5907MFX-3.3 from +5V, EN to IN, 1 uF in and out, rail `+3V3S` | SNVS798Q |
 
-Not settled: the bulk capacitor and shunt part numbers, and the inductor
-part numbers (value and saturation current are fixed here). The 9 V rail
+Not settled: the bulk capacitor's part number. The 12 uH inductor's
+saturation margin is thin (5.1 A against 5.05 A, at 25 C). The 9 V rail
 drops out below about 9.3 V, at the end of a 3S pack.
 
 ### MCU (`mcu`, A2)

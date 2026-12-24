@@ -274,8 +274,9 @@ def _buck(sch: Schematic, rail) -> None:
     capacitor(sch, buck["c_boot_nf"] / 1000, 5.0, f"BOOT_{tag}", f"SW_{tag}")
     sch.connect(f"VCC_{tag}", u["VCC"])
     capacitor(sch, buck["c_vcc_uf"], 5.0, f"VCC_{tag}", "GND")
-    inductor = sch.place("Device:L", value=f"{rail.inductor_uh:g}u",
-                         fields={"Isat_min": f"{buck['isc_max']:g}A", "Note": "part to be chosen (BOM)"})
+    choice = parts.PARTS[f"inductor_{rail.inductor_uh:g}u"]
+    inductor = sch.place(choice.lib_id, value=f"{rail.inductor_uh:g}u", footprint=choice.footprint,
+                         fields={"MPN": choice.mpn, "Isat_min": f"{buck['isc_max']:g}A"})
     sch.connect(f"SW_{tag}", inductor[1])
     sch.connect(rail.name, inductor[2])
     sch.connect(f"FB_{tag}", u["FB"])
