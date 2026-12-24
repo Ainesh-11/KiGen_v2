@@ -467,7 +467,8 @@ def mcu(libs: SymbolLibraries) -> Schematic:
 
     # USB-C, USB 2.0 sink.
     sch.new_row()
-    usb = sch.place(parts.PARTS["usb"].lib_id, value="USB-C", footprint=None)
+    usb = sch.place(parts.PARTS["usb"].lib_id, value="USB-C", footprint=parts.PARTS["usb"].footprint,
+                    fields={"MPN": parts.PARTS["usb"].mpn})
     sch.connect("VBUS", usb["A4"])  # VBUS: A4, A9, B4, B9 stacked
     sch.connect("GND", usb["A1"], usb["SHIELD"])  # GND: A1, A12, B1, B12 stacked
     sch.connect("USB_DP", *usb.pins_named("D+"))
@@ -486,11 +487,13 @@ def mcu(libs: SymbolLibraries) -> Schematic:
     resistor(sch, calc.R_VBUS_SENSE[1], "USB_VBUS", "GND")
 
     # microSD on SDMMC1.
-    sd = sch.place(parts.PARTS["sd"].lib_id, value="microSD", footprint=None)
+    sd = sch.place(parts.PARTS["sd"].lib_id, value="microSD", footprint=parts.PARTS["sd"].footprint,
+                   fields={"MPN": parts.PARTS["sd"].mpn})
     for net, pin in (("SD_D0", "DAT0"), ("SD_D1", "DAT1"), ("SD_D2", "DAT2"), ("SD_D3", "DAT3/CD"),
                      ("SD_CK", "CLK"), ("SD_CMD", "CMD")):
         sch.connect(net, sd[pin])
     sch.connect("+3V3", sd["VDD"])
+    # The detect switch closes when a card is in: SD_DET low = card present.
     sch.connect("GND", sd["VSS"], sd["SHIELD"], sd["DET_A"])
     sch.connect("SD_DET", sd["DET_B"])
 

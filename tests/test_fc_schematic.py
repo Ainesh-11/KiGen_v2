@@ -954,3 +954,62 @@ def test_committed_footprint_table_finds_kigen_fc():
     text = (schematic.PROJECT_DIR / "fp-lib-table").read_text()
     uri = text.split('(uri "', 1)[1].split('"', 1)[0]
     assert (schematic.PROJECT_DIR / uri.replace("${KIPRJMOD}/", "")).resolve().is_dir()
+
+
+def _footprint_pads(names: set[str]) -> dict[str, set[str]]:
+    """Numbered pads of each footprint: KiGen_FC's from the design, the rest
+    from the KiCad 9 image's own library (the release the symbols are from;
+    KiCad's development library renames some pads, e.g. USB-C shells S1 -> SH)."""
+    import io
+    import re
+    import subprocess
+    import tarfile
+
+    from test_writer import _kicad_cli
+
+    cli = _kicad_cli()
+    if not cli.startswith("docker:"):
+        pytest.skip("footprint check reads the KiCad 9 docker image's library")
+
+    def pads(text: str) -> set[str]:
+        return {n for n in re.findall(r'\(pad "([^"]*)"', text) if n}
+
+    found = {}
+    stock = sorted(n for n in names if not n.startswith("KiGen_FC:"))
+    files = [f"{n.split(':')[0]}.pretty/{n.split(':')[1]}.kicad_mod" for n in stock]
+    archive = subprocess.run(
+        ["docker", "run", "--rm", "--entrypoint", "tar", cli.removeprefix("docker:"),
+         "-C", "/usr/share/kicad/footprints", "-cf", "-", *files],
+        capture_output=True, check=True,
+    ).stdout
+    with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
+        for name, file in zip(stock, files):
+            found[name] = pads(tar.extractfile(file).read().decode("utf-8"))
+
+    for name in names - set(stock):
+        path = DESIGN / "footprints" / "KiGen_FC.pretty" / f"{name.split(':')[1]}.kicad_mod"
+        found[name] = pads(path.read_text(encoding="utf-8"))
+
+    return found
+
+
+@pytest.mark.kicad
+def test_every_pin_has_a_pad_in_its_kicad9_footprint(board):
+    """Every placed symbol has a footprint, and every pin of it a pad of the
+    same number: a pin without one is a net Pcbnew cannot connect."""
+    root, _ = board
+    pins: dict[tuple[str, str], set[str]] = {}
+
+    for design, _instance in root._hierarchy():
+        for part in design.parts:
+            if part.lib_id.startswith("power:") or part.lib_id.startswith("KiGen:"):
+                continue
+            if not part.footprint:
+                assert part.value in fc.FOOTPRINT_OPEN, f"{part.lib_id} ({part.value}) has no footprint"
+                continue
+            pins.setdefault((part.lib_id, part.footprint), set()).update(p.number for p in part.symbol.model.pins)
+
+    pads = _footprint_pads({footprint for _, footprint in pins})
+    missing = {key: sorted(want - pads[key[1]]) for key, want in pins.items() if want - pads[key[1]]}
+
+    assert not missing

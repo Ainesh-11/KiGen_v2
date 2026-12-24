@@ -34,8 +34,8 @@ Bosch and (via a verbatim copy) TDK, plus the PX4 and AM32 source code.
 | 3.3 V | TI LMR33630ADDAR | same | From the muxed 5 V, so USB alone runs the MCU. An LDO would dissipate about 0.6 W. One part number for every buck rail. |
 | Sensor 3.3 V | TI LP5907MFX-3.3 | `Regulator_Linear:LP5907MFX-3.3` | Low-noise LDO from 5 V, for the IMUs and barometer. |
 | Battery current | TI INA181A2 (gain 50) + Vishay WSLP3921L2000FEA (0.2 mOhm, 9 W) | `Amplifier_Current:INA181`, `Device:R_Shunt` | 180 A gives 1.8 V at the ADC and 6.5 W in the shunt. |
-| USB | USB-C 16-pin receptacle + ST USBLC6-2SC6 | `Connector:USB_C_Receptacle_USB2.0_16P`, `Power_Protection:USBLC6-2SC6` | |
-| microSD | Hirose DM3AT-SF-PEJM5 | `Connector:Micro_SD_Card_Det_Hirose_DM3AT` | PX4 keeps parameters and logs on the SD card. |
+| USB | GCT USB4105-GF-A (USB-C, 16 pin) + ST USBLC6-2SC6 | `Connector:USB_C_Receptacle_USB2.0_16P`, `Power_Protection:USBLC6-2SC6` | |
+| microSD | Hirose DM3AT-SF-PEJM5 | `Connector:Micro_SD_Card_Det_Hirose_DM3AT` | PX4 keeps parameters and logs on the SD card. Pinout and detect switch (closes with a card) checked against Hirose's drawing. |
 | Crystal | Abracon ABM8AIG-8.000MHZ-10-2Z-T (8 MHz, CL 10 pF, 3225) | `Device:Crystal_GND24` | AEC-Q200; ordered at 10 pF so the H753 starts it (0.73 mA/V against 1.5 mA/V max). |
 | Connectors | JST SM04B-GHS-TB (CAN, RC, VTX) and SM06B-GHS-TB (GPS) | `Connector_Generic:Conn_01x04`, `Conn_01x06` | Pixhawk standard GH, 1.0 A per contact, 50 V (JST GH catalogue). |
 
@@ -64,8 +64,11 @@ AM32 G0_A pins on the ESC MCU:
 See `OPEN_ITEMS` in `parts.py`:
 - The battery TVS against the MOSFETs' 40 V rating.
 - MOSFET heat at 45 A continuous.
-- The shunt part and its layout.
-- Connector part numbers.
+- The shunt's Kelvin routing and heat spreading (6.5 W at 180 A).
+- The ESC input ceramics: about 22.5 A rms of PWM ripple per ESC.
+- The +9V inductor's thin saturation margin (5.1 A against 5.05 A).
+- Footprints for the battery and motor solder pads and the SWD connector.
+- Status LED part numbers.
 - Mask expansion and paste for the BMP390 and the MOSFETs at the fab's
   rules (the footprints leave mask expansion to the board setting).
 
@@ -184,7 +187,7 @@ drops out below about 9.3 V, at the end of a 3S pack.
 | Reset, boot | NRST 100 nF to GND and on the SWD header; BOOT0 10k to GND | DS12117 figure 22, table 49 |
 | Clock | ABM8AIG 8 MHz crystal (CL 10 pF), 10 pF load capacitors (5 pF stray assumed); critical gm 0.73 mA/V at 500 Ohm ESR, under the HSE's 1.5 mA/V | AN2867; DS12117 table 33; Abracon ABM8AIG |
 | USB-C | USB 2.0 sink: 5.1k Rd on CC1/CC2, both D+/D- pairs joined, USBLC6-2SC6, VBUS to PA9 through 20k/33k (2.74 V at 4.40 V, above VIH) | Type-C spec; DS12117 table 49 |
-| microSD | SDMMC1; 47k pull-ups on CMD and DAT0-3, 10k on card detect, 10 uF + 100 nF | SD Physical Layer spec |
+| microSD | SDMMC1; 47k pull-ups on CMD and DAT0-3, 10k on card detect (SD_DET low = card in), 10 uF + 100 nF | SD Physical Layer spec; Hirose EDC-325165 |
 | Battery voltage | 100k/10k (ratio 11, as PX4's BAT_V_DIV) with 100 nF to PC0: 25.2 V reads 2.29 V, the TVS's 35 V clamp 3.18 V | `calc.py` |
 | LEDs | Red, green, blue, sunk by PE3-PE5 through 1k | design choice |
 

@@ -39,6 +39,11 @@ class Source:
     note: str = ""
 
 
+# Connectors placed without a footprint until their open item is settled
+# (values on the schematic).
+FOOTPRINT_OPEN = {"BATTERY", "MOTOR", "SWD"}
+
+
 @dataclass(frozen=True)
 class Part:
     role: str
@@ -310,11 +315,17 @@ PARTS: dict[str, Part] = {
     ),
     "usb": Part(
         role="USB-C receptacle (USB 2.0, PX4 console and firmware upload)",
-        mpn="USB-C 16-pin receptacle, exact part chosen with the footprints",
-        manufacturer="-",
+        mpn="USB4105-GF-A",
+        manufacturer="GCT",
         quantity=1,
         lib_id="Connector:USB_C_Receptacle_USB2.0_16P",
-        source=Source("USB Type-C specification", "https://www.usb.org/document-library/usb-type-cr-cable-and-connector-specification-release-24"),
+        # KiCad's footprint checked against GCT's recommended PCB layout: every
+        # pad and hole position, the pad sizes and the pin table (A5/B5 CC,
+        # A6/B6 D+, A7/B7 D-, A4/A9/B4/B9 VBUS, A1/A12/B1/B12 and shell GND).
+        footprint="Connector_USB:USB_C_Receptacle_GCT_USB4105-xx-A_16P_TopMnt_Horizontal",
+        source=Source("GCT USB4105 drawing (rev. B4, 18-Dec-2023)", "https://gct.co/files/drawings/usb4105.pdf"),
+        ratings={"vbus_a": 5.0, "v_max": 48.0, "cycles": 20000.0},
+        why="16-pin USB 2.0 Type-C, top mount; GF gold flash, A tape and reel, standard 0.95 mm shell stake.",
     ),
     "sd": Part(
         role="microSD socket (PX4 parameters and logs)",
@@ -322,7 +333,13 @@ PARTS: dict[str, Part] = {
         manufacturer="Hirose",
         quantity=1,
         lib_id="Connector:Micro_SD_Card_Det_Hirose_DM3AT",
-        source=Source("Hirose DM3 catalog", "https://www.hirose.com/product/series/DM3"),
+        # Hirose drawing EDC-325165-00-00: contacts 1 DAT2, 2 CD/DAT3, 3 CMD,
+        # 4 VDD, 5 CLK, 6 VSS, 7 DAT0, 8 DAT1, as KiCad's symbol numbers them;
+        # the detection switch (A, B) is open with no card and closes when a
+        # card is inserted.
+        footprint="Connector_Card:microSD_HC_Hirose_DM3AT-SF-PEJM5",
+        source=Source("Hirose DM3AT-SF-PEJM5 drawing (EDC-325165-00-00)",
+                      "https://www.hirose.com/en/product/p/CL0609-0031-0-00"),
         why="PX4 keeps parameters and flight logs on the SD card (SDMMC1 on the H753).",
     ),
     "hse": Part(
@@ -572,6 +589,8 @@ PIN_TABLES: dict[str, list[tuple[str, str, str]]] = {
 # shunt resistor part, TVS on the battery input
 # and load capacitors, connectors (JST-GH for GPS, CAN, RC, VTX), LEDs, buzzer.
 OPEN_ITEMS = [
+    "Footprints for the BATTERY and MOTOR solder pads (wire gauge, through-hole or SMD pads) and the "
+    "SWD connector (bare pads, 1.27 mm header, or the Pixhawk debug JST SH): FOOTPRINT_OPEN.",
     "ESC input ripple: each ESC draws about 22.5 A rms from its input capacitors at 50 % duty "
     "(calc.esc_input_ripple_a), against 2.6 A for the bulk electrolytic. Choose the ESC sheet's +BATT "
     "ceramics (part numbers, DC-bias derating, ripple rating) and place them at each half bridge.",

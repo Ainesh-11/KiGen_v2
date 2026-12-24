@@ -146,3 +146,41 @@ def test_kicad_accepts_the_fc_symbols(libs, tmp_path):
         wire_pin_to_pin(sch, sch.place(f"KiGen_FC:{name}"), sch.place(f"KiGen_FC:{name}"), name.replace("-", "_"))
 
     assert kicad_library_issues(sch, tmp_path / "project", {"KiGen_FC": fc_symbols.LIBRARY_PATH}, cli) == []
+
+
+# -- USB-C receptacle: KiCad's GCT USB4105 footprint against GCT's drawing ----------------
+
+# GCT USB4105 rev. B4, "recommended PCB layout" (mm, centre to centre).
+USB4105_PAD_X = {"A1": -3.2, "B12": -3.2, "A4": -2.4, "B9": -2.4, "B8": -1.75, "A5": -1.25, "B7": -0.75,
+                 "A6": -0.25, "A7": 0.25, "B6": 0.75, "A8": 1.25, "B5": 1.75, "A9": 2.4, "B4": 2.4,
+                 "A12": 3.2, "B1": 3.2}
+USB4105_WIDE = {"A1", "B12", "A4", "B9", "A9", "B4", "A12", "B1"}   # 0.60 mm; the rest 0.30
+
+
+def _usb4105_pads():
+    import re
+
+    text = (FOOTPRINTS / "Connector_USB.pretty" /
+            "USB_C_Receptacle_GCT_USB4105-xx-A_16P_TopMnt_Horizontal.kicad_mod").read_text(encoding="utf-8")
+    pattern = r'\(pad "([^"]*)" (\w+) \w+\s*\(at ([-\d.]+) ([-\d.]+)[^)]*\)\s*\(size ([\d.]+) ([\d.]+)\)'
+    return [(n, kind, float(x), float(y), float(w), float(h)) for n, kind, x, y, w, h in re.findall(pattern, text)]
+
+
+def test_usb4105_footprint_is_gcts_layout():
+    pads = _usb4105_pads()
+    smd = {n: (x, y, w, h) for n, kind, x, y, w, h in pads if kind == "smd"}
+
+    assert {n: x for n, (x, *_rest) in smd.items()} == USB4105_PAD_X
+    assert all(h == 1.15 and w == (0.6 if n in USB4105_WIDE else 0.3) for n, (_, _, w, h) in smd.items())
+    shell = sorted((x, y) for n, kind, x, y, *_ in pads if n == "S1")
+    assert [x for x, _ in shell] == [-4.32, -4.32, 4.32, 4.32]                 # 8.64 apart
+    assert shell[1][1] - shell[0][1] == pytest.approx(4.18)
+    holes = sorted(x for n, kind, x, *_ in pads if kind == "np_thru_hole")
+    assert holes == [-2.89, 2.89]                                                # 5.78 apart
+
+
+def test_usb4105_pads_are_the_symbols_pins(libs):
+    pins = {pin.number for pin in libs.symbol(fc.PARTS["usb"].lib_id).model.pins}
+
+    assert {n for n, *_ in _usb4105_pads() if n} == pins
+    assert fc.PARTS["usb"].footprint.endswith("USB_C_Receptacle_GCT_USB4105-xx-A_16P_TopMnt_Horizontal")
