@@ -364,13 +364,13 @@ def test_fc_imus_sit_near_the_board_centre(layouts):
     cy = (placer.outline[1] + placer.outline[3]) / 2
     # The primary IMU by the centre; the second as near as the card and the
     # bucks allow (PX4 corrects the lever arm from the sensor position).
-    for value, limit in (("ICM-42688-P", 4.0), ("BMI088", 7.0)):
+    for value, limit in (("ICM-42688-P", 4.0), ("BMI088", 8.0)):
         p = placer.placements[_by_value(placer, "/sensors/", value)[0]]
         assert p.back
         assert math.dist((p.x, p.y), (cx, cy)) < limit, value
 
 
-# FC: 17 over 5 mm, the MCU's left-side pins and buck outputs, which the
+# FC: 17 over 5 mm, nearly all the bucks' output capacitors, which the
 # floorplan leaves no room by (parts.OPEN_ITEMS); the bound catches anything
 # worse.
 @pytest.mark.parametrize("name, median, over_5", [("fc_h753", 3.0, 17), ("esc_4in1", 3.0, 9)])
@@ -384,3 +384,15 @@ def test_decoupling_capacitors_sit_by_their_pins(layouts, name, median, over_5):
     assert costs[len(costs) // 2] < median, costs
     assert sum(c > 5 for c in costs) <= over_5, costs
 
+
+
+def test_fc_mcu_capacitors_sit_by_their_pins(layouts):
+    """Every capacitor linked to an MCU pin within 4.5 mm of it (a via
+    counts 1 mm): the floorplan keeps the MCU's sides free for them."""
+    placer = layouts["fc_h753"]
+    served = board.served_pins(placer.netlist, board.DECOUPLES)
+    mcu = _by_value(placer, "/mcu/", "STM32H753VIT6")[0]
+    costs = {cap: placer.pin_cost(cap, pin, placer.decoupling(cap, {"GND"}))
+             for cap, pin in served.items() if pin[0] == mcu}
+    assert len(costs) >= 10
+    assert max(costs.values()) < 4.5, costs

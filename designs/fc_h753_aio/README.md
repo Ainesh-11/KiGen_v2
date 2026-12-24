@@ -285,21 +285,29 @@ above, with PX4's quad X numbering:
 |---|---|---|
 | ESC | top | motor pads at each motor's corner (1 front right, 2 rear left, 3 front left, 4 rear right), phase A at the front; each channel's DRV8328 and G051 inboard; battery pads at the rear; STACK connector at the front, STACK_BATT pair at the rear right |
 | ESC | bottom | six MOSFETs per channel under its motor pads, one row per phase, low side at the edge and the high side inboard with its drain towards the centre; the bridge capacitors inboard of them; the shunt under the battery pads |
-| FC | top | the MCU against the left connectors; GPS and VTX on the front edge, RC and CAN down the left, USB-C at the rear left (its drawn PCB edge on the board edge), DEBUG at the rear right, every cable entry facing out |
+| FC | top | the MCU left of centre, clear of the bucks' thermal vias, with its capacitors around it; GPS and VTX on the front edge, RC and CAN down the right, USB-C at the rear left (its drawn PCB edge on the board edge), DEBUG at the rear right, every cable entry facing out |
 | FC | bottom | the STACK connector and battery pair straight over their mates on the ESC board, pad for pad; microSD with the card out of the left edge; the IMUs by the board centre and the barometer at the front; the three bucks in rows down the right edge, each inductor flush with the edge and its buck within 4 mm of it |
+
+RC and CAN sit on the right edge so the MCU's left side is free for its
+capacitors. The microSD stays on the FC board: it fits nowhere on the ESC
+board (its sides are motor pads and MOSFETs, the front of its top is the
+stack connector, and its bottom is 79 % covered), and SDMMC across the stack
+would need a 17-pin or larger cable.
 
 Decoupling: the schematic gives each capacitor the pin it serves, in a
 hidden `KiGen_Decouples` field holding the symbol's UUID and the pin
 number, so the link survives annotation. The placer puts the capacitor's
-pad by that pin. The critical loops go first: each buck's input
-capacitors (220 nF high-frequency, then 10 uF) and its boot capacitor
-straight after the buck, and the ESC's bridge capacitors after the
+pad by that pin. The critical loops go first: each buck's 220 nF
+high-frequency input capacitor straight after the buck (each buck kept in
+line with its inductor, which leaves the room), then the other input,
+boot and one output capacitor per rail, and the ESC's bridge capacitors after the
 MOSFETs. After the greedy pass, interchangeable capacitors on one side
 swap places and are lifted and re-placed while that brings them nearer
 their pins.
 
 Limits, also in `parts.OPEN_ITEMS`: the FC board is about 73 % covered by
-courtyards on each side. The MCU's left-side capacitors (VDD pin 11, NRST,
-PC0 filter, pin 21) are 5-9 mm from their pins, and some buck output
-capacitors are 6-16 mm from their inductor. Routing comes next.
+courtyards on each side. Every MCU capacitor is within 4.2 mm of its pin,
+but the bucks' twelve 22 uF output capacitors do not all fit by their
+inductors: one per rail is 1-8 mm from it, the rest up to 25 mm, on the
+rail's plane. Routing comes next.
 

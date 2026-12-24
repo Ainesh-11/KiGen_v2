@@ -227,6 +227,8 @@ MOTOR_CORNERS = {1: ("right", "front"), 2: ("left", "rear"), 3: ("left", "front"
 # Stack parts at the same spot on both boards (the cable and the pair run straight up).
 STACK_AT = (118.0, 102.8)       # STACK connector, top side
 STACK_ROTATION = 180
+ROW_PULL = 2.0                  # FC: cost per mm of a buck off its inductor's row (keeps room for its input capacitor)
+MCU_OFFSET = -4.5               # FC: MCU centre from the board centre (x), mm
 USB_EDGE_LINE = 3.675           # GCT USB4105 footprint: its "PCB Edge" line, footprint y
 STACK_BATT_AT = (127.5, 133.6)  # STACK_BATT pads, top side
 PLANE_NETS = {"GND", "+BATT"}  # inner planes: say nothing about where a part belongs
@@ -459,10 +461,11 @@ def _band() -> tuple[float, float]:
 
 
 def fc_layout(nets: Netlist) -> Placer:
-    """FC board: MCU in the middle of the top with the connectors on the
-    top edges (cable entry outwards); on the bottom the microSD (card out
-    of the left edge), the stack parts over their mates, the sensors near
-    the centre and the three bucks along the right."""
+    """FC board: MCU left of centre on the top, its capacitors around it,
+    with the connectors on the top edges (cable entry outwards; RC and CAN
+    down the right); on the bottom the microSD (card out of the left edge),
+    the stack parts over their mates, the sensors near the centre and the
+    three bucks along the right."""
     placer = _placer("fc_h753", nets)
     x0, y0 = ORIGIN
     cx = cy = x0 + BOARD_SIZE / 2
@@ -484,27 +487,23 @@ def fc_layout(nets: Netlist) -> Placer:
     for value, edge, where in (("GPS", "top", "start"), ("VTX", "top", "end")):
         r = ref("/io/", value)
         placer.at_edge(r, edge, along(r, edge, where))
-    # RC and CAN down the left edge below the GPS connector, which takes the
-    # front-left corner; the rear-left corner is the USB's.
-    previous = ref("/io/", "GPS")
+    # RC and CAN down the right edge below the VTX connector, which takes
+    # the front-right corner; the rear-right corner is the debug port's.
+    # The left of the top stays free for the MCU's left-side capacitors.
+    previous = ref("/io/", "VTX")
     for value in ("RC", "CAN"):
         r = ref("/io/", value)
-        placer.at_edge(r, "left", along(r, "left", placer.box_of(previous)[3]))
+        placer.at_edge(r, "right", along(r, "right", placer.box_of(previous)[3]))
         previous = r
     # USB at the rear left: its shell pins come through the board, and the
-    # right of the bottom is the bucks'.  Debug beside it at the rear right:
-    # the top's right edge, over the bucks' inductors, is for their output
-    # capacitors.
+    # right of the bottom is the bucks'.  Debug beside it at the rear right.
     usb = ref("/mcu/", "USB-C")
     placer.at_edge(usb, "bottom", along(usb, "bottom", "start"), edge_line=USB_EDGE_LINE)
     debug = ref("/mcu/", "DEBUG")
     placer.at_edge(debug, "bottom", along(debug, "bottom", "end"))
-    # MCU against the left connectors: the bucks' heat-spreader pads come
-    # through to the top at the right, clear of its pins.
-    mcu = ref("/mcu/", "STM32H753VIT6")
-    left = max(placer.box_of(ref("/io/", v))[2] for v in ("RC", "CAN"))
-    mcu_box = placer.box_of(mcu, pcb.Placement(mcu, 0, 0, 0, False))
-    placer.fix(mcu, round(left - mcu_box[0], 2) + 0.01, cy)
+    # MCU left of centre: the bucks' thermal vias come through to the top at
+    # the right, clear of its pins; its left-side capacitors go beside it.
+    placer.fix(ref("/mcu/", "STM32H753VIT6"), cx + MCU_OFFSET, cy)
 
     # Bottom: stack parts over their mates on the ESC board.
     root = {c.value: c.ref for c in nets.components if c.sheet_path == "/"}
@@ -538,8 +537,13 @@ def fc_layout(nets: Netlist) -> Placer:
         sw = next(n for n in placer.nets(inductor).values() if "SW_" in n)
         buck = next(c.ref for c in nets.components if c.ref.startswith("U") and sw in placer.nets(c.ref).values())
         placer.place_near(buck, (placer.box_of(inductor)[0] - 3.0, row_y), sides=bottom,
-                          cost=lambda p, b=buck: 2.0 * placer.wire_length(b, p, {"GND"}))
+                          cost=lambda p, b=buck, y=row_y: 2.0 * placer.wire_length(b, p, {"GND"}) + ROW_PULL * abs(p.y - y))
         bucks.append((buck, sw))
+        # Its high-frequency input capacitor straight away, before the next
+        # buck can crowd its VIN pin.
+        hf = min(((c, p) for c, p in served.items() if p[0] == buck),
+                 key=lambda item: (_farads(by_ref[item[0]].value), pcb._ref_key(item[0])))
+        placer.place_by_pin(*hf, placer.decoupling(hf[0], {"GND"}), sides=bottom)
 
     # Sensors by the board centre (the IMUs as near it as the card and the
     # bucks allow), the barometer at the front, away from the bucks' heat.
@@ -547,17 +551,24 @@ def fc_layout(nets: Netlist) -> Placer:
     placer.place_near(ref("/sensors/", "BMI088"), (cx + 2, cy + 3), sides=bottom)
     placer.place_near(ref("/sensors/", "BMP390"), (cx + 2, y0 + 8), sides=bottom)
 
-    # Each buck's input loop before anything else takes the room: the
-    # capacitors on its pins (smallest, the high-frequency one, first), then
-    # the boot capacitor (BOOT to SW).
+    # The rest of the bucks' loops before anything else takes the room:
+    # every buck's other capacitors on its pins, smallest value first across
+    # the bucks; the boot capacitors (BOOT to SW); one output capacitor at
+    # each inductor's output, either side (the rest of a rail's go with the
+    # other capacitors: there is no room for all of them by the inductors).
+    order = {buck: index for index, (buck, _) in enumerate(bucks)}
+    for cap, pin in sorted(((c, p) for c, p in served.items() if p[0] in order and c not in placer.placements),
+                           key=lambda item: (_farads(by_ref[item[0]].value), order[item[1][0]], pcb._ref_key(item[0]))):
+        placer.place_by_pin(cap, pin, placer.decoupling(cap, {"GND"}), sides=bottom)
     for buck, sw in bucks:
-        for cap, pin in sorted(((c, p) for c, p in served.items() if p[0] == buck),
-                               key=lambda item: (_farads(by_ref[item[0]].value), pcb._ref_key(item[0]))):
-            placer.place_by_pin(cap, pin, placer.decoupling(cap, {"GND"}), sides=bottom)
         boot = next(c.ref for c in nets.components if len(placer.nets(c.ref)) == 2 and c.ref not in placer.placements
                     and {n.split("/")[-1].split("_")[0] for n in placer.nets(c.ref).values()} == {"BOOT", "SW"}
                     and sw in placer.nets(c.ref).values())
         placer.place_connected(boot, sides=bottom)
+    for buck, sw in bucks:
+        inductor = next(r for r, _ in placed_rows if sw in placer.nets(r).values())
+        cap, pin = min(((c, p) for c, p in served.items() if p[0] == inductor), key=lambda item: pcb._ref_key(item[0]))
+        placer.place_by_pin(cap, pin, placer.decoupling(cap, {"GND"}), sides=(True, False))
 
     # The rest: the power sheet first, so its capacitors get the room by
     # their bucks.

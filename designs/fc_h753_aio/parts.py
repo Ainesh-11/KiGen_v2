@@ -663,10 +663,9 @@ OPEN_ITEMS = [
     "PCB stackup: dielectric thicknesses in board.py (0.20/0.24/0.28/0.24/0.20 mm, 1.6 mm total with six "
     "2 oz layers) are nominal; JLCPCB fixes the build-up per order. Take their 6-layer 2 oz stackup before "
     "any impedance-controlled routing (USB D+/D- 90 Ohm differential).",
-    "FC board placement is area-bound (about 73 % of each side under courtyards): the MCU's left-side "
-    "capacitors (VDD pin 11: 100 nF and 4.7 uF, NRST, PC0 filter, pin 21) sit 5-9 mm from their pins on the "
-    "far side, because the RC and CAN connectors flank the MCU on top and the microSD is under it; and some "
-    "buck output capacitors (4 x 22 uF per rail, 1210) are 6-16 mm from their inductor. Before routing, "
-    "decide whether to move the microSD (or another part) to the ESC board, or use smaller output "
-    "capacitors, to bring them in.",
+    "FC board placement is area-bound (about 73 % of each side under courtyards). The MCU's capacitors are "
+    "within 4.2 mm of their pins (RC and CAN moved to the right edge to make room), but the bucks' output "
+    "capacitors (4 x 22 uF 1210 per rail) do not fit by their inductors: one per rail is 1-8 mm from the "
+    "inductor's output, the rest up to 25 mm, joined by the rail's plane. Before routing, decide whether "
+    "fewer or smaller output capacitors (LMR33630 datasheet, output capacitor selection) would do",
 ]
