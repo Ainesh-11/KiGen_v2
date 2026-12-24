@@ -146,6 +146,19 @@ def test_bulk_capacitor_part():
     assert any("ESC input ripple" in item for item in fc.OPEN_ITEMS)
 
 
+def test_bridge_capacitors():
+    """Six Murata GRM32ER71J106KA12 per ESC: 2x the 6S voltage, each under a
+    10 C self-heating rise at its share of the ripple, and the bank's
+    capacitance at full charge after DC bias."""
+    cap = fc.PARTS["bridge_cap"].ratings
+
+    assert cap["v"] >= 2 * calc.V_MAX
+    assert calc.bridge_cap_ripple_a() == pytest.approx(3.75)
+    assert calc.bridge_cap_ripple_a() < cap["ripple_a_10c"]
+    assert calc.bridge_bank_uf() == pytest.approx(34.8)
+    assert fc.PARTS["bridge_cap"].quantity == 3 * calc.BRIDGE_CAPS_PER_PHASE * fc.MOTORS
+
+
 def test_current_sense_range():
     full_scale = calc.I_BATTERY_PEAK_A * calc.R_SHUNT * calc.INA_GAIN
 

@@ -278,6 +278,22 @@ PARTS: dict[str, Part] = {
         why="The Pixhawk connector standard's 6-pin debug port: 1 VREF, 2 console TX, 3 console RX, "
             "4 SWDIO, 5 SWCLK, 6 GND; nRST on a pad beside it. Works with the standard debug cables.",
     ),
+    "bridge_cap": Part(
+        role="ESC input capacitors at each half bridge: 10 uF 63 V X7R 1210 (two per half bridge, six per ESC)",
+        mpn="GRM32ER71J106KA12L",
+        manufacturer="Murata",
+        quantity=24,
+        lib_id="Device:C",
+        footprint="Capacitor_SMD:C_1210_3225Metric",
+        source=Source("Murata GRM32ER71J106KA12 spec sheet (-04A) and electrical characteristics data",
+                      "https://pim.murata.com/en-us/pim/details/?partNum=GRM32ER71J106KA12%23"),
+        # Read (typical) from Murata's charts: capacitance -42 % at 25.2 V DC
+        # bias; self-heating at 80 kHz, 0.5 x rated voltage: 10 C at 3.8 A rms,
+        # 20 C at 5.0 A rms.  3.2 x 2.5 x 2.5 mm.
+        ratings={"uf": 10.0, "v": 63.0, "bias_loss_at_vmax": 0.42, "ripple_a_10c": 3.8, "ripple_a_20c": 5.0},
+        why="63 V keeps TI's 2x rule at 25.2 V; Murata publishes DC bias and ripple self-heating for it. "
+            "Six per ESC share its 22.5 A rms at about 3.75 A each, under a 10 C rise.",
+    ),
     "shunt": Part(
         role="Battery current shunt, low side, Kelvin sensed",
         mpn="WSLP3921L2000FEA",
@@ -604,9 +620,10 @@ PIN_TABLES: dict[str, list[tuple[str, str, str]]] = {
 # shunt resistor part, TVS on the battery input
 # and load capacitors, connectors (JST-GH for GPS, CAN, RC, VTX), LEDs, buzzer.
 OPEN_ITEMS = [
-    "ESC input ripple: each ESC draws about 22.5 A rms from its input capacitors at 50 % duty "
-    "(calc.esc_input_ripple_a), against 2.6 A for the bulk electrolytic. Choose the ESC sheet's +BATT "
-    "ceramics (part numbers, DC-bias derating, ripple rating) and place them at each half bridge.",
+    "ESC input ripple at the PWM frequency: the six GRM32ER71J106KA12 per ESC are about 35 uF at full charge, "
+    "0.19 Ohm at 24 kHz, against 18 mOhm for the bulk electrolytic, so the fundamental may flow to the "
+    "electrolytic (2.6 A rating) unless the battery leads and planes isolate it. Simulate or measure with the "
+    "layout's inductance; a low-ESR polymer capacitor per ESC is the fallback.",
     "+9V inductor (XGL6060-123): its 20 % saturation (5.1 A at 25 C) is only 1 % above the LMR33630's "
     "5.05 A current limit; 30 % drop at 6.7 A. Fine for overload, but check Coilcraft's Isat temperature "
     "derating against the board's hot spot.",

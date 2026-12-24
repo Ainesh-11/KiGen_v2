@@ -273,6 +273,20 @@ def esc_input_ripple_a(duty: float = 0.5) -> float:
     return parts.MOTOR_CURRENT_A * math.sqrt(duty * (1 - duty))
 
 
+BRIDGE_CAPS_PER_PHASE = 2   # GRM32ER71J106KA12 (parts.py) at each half bridge
+
+
+def bridge_cap_ripple_a() -> float:
+    """Each bridge capacitor's share of its ESC's input ripple (even split)."""
+    return esc_input_ripple_a() / (3 * BRIDGE_CAPS_PER_PHASE)
+
+
+def bridge_bank_uf() -> float:
+    """An ESC's bridge capacitance at full charge (DC bias, parts.py)."""
+    cap = parts.PARTS["bridge_cap"].ratings
+    return 3 * BRIDGE_CAPS_PER_PHASE * cap["uf"] * (1 - cap["bias_loss_at_vmax"])
+
+
 def bulk_min_uf() -> float:
     per_esc = parts.MOTOR_CURRENT_A * 0.25 / (F_PWM_MIN_HZ * BULK_RIPPLE_V)
     return per_esc * parts.MOTORS ** 0.5 * 1e6

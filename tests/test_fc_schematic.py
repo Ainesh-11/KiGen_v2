@@ -160,7 +160,7 @@ def test_driver_support_components(bench):
     def between(a, b):
         return _passives_between(result, values, a, b)
 
-    assert between("+BATT", "GND").count("10u") == 4  # PVDD bulk + one per half bridge
+    assert between("+BATT", "GND").count("10u") == 1 + 3 * calc.BRIDGE_CAPS_PER_PHASE  # PVDD bulk + the bridges
     assert between("+BATT", "GND").count("100n") == 1
     assert between("/esc1/CPH", "/esc1/CPL") == ["470n"]
     assert between("/esc1/GVDD", "GND") == ["10u"]

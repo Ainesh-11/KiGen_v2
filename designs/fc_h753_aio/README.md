@@ -37,6 +37,7 @@ Bosch and (via a verbatim copy) TDK, plus the PX4 and AM32 source code.
 | USB | GCT USB4105-GF-A (USB-C, 16 pin) + ST USBLC6-2SC6 | `Connector:USB_C_Receptacle_USB2.0_16P`, `Power_Protection:USBLC6-2SC6` | |
 | microSD | Hirose DM3AT-SF-PEJM5 | `Connector:Micro_SD_Card_Det_Hirose_DM3AT` | PX4 keeps parameters and logs on the SD card. Pinout and detect switch (closes with a card) checked against Hirose's drawing. |
 | Crystal | Abracon ABM8AIG-8.000MHZ-10-2Z-T (8 MHz, CL 10 pF, 3225) | `Device:Crystal_GND24` | AEC-Q200; ordered at 10 pF so the H753 starts it (0.73 mA/V against 1.5 mA/V max). |
+| ESC input capacitors | Murata GRM32ER71J106KA12L (10 uF 63 V X7R 1210), two per half bridge | `Device:C` | About 5.8 uF each at 25.2 V; 3.75 A rms each, under a 10 C rise (Murata's characteristics data). |
 | Connectors | JST SM04B-GHS-TB (CAN, RC, VTX) and SM06B-GHS-TB (GPS) | `Connector_Generic:Conn_01x04`, `Conn_01x06` | Pixhawk standard GH, 1.0 A per contact, 50 V (JST GH catalogue). |
 | Debug port | JST SM06B-SRSS-TB (Pixhawk Debug Mini) | `Connector_Generic:Conn_01x06` | SWD and the PX4 console on the standard cable. |
 | Battery, motor leads | KiGen SMD solder pads, 12 AWG (4.1 x 8.2 mm) and 16 AWG (2.6 x 5.2 mm) | `Connector_Generic:Conn_01x02`, `Conn_01x03` | Pads 2 x 4 conductor diameters, no paste. |
@@ -67,7 +68,7 @@ See `OPEN_ITEMS` in `parts.py`:
 - The battery TVS against the MOSFETs' 40 V rating.
 - MOSFET heat at 45 A continuous.
 - The shunt's Kelvin routing and heat spreading (6.5 W at 180 A).
-- The ESC input ceramics: about 22.5 A rms of PWM ripple per ESC.
+- ESC input ripple at the PWM frequency: whether the bridge ceramics or the bulk electrolytic carry the fundamental depends on the layout's inductance (simulate or measure).
 - The +9V inductor's thin saturation margin (5.1 A against 5.05 A).
 - Status LED part numbers.
 - Mask expansion and paste for the BMP390 and the MOSFETs at the fab's

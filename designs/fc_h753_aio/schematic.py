@@ -236,7 +236,10 @@ def esc_channel(libs: SymbolLibraries) -> Schematic:
         sch.connect(f"GATE_L{phase}", low[4])
         capacitor(sch, calc.C_BST_UF, calc.DRV["gvdd_max"], f"BST_{phase}", node)
         sch.connect(f"BST_{phase}", drv[pins["BST"]])
-        capacitor(sch, calc.C_PVDD_BULK_UF, calc.V_MAX, "+BATT", "GND")
+        bridge = parts.PARTS["bridge_cap"]
+        for _ in range(calc.BRIDGE_CAPS_PER_PHASE):
+            part = capacitor(sch, bridge.ratings["uf"], calc.V_MAX, "+BATT", "GND")
+            part.fields["MPN"] = bridge.mpn
 
         # PWM: AM32 drives each high and low gate input separately (6x PWM).
         sch.connect(f"INH_{phase}", drv[pins["INH"]], _mcu_pin(mcu, *am32[f"phase {phase} high"]))
