@@ -246,6 +246,21 @@ PARTS: dict[str, Part] = {
                  "isat_30pct_a": 13.4, "irms_20c_a": 12.5, "irms_40c_a": 17.2, "v_max": 80.0},
         why=XGL6060_WHY,
     ),
+    "bulk_cap": Part(
+        role="Battery bulk capacitor, 1000 uF 35 V low-ESR electrolytic, at the battery pads",
+        mpn="EEU-FR1V102",
+        manufacturer="Panasonic",
+        quantity=1,
+        lib_id="Device:C_Polarized",
+        footprint="Capacitor_THT:CP_Radial_D12.5mm_P5.00mm",
+        source=Source("Panasonic FR series datasheet (01-Sep-25)",
+                      "https://industrial.panasonic.com/cdbs/www-data/pdf/RDF0000/ABA0000C1259.pdf"),
+        # 35 V / 1000 uF row: 12.5 x 20 mm, 2600 mA rms at 100 kHz / 105 C,
+        # 0.018 Ohm at 100 kHz, 10000 h, leads 0.6 mm on 5.0 mm.
+        ratings={"uf": 1000.0, "v": 35.0, "ripple_a_100k_105c": 2.6, "z_100k_ohm": 0.018, "life_h": 10000.0},
+        why="Low impedance (18 mOhm) for spikes from the battery leads' inductance and regenerative braking, "
+            "which the TVS's small energy rating cannot take; the PWM ripple is the ESC ceramics' job.",
+    ),
     "shunt": Part(
         role="Battery current shunt, low side, Kelvin sensed",
         mpn="WSLP3921L2000FEA",
@@ -554,9 +569,12 @@ PIN_TABLES: dict[str, list[tuple[str, str, str]]] = {
 }
 
 # Still to decide in the schematic phase (needs values, not new chip choices):
-# shunt resistor part, TVS on the battery input, bulk capacitors
+# shunt resistor part, TVS on the battery input
 # and load capacitors, connectors (JST-GH for GPS, CAN, RC, VTX), LEDs, buzzer.
 OPEN_ITEMS = [
+    "ESC input ripple: each ESC draws about 22.5 A rms from its input capacitors at 50 % duty "
+    "(calc.esc_input_ripple_a), against 2.6 A for the bulk electrolytic. Choose the ESC sheet's +BATT "
+    "ceramics (part numbers, DC-bias derating, ripple rating) and place them at each half bridge.",
     "+9V inductor (XGL6060-123): its 20 % saturation (5.1 A at 25 C) is only 1 % above the LMR33630's "
     "5.05 A current limit; 30 % drop at 6.7 A. Fine for overload, but check Coilcraft's Isat temperature "
     "derating against the board's hot spot.",

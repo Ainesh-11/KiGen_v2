@@ -134,6 +134,18 @@ def test_buck_inductor_parts(name):
     assert rail.load_a ** 2 * r["dcr_max_ohm"] < 0.25
 
 
+def test_bulk_capacitor_part():
+    """The bulk part is the design's value and voltage; the PWM ripple is
+    far beyond one electrolytic, so it stays with the ESC ceramics."""
+    cap = fc.PARTS["bulk_cap"].ratings
+
+    assert cap["uf"] == calc.C_BULK_UF >= calc.bulk_min_uf()
+    assert cap["v"] == calc.C_BULK_V > calc.V_MAX
+    assert calc.esc_input_ripple_a() == pytest.approx(22.5)
+    assert cap["ripple_a_100k_105c"] < calc.esc_input_ripple_a() / 5
+    assert any("ESC input ripple" in item for item in fc.OPEN_ITEMS)
+
+
 def test_current_sense_range():
     full_scale = calc.I_BATTERY_PEAK_A * calc.R_SHUNT * calc.INA_GAIN
 

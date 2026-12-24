@@ -168,7 +168,10 @@ pull-ups do not feed a sleeping ESC MCU through its clamp diodes.
 | USB power | TPS2116 power mux, priority mode: the 5 V buck on VIN1 (MODE to VIN1, PR1 from 100k/30.1k: hands over below 3.98-4.67 V), VBUS on VIN2, 1 uF in, 100 uF out. Without a battery USB powers +5V and so +3V3; reverse blocking keeps VBUS off the bucks and the bulk capacitor. Soft start: about 0.3 A inrush from USB | SLVSFG1A 7.3, 8.2 |
 | Sensor 3.3 V | LP5907MFX-3.3 from +5V, EN to IN, 1 uF in and out, rail `+3V3S` | SNVS798Q |
 
-Not settled: the bulk capacitor's part number. The 12 uH inductor's
+Bulk capacitor: Panasonic EEU-FR1V102 (1000 uF 35 V, 18 mOhm, 2.6 A
+ripple), for spikes from the battery leads and regenerative braking. The
+PWM ripple (about 22.5 A rms per ESC at 50 % duty) is the ESC ceramics'
+job; their part numbers and ripple rating are open. The 12 uH inductor's
 saturation margin is thin (5.1 A against 5.05 A, at 25 C). The 9 V rail
 drops out below about 9.3 V, at the end of a 3S pack.
 

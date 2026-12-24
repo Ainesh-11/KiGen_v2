@@ -265,7 +265,12 @@ TVS = {"standoff": 27.0, "clamp_max": 35.0}
 F_PWM_MIN_HZ = 24e3
 BULK_RIPPLE_V = 1.0
 C_BULK_UF = 1000.0
-C_BULK_V = 35.0      # electrolytic: above 25.2 V working, surge rating covers spikes
+C_BULK_V = 35.0      # Panasonic EEU-FR1V102 (parts.py): above 25.2 V working
+
+
+def esc_input_ripple_a(duty: float = 0.5) -> float:
+    """RMS ripple an ESC draws from its input capacitors: I x sqrt(D (1 - D))."""
+    return parts.MOTOR_CURRENT_A * math.sqrt(duty * (1 - duty))
 
 
 def bulk_min_uf() -> float:

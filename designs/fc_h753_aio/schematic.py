@@ -311,8 +311,9 @@ def power(libs: SymbolLibraries) -> Schematic:
     tvs = sch.place(parts.PARTS["tvs"].lib_id, value=parts.PARTS["tvs"].mpn)
     sch.connect("+BATT", tvs[4])  # IN: 4-6 stacked
     sch.connect("GND", tvs[1])  # GND: 1-3 and the pad stacked
-    bulk = sch.place("Device:C_Polarized", value=_uf(calc.C_BULK_UF),
-                     fields={"Voltage": f"{calc.C_BULK_V:g}V", "Note": "low-ESR electrolytic on the battery leads"})
+    choice = parts.PARTS["bulk_cap"]
+    bulk = sch.place(choice.lib_id, value=_uf(calc.C_BULK_UF), footprint=choice.footprint,
+                     fields={"MPN": choice.mpn, "Voltage": f"{calc.C_BULK_V:g}V"})
     sch.connect("+BATT", bulk[1])
     sch.connect("GND", bulk[2])
     shunt = sch.place(parts.PARTS["shunt"].lib_id, value=_ohms(calc.R_SHUNT), footprint=parts.PARTS["shunt"].footprint,

@@ -367,6 +367,8 @@ def test_battery_input_and_current_sense(power_bench):
     tvs = next(ref for ref, value in values.items() if value.startswith("TVS2700"))
     assert (tvs, "4") in _nodes(result, "+BATT") and (tvs, "1") in _nodes(result, "GND")
     assert "1000u" in between("+BATT", "GND")
+    bulk = next(ref for ref, value in values.items() if value == "1000u")
+    assert _parts_of(root, "/power/")[bulk].fields["MPN"] == fc.PARTS["bulk_cap"].mpn
 
     # The power mux: buck on VIN1 (priority, MODE to VIN1), VBUS on VIN2.
     mux = next(ref for ref, value in values.items() if value.startswith("TPS2116"))
