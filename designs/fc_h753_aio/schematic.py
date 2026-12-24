@@ -49,6 +49,7 @@ def _load(name: str, file: str):
 
 parts = _load("fc_parts", "parts.py")
 calc = _load("fc_calc", "calc.py")
+footprints = _load("fc_footprints", "footprints.py")
 
 R_0402 = "Resistor_SMD:R_0402_1005Metric"
 C_FOOTPRINTS = {
@@ -213,7 +214,7 @@ def esc_channel(libs: SymbolLibraries) -> Schematic:
     sch.connect("BEMF_N", _mcu_pin(mcu, *am32["virtual neutral"]))
     resistor(sch, calc.R_NEUTRAL_BOTTOM, "BEMF_N", "GND")
 
-    motor = sch.place("Connector_Generic:Conn_01x03", "J1", "MOTOR")
+    motor = sch.place("Connector_Generic:Conn_01x03", "J1", "MOTOR", footprint="KiGen_FC:" + footprints.motor_pads().name)
 
     for index, phase in enumerate(PHASES):
         sch.new_row()
@@ -304,7 +305,8 @@ def power(libs: SymbolLibraries) -> Schematic:
     # sits in the return between the board's GND and the pack's negative
     # pad.  TVS and bulk capacitor are on the board side, where the ESCs'
     # ripple current flows without passing the shunt.
-    battery = sch.place("Connector_Generic:Conn_01x02", "J1", "BATTERY")
+    battery = sch.place("Connector_Generic:Conn_01x02", "J1", "BATTERY",
+                        footprint="KiGen_FC:" + footprints.battery_pads().name)
     sch.connect("+BATT", battery[1])
     sch.connect("BAT_N", battery[2])
     sch.power_flag("+BATT")
@@ -373,6 +375,9 @@ def power(libs: SymbolLibraries) -> Schematic:
 # -- MCU ------------------------------------------------------------------------
 
 # Port shape of each signal leaving the MCU sheet, seen from the sheet.
+# Pixhawk Debug Mini, pins 1-6 (PX4 docs, DS-009): TX and RX are the FMU's.
+DEBUG_PINOUT = ("+3V3", "CONSOLE_TX", "CONSOLE_RX", "SWDIO", "SWCLK", "GND")
+
 MCU_PORTS = {
     "IMU1_SCK": "output", "IMU1_MISO": "input", "IMU1_MOSI": "output", "IMU1_CS": "output", "IMU1_INT": "input",
     "IMU2_SCK": "output", "IMU2_MISO": "input", "IMU2_MOSI": "output", "IMU2_CS_ACC": "output",
@@ -448,10 +453,13 @@ def mcu(libs: SymbolLibraries) -> Schematic:
     capacitor(sch, load, 3.3, "HSE_IN", "GND")
     capacitor(sch, load, 3.3, "HSE_OUT", "GND")
 
-    # SWD header.
-    swd = sch.place("Connector_Generic:Conn_01x05", value="SWD")
-    for index, net in enumerate(("+3V3", "SWDIO", "SWCLK", "NRST", "GND"), start=1):
-        sch.connect(net, swd[index])
+    # Pixhawk Debug Mini (JST SH, 6 pin) with nRST on a pad beside it.
+    debug = parts.PARTS["debug"]
+    connector = sch.place(debug.lib_id, value="DEBUG", footprint=debug.footprint, fields={"MPN": debug.mpn})
+    for index, net in enumerate(DEBUG_PINOUT, start=1):
+        sch.connect(net, connector[index])
+    nrst = sch.place("Connector:TestPoint", value="NRST", footprint="TestPoint:TestPoint_Pad_D1.0mm")
+    sch.connect("NRST", nrst[1])
 
     # Status LEDs, sunk by the MCU.
     for colour in ("RED", "GREEN", "BLUE"):

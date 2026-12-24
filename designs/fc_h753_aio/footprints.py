@@ -22,6 +22,7 @@ not what this writes.
 * WSLP3921 (current shunt): Vishay's solder pads, with Kelvin sense pads
   net-tied to them (see ``wslp3921``).
 * ABM8AIG (HSE crystal): Abracon's land pattern (see ``abm8aig``).
+* Battery and motor solder pads, sized from the wire gauge (see ``wire_pads``).
 """
 
 from __future__ import annotations
@@ -32,6 +33,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 sys.path.insert(0, str(ROOT / "src"))
+
+WIRE_AWG = {"battery": 12, "motor": 16}   # battery 180 A peak, motors 45 A continuous: OPEN_ITEMS
 
 from kigen.footprint_gen import COPPER_NO_PASTE, PASTE_ONLY, FootprintDef, Pad, footprint  # noqa: E402
 
@@ -201,7 +204,42 @@ def abm8aig() -> FootprintDef:
     )
 
 
-DEFINITIONS = (bmp390, tsdson8_fl, wslp3921, abm8aig)
+# -- Wire solder pads (battery and motor leads) ------------------------------------------
+
+# No part to follow: sized from the wire.  Conductor diameter from the AWG
+# definition, d = 0.127 mm x 92 ** ((36 - n) / 39); pad 2 d wide and 4 d
+# long (room to tin and lay the wire), d apart; copper and mask only, as
+# the leads are hand soldered.  Gauges: calc.WIRE_AWG.
+
+
+def awg_diameter_mm(gauge: int) -> float:
+    return 0.127 * 92 ** ((36 - gauge) / 39)
+
+
+def wire_pads(count: int, gauge: int, label: str) -> FootprintDef:
+    d = awg_diameter_mm(gauge)
+    w, h = round(2 * d, 1), round(4 * d, 1)
+    pitch = round(w + max(d, 1.0), 1)
+    x0 = -(count - 1) * pitch / 2
+    return FootprintDef(
+        name=f"SolderWire_SMD_{gauge}AWG_1x{count:02d}_P{pitch:g}mm",
+        description=f"{label}: {count} SMD solder pads for {gauge} AWG wire ({d:.2f} mm conductor), "
+                    f"{w:g} x {h:g} mm, pitch {pitch:g} mm, no paste",
+        tags=f"solder wire pad {gauge}AWG",
+        body=(round((count - 1) * pitch + w, 2), h),
+        pads=[Pad(str(i + 1), round(x0 + i * pitch, 3), 0, w, h, COPPER_NO_PASTE) for i in range(count)],
+    )
+
+
+def battery_pads() -> FootprintDef:
+    return wire_pads(2, WIRE_AWG["battery"], "Battery leads")
+
+
+def motor_pads() -> FootprintDef:
+    return wire_pads(3, WIRE_AWG["motor"], "Motor leads")
+
+
+DEFINITIONS = (bmp390, tsdson8_fl, wslp3921, abm8aig, battery_pads, motor_pads)
 
 
 def build() -> dict[str, str]:

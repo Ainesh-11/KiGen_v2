@@ -1013,3 +1013,23 @@ def test_every_pin_has_a_pad_in_its_kicad9_footprint(board):
     missing = {key: sorted(want - pads[key[1]]) for key, want in pins.items() if want - pads[key[1]]}
 
     assert not missing
+
+
+def test_debug_port_is_pixhawk_debug_mini(mcu_bench):
+    """JST SH 6 pin: 1 VREF, 2 console TX, 3 console RX, 4 SWDIO, 5 SWCLK,
+    6 GND (PX4 docs, Pixhawk DS-009); console on UART8 (PE1 TX, PE0 RX);
+    nRST on a pad beside it."""
+    root, result = mcu_bench
+    by_value = {part.value: (ref, part) for ref, part in _parts_of(root, "/mcu/").items()}
+    ref, part = by_value["DEBUG"]
+
+    assert part.fields["MPN"] == fc.PARTS["debug"].mpn == "SM06B-SRSS-TB"
+    assert "JST_SH_SM06B-SRSS-TB" in part.footprint
+    expected = ["+3V3", "/mcu/CONSOLE_TX", "/mcu/CONSOLE_RX", "/mcu/SWDIO", "/mcu/SWCLK", "GND"]
+    for pin, net in enumerate(expected, start=1):
+        assert (ref, str(pin)) in _nodes(result, net), (pin, net)
+
+    assert ("U1", "98") in _nodes(result, "/mcu/CONSOLE_TX") and fc.H753_PINS["CONSOLE_TX"][2] == "UART8_TX"
+    assert ("U1", "97") in _nodes(result, "/mcu/CONSOLE_RX") and fc.H753_PINS["CONSOLE_RX"][2] == "UART8_RX"
+    pad, _ = by_value["NRST"]
+    assert (pad, "1") in _nodes(result, "/mcu/NRST")

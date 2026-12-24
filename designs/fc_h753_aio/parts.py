@@ -41,7 +41,7 @@ class Source:
 
 # Connectors placed without a footprint until their open item is settled
 # (values on the schematic).
-FOOTPRINT_OPEN = {"BATTERY", "MOTOR", "SWD"}
+FOOTPRINT_OPEN: set[str] = set()
 
 
 @dataclass(frozen=True)
@@ -266,6 +266,18 @@ PARTS: dict[str, Part] = {
         why="Low impedance (18 mOhm) for spikes from the battery leads' inductance and regenerative braking, "
             "which the TVS's small energy rating cannot take; the PWM ripple is the ESC ceramics' job.",
     ),
+    "debug": Part(
+        role="Pixhawk Debug Mini: SWD and the PX4 system console, JST SH 1.0 mm, 6 pin, side entry",
+        mpn="SM06B-SRSS-TB",
+        manufacturer="JST",
+        quantity=1,
+        lib_id="Connector_Generic:Conn_01x06",
+        footprint="Connector_JST:JST_SH_SM06B-SRSS-TB_1x06-1MP_P1.00mm_Horizontal",
+        source=Source("PX4 SWD debug port docs (Pixhawk Debug Mini, from DS-009)",
+                      "https://docs.px4.io/main/en/debug/swd_debug.html"),
+        why="The Pixhawk connector standard's 6-pin debug port: 1 VREF, 2 console TX, 3 console RX, "
+            "4 SWDIO, 5 SWCLK, 6 GND; nRST on a pad beside it. Works with the standard debug cables.",
+    ),
     "shunt": Part(
         role="Battery current shunt, low side, Kelvin sensed",
         mpn="WSLP3921L2000FEA",
@@ -459,6 +471,9 @@ H753_PINS = {
     "VTX_TX": ("55", "PD8", "USART3_TX"),
     "VTX_RX": ("56", "PD9", "USART3_RX"),
     "ESC_TELEM": ("37", "PE7", "UART7_RX"),
+    # PX4 system console on the debug connector (DS12117 table 9: PE1, PE0)
+    "CONSOLE_TX": ("98", "PE1", "UART8_TX"),
+    "CONSOLE_RX": ("97", "PE0", "UART8_RX"),
     # FDCAN1 and the transceiver's standby input
     "CAN_RX": ("81", "PD0", "FDCAN1_RX"),
     "CAN_TX": ("82", "PD1", "FDCAN1_TX"),
@@ -589,8 +604,8 @@ PIN_TABLES: dict[str, list[tuple[str, str, str]]] = {
 # shunt resistor part, TVS on the battery input
 # and load capacitors, connectors (JST-GH for GPS, CAN, RC, VTX), LEDs, buzzer.
 OPEN_ITEMS = [
-    "Footprints for the BATTERY and MOTOR solder pads (wire gauge, through-hole or SMD pads) and the "
-    "SWD connector (bare pads, 1.27 mm header, or the Pixhawk debug JST SH): FOOTPRINT_OPEN.",
+    "Battery and motor solder pads assume 12 AWG battery and 16 AWG motor leads (footprints.WIRE_AWG): "
+    "check against the wire used and the board outline.",
     "ESC input ripple: each ESC draws about 22.5 A rms from its input capacitors at 50 % duty "
     "(calc.esc_input_ripple_a), against 2.6 A for the bulk electrolytic. Choose the ESC sheet's +BATT "
     "ceramics (part numbers, DC-bias derating, ripple rating) and place them at each half bridge.",

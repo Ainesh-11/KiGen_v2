@@ -274,3 +274,23 @@ def test_abm8aig_pads_are_abracons():
     # Top view: 1 bottom left, 2 bottom right, 3 top right, 4 top left (y down).
     assert pads["1"].x < 0 < pads["1"].y and pads["3"].x > 0 > pads["3"].y
     assert fc.PARTS["hse"].footprint == "KiGen_FC:" + fp.abm8aig().name
+
+
+# -- Battery and motor solder pads: sized from the wire ---------------------------------
+
+
+@pytest.mark.parametrize("make, gauge, count", [(fp.battery_pads, 12, 2), (fp.motor_pads, 16, 3)])
+def test_wire_pads_follow_the_gauge(make, gauge, count):
+    d = fp.awg_diameter_mm(gauge)
+    pads = _copper(make())
+
+    assert [p.number for p in pads] == [str(i) for i in range(1, count + 1)]
+    assert all(p.width >= 2 * d - 0.05 and p.height >= 4 * d - 0.05 for p in pads)
+    assert all(p.layers == ("F.Cu", "F.Mask") for p in pads)               # hand soldered: no paste
+    gaps = [b.box[0] - a.box[2] for a, b in zip(pads, pads[1:])]
+    assert min(gaps) >= max(d, 1.0) - 0.05
+
+
+def test_awg_diameters():
+    assert fp.awg_diameter_mm(12) == pytest.approx(2.053, abs=0.002)
+    assert fp.awg_diameter_mm(16) == pytest.approx(1.291, abs=0.002)
