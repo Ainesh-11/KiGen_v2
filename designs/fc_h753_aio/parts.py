@@ -604,8 +604,6 @@ PIN_TABLES: dict[str, list[tuple[str, str, str]]] = {
 # shunt resistor part, TVS on the battery input
 # and load capacitors, connectors (JST-GH for GPS, CAN, RC, VTX), LEDs, buzzer.
 OPEN_ITEMS = [
-    "Battery and motor solder pads assume 12 AWG battery and 16 AWG motor leads (footprints.WIRE_AWG): "
-    "check against the wire used and the board outline.",
     "ESC input ripple: each ESC draws about 22.5 A rms from its input capacitors at 50 % duty "
     "(calc.esc_input_ripple_a), against 2.6 A for the bulk electrolytic. Choose the ESC sheet's +BATT "
     "ceramics (part numbers, DC-bias derating, ripple rating) and place them at each half bridge.",

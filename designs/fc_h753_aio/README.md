@@ -69,7 +69,6 @@ See `OPEN_ITEMS` in `parts.py`:
 - The shunt's Kelvin routing and heat spreading (6.5 W at 180 A).
 - The ESC input ceramics: about 22.5 A rms of PWM ripple per ESC.
 - The +9V inductor's thin saturation margin (5.1 A against 5.05 A).
-- The battery (12 AWG) and motor (16 AWG) wire gauges behind the solder pads.
 - Status LED part numbers.
 - Mask expansion and paste for the BMP390 and the MOSFETs at the fab's
   rules (the footprints leave mask expansion to the board setting).

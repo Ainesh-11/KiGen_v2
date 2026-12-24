@@ -34,7 +34,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
-WIRE_AWG = {"battery": 12, "motor": 16}   # battery 180 A peak, motors 45 A continuous: OPEN_ITEMS
+WIRE_AWG = {"battery": 12, "motor": 16}   # battery 180 A peak, motors 45 A continuous (user confirmed)
 
 from kigen.footprint_gen import COPPER_NO_PASTE, PASTE_ONLY, FootprintDef, Pad, footprint  # noqa: E402
 
