@@ -673,5 +673,6 @@ OPEN_ITEMS = [
     "fit under them: about 3.9 x 2.2 mm of overlap per phase, room for some 8-10 vias of 0.3 mm (about 2 A "
     "each) against 45 A. Each low-side MOSFET's gate pin also sits between its source pins and the free gap "
     "between motor pads, where the ground vias would go. Turn the MOSFETs or move the motor pads off them "
-    "before the ESC board's copper is made.",
+    "before the ESC board's copper is made. With that rework, turn on the placer's escape room for the ESC "
+    "(board.ESCAPE) so its QFN MCUs and gate drivers get the same room for escape routing as the FC's sensors.",
 ]

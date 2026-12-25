@@ -482,6 +482,7 @@ src/kigen/
   pcb.py placement.py   board writer, placer
   copper.py          pad, via and track copper as exact shapes
   routing.py         tracks, vias and zones; plane fanout, via stitching; Specctra design and session; Freerouting runner
+  finish.py          finishing router: KiCad's connectivity, maze search with rip-up and local repair
   fab.py             Gerbers, drill, BOM and placement files from kicad-cli
   cli.py             kigen-nets, kigen-erc
 tools/               fixture builder and generator, demo validator, inspector, test-library extractor

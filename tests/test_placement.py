@@ -256,3 +256,32 @@ def test_served_pins_resolve_in_the_capacitors_own_sheet_instance():
     components.append(NetlistComponent(ref="C3", uuid_path="/s3/c", fields={"Link": "u:7"}))
     with pytest.raises(PlacementError, match="names no part"):
         served_pins(Netlist([], components), "Link")
+
+
+def _lga(ref: str) -> Footprint:
+    """A 2 x 2 mm leadless part: eight 0.35 x 0.6 mm pads at 0.5 mm pitch."""
+    pads = [(str(i + 1), x, y) for i, (x, y) in enumerate(
+        [(-0.75, -0.25), (-0.75, 0.25), (0.75, -0.25), (0.75, 0.25), (-0.25, -0.75), (0.25, -0.75),
+         (-0.25, 0.75), (0.25, 0.75)])]
+    copper = [((x - 0.3, y - 0.175, x + 0.3, y + 0.175) if abs(x) > abs(y) else (x - 0.175, y - 0.3, x + 0.175, y + 0.3),
+               True, False) for _, x, y in pads]
+    return Footprint(ref, "T:lga", (-1.3, -1.3, 1.3, 1.3), pads, copper=copper)
+
+
+def test_escape_room_round_leadless_fine_pitch_parts():
+    """A leadless fine-pitch part's courtyard grows by ``escape``; a part
+    with leads (long pads) or a coarse pitch does not."""
+    assert _lga("U1").leadless_fine_pitch()
+    assert not _ic("U2").leadless_fine_pitch()          # 1 mm pitch
+    assert not _chip("C1").leadless_fine_pitch()        # two pads
+    plain = Placer(OUTLINE, {"U1": _lga("U1"), "C1": _chip("C1")})
+    roomy = Placer(OUTLINE, {"U1": _lga("U1"), "C1": _chip("C1")}, escape=0.15)
+    at = pcb.Placement("U1", 10.0, 10.0, 0.0, False)
+    assert plain.box_of("U1", at) == (8.7, 8.7, 11.3, 11.3)
+    assert roomy.box_of("U1", at) == pytest.approx((8.55, 8.55, 11.45, 11.45))
+    assert roomy.box_of("C1", pcb.Placement("C1", 5.0, 5.0)) == plain.box_of("C1", pcb.Placement("C1", 5.0, 5.0))
+    for placer in (plain, roomy):
+        placer.fix("U1", 10.0, 10.0)
+    # Courtyards touching: fits without escape room, not with it.
+    assert plain.fits("C1", pcb.Placement("C1", 12.3, 10.0)) is None
+    assert roomy.fits("C1", pcb.Placement("C1", 12.3, 10.0)) == "overlaps U1"

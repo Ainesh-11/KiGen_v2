@@ -401,3 +401,13 @@ def test_pad_copper_matches_kicads(tmp_path, name):
         else:
             covered += 1
     assert exact > 10 * covered and exact + covered > 400
+
+
+def test_a_stub_on_one_pad_goes():
+    """A track whose two ends touch one pad and nothing else carries nothing."""
+    T = routing.Track
+    a, b = _square_pad("R1", "1", "N", (0, 0)), _square_pad("R2", "1", "N", (5, 0))
+    joined = T("N", "F.Cu", 0.2, (0.35, 0), (4.65, 0))
+    stub = T("N", "F.Cu", 0.1, (0.25, 0.25), (0.32, 0.32))
+    kept = routing.prune_dangling(routing.Routes([joined, stub], []), [a, b])
+    assert kept.tracks == [joined]

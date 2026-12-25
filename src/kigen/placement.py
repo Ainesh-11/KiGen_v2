@@ -54,6 +54,17 @@ class Footprint:
     through: list[Box] = field(default_factory=list)  # lead and peg holes: the far side's room, as a courtyard
     copper: list[tuple[Box, bool, bool]] = field(default_factory=list)  # pad copper boxes: on its own side, on the far side
 
+    def leadless_fine_pitch(self, max_pitch: float = 0.5) -> bool:
+        """Pads at ``max_pitch`` or finer and no leads out (LGA, QFN, DFN):
+        its signal pads (narrower than 0.5 mm) are all under 1 mm long, so
+        tracks leave them only round the part's edge."""
+        signal = [(b[2] - b[0], b[3] - b[1], (b[0] + b[2]) / 2, (b[1] + b[3]) / 2)
+                  for b, own, _ in self.copper if own and min(b[2] - b[0], b[3] - b[1]) < 0.5]
+        if len(signal) < 6 or any(max(w, h) > 1.0 for w, h, _, _ in signal):
+            return False
+        return min(math.hypot(a[2] - b[2], a[3] - b[3]) for i, a in enumerate(signal)
+                   for b in signal[i + 1:]) <= max_pitch + 1e-6
+
     @classmethod
     def load(cls, ref: str, lib_id: str, libraries: dict[str, Path], *, silk_gap: float = 0.0) -> "Footprint":
         node = pcb.load_footprint(lib_id, libraries)
@@ -153,6 +164,10 @@ class Placer:
     copper_clearance: float = 0.2                  # pad to a far part's through pad
     placements: dict[str, pcb.Placement] = field(default_factory=dict)
     edge_exempt: dict[str, Box] = field(default_factory=dict)  # ref -> box allowed beyond the edge
+    # Room for escape routing: the courtyard of a leadless fine-pitch part
+    # (Footprint.leadless_fine_pitch) is grown by this, so other parts'
+    # pads keep that much more from its pads than courtyards alone give.
+    escape: float = 0.0
     _boxes: dict[str, list[tuple[str, Box]]] = field(default_factory=lambda: {"F": [], "B": []})
 
     CELL = 2.0  # spatial hash cell, mm
@@ -186,6 +201,9 @@ class Placer:
         if relative is None:
             relative = pcb.placed_box(self.footprints[ref].box,
                                       pcb.Placement(ref, 0.0, 0.0, placement.rotation, placement.back))
+            if self.escape > 0 and self.footprints[ref].leadless_fine_pitch():
+                e = self.escape
+                relative = (relative[0] - e, relative[1] - e, relative[2] + e, relative[3] + e)
             self._relative[key] = relative
         x, y = placement.x, placement.y
         return (relative[0] + x, relative[1] + y, relative[2] + x, relative[3] + y)

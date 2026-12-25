@@ -336,9 +336,32 @@ rules, keepouts round plane-net component holes, the outline moved in for
 the edge rule, and the pour layers' zones taken out (KiCad exports them
 as solid copper) so the router can use those layers. Then it runs Freerouting 1.9 as a separate program
 (`KIGEN_FREEROUTING`: the jar; it is GPL and not part of KiGen).
-`--resume` starts from the committed session. The tests then check the
-board with KiCad's DRC: no violation, and nothing unconnected once
-routed.
+`--resume` starts from the committed session.
+
+Freerouting stops short of the last connections on a board this dense,
+so KiGen's finishing router (`kigen.finish`) runs after it and writes
+into the same session:
+
+- Connectivity per net by KiCad's rules (checked against KiCad's own
+  unconnected count).
+- A grid search over the routing layers that keeps net-class clearance,
+  keepouts, the edge and the via rules, and checks each segment exactly.
+- Negotiated rip-up of the autorouter's tracks over several rounds. A
+  ripped net loses its dead branches too, so it is rerouted, not patched
+  across the same spot.
+- Then a local repair of what is left: everything round the gap goes,
+  and the nets it touched are rerouted there in several orders.
+
+`--finish` runs only this step on the committed session. The tests then
+check the board with KiCad's DRC: no violation, and nothing unconnected
+once routed.
+
+Placement leaves escape room (`Placer.escape`, 0.15 mm on the FC) round
+the leadless fine-pitch parts: the IMUs, the barometer and the SOT-583
+buck. Courtyards alone left 0.465 mm from their pads to the next part's,
+room for one track. On the first FC route, one IMU pad column had three
+connections and one track's room past its capacitors, and no router
+could finish it.
 
 ### Fabrication
 

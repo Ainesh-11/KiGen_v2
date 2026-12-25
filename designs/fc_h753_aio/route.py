@@ -58,7 +58,7 @@ def pour_layers(name: str) -> list[str]:
     return [layer for layer, _ in board.PLANES.get(name, []) if kinds[layer] != "power"]
 
 
-def finish_session(name: str, session: Path, rounds: int = 6, log=print) -> list[tuple[str, int]]:
+def finish_session(name: str, session: Path, rounds: int = 10, log=print) -> list[tuple[str, int]]:
     """Run the finishing router on ``session`` (rewritten in place) and
     return the nets still apart."""
     from fnmatch import fnmatchcase
@@ -125,7 +125,7 @@ if __name__ == "__main__":
     parser.add_argument("--session", type=Path, help="write here instead of routes/<name>.ses")
     parser.add_argument("--resume", action="store_true", help="start from the committed session's routes")
     parser.add_argument("--finish", action="store_true", help="only the finishing router, on the session")
-    parser.add_argument("--rounds", type=int, default=6, help="finishing router's rip-up rounds")
+    parser.add_argument("--rounds", type=int, default=10, help="finishing router's rip-up rounds")
     args = parser.parse_args()
     if args.finish:
         session = Path(args.session or board.route_path(args.name))

@@ -101,3 +101,28 @@ def test_session_text_reads_back():
         path.write_text(finish.replace_routes(text, routing.Routes([], back.vias), LAYERS))
         again = routing.read_session(path, LAYERS)
         assert again.tracks == [] and again.vias == routes.vias
+
+
+def test_trim_leaves_takes_dead_ends_at_vias():
+    """A chain from a pad that ends in a via with a stub on the other
+    layer leads nowhere and goes; a chain between two pads stays."""
+    a, b = _pad("R1", "N", (0, 0)), _pad("R2", "N", (4, 0))
+    joined = [T("N", "F.Cu", 0.1, (0.3, 0), (3.7, 0))]
+    antenna = [T("N", "F.Cu", 0.1, (0, 0.3), (0, 2.0)), V("N", (0.0, 2.0), 0.45, 0.2),
+               T("N", "B.Cu", 0.1, (0.0, 2.0), (0.1, 2.1))]
+    kept = finish._trim_leaves(joined + antenna, [a, b], LAYERS, set())
+    assert kept == joined
+
+
+def test_outside_clips_a_track_at_a_box():
+    t = T("N", "F.Cu", 0.1, (0.0, 0.0), (10.0, 0.0))
+    parts = finish._outside(t, (4.0, -1.0, 6.0, 1.0))
+    assert [(p.start, p.end) for p in parts] == [((0.0, 0.0), (4.0, 0.0)), ((6.0, 0.0), (10.0, 0.0))]
+    assert finish._outside(t, (4.0, 1.0, 6.0, 2.0)) == [t]
+    assert finish._outside(t, (-1.0, -1.0, 11.0, 1.0)) == []
+
+
+def test_vias_of_a_net_are_reused_not_stacked():
+    assert finish._merge_vias([V("N", (0.0, 0.0), 0.45, 0.2), V("N", (0.04, 0.05), 0.45, 0.2),
+                               V("M", (0.04, 0.05), 0.45, 0.2), V("N", (1.0, 0.0), 0.45, 0.2)], 0.2) == [
+        V("N", (0.0, 0.0), 0.45, 0.2), V("M", (0.04, 0.05), 0.45, 0.2), V("N", (1.0, 0.0), 0.45, 0.2)]

@@ -239,6 +239,7 @@ ROUTES_DIR = HERE / "routes"
 PLANES = {  # name: [(layer, net)], each over the whole board
     "fc_h753": [("In1.Cu", "GND"), ("In4.Cu", "GND")],
 }
+POUR_MIN_THICKNESS = 0.2
 FANOUT_NETS = {"fc_h753": ("GND",)}
 # A via in each pad that holds one whole (JLCPCB fills and caps vias in
 # pads on 6-layer boards by default); else a via beside it, stubs up to
@@ -295,8 +296,13 @@ def copper_items(name: str, nets: Netlist, placements: dict[str, pcb.Placement],
     x0, y0 = ORIGIN
     x1, y1 = x0 + BOARD_SIZE, y0 + BOARD_SIZE
     items = []
+    kinds = {c.name: c.kind for c in SETUP[name][0].coppers}
     for layer, net in PLANES.get(name, []):
-        zone = routing.Zone(net, layer, [(x0, y0), (x1, y0), (x1, y1), (x0, y1)], name=f"{net} plane {layer}")
+        # A pour among routes: fingers narrower than JLCPCB's 0.09 mm
+        # between tracks must go, so its fill keeps 0.2 mm or more.
+        thickness = POUR_MIN_THICKNESS if kinds[layer] != "power" else routing.Zone.min_thickness
+        zone = routing.Zone(net, layer, [(x0, y0), (x1, y0), (x1, y1), (x0, y1)], name=f"{net} plane {layer}",
+                            min_thickness=thickness)
         items.append(routing.zone_node(zone, codes[net], pcb._uuid(name, "zone", layer, net)))
     layers = pcb.copper_names(len(SETUP[name][0].coppers))
     pads = board_pads(nets, placements, layers)
@@ -413,6 +419,11 @@ MCU_OFFSET = -4.5               # FC: MCU centre from the board centre (x), mm
 USB_EDGE_LINE = 3.675           # GCT USB4105 footprint: its "PCB Edge" line, footprint y
 STACK_BATT_AT = (127.5, 133.6)  # STACK_BATT pads, top side
 PLANE_NETS = {"GND", "+BATT"}  # inner planes: say nothing about where a part belongs
+# Escape room round leadless fine-pitch parts (Placer.escape): courtyards
+# alone leave 0.465 mm pad to pad, one 0.1/0.1 track; 0.15 more gives two.
+# The FC's IMU had a pad column whose capacitors left one track's room
+# for three connections.  (ESC: with its placement rework, OPEN_ITEMS.)
+ESCAPE = {"fc_h753": 0.15, "esc_4in1": 0.0}
 
 
 def _placer(name: str, nets: Netlist) -> Placer:
@@ -422,7 +433,7 @@ def _placer(name: str, nets: Netlist) -> Placer:
     hole = board_footprints()[HOLE_FOOTPRINT]
     box = pcb.courtyard_box(hole)
     keepouts = [((x + box[0], y + box[1], x + box[2], y + box[3]), "both") for x, y in hole_positions()]
-    return Placer(outline, footprints, nets, keepouts=keepouts, margin=EDGE_MARGIN, grid=0.25)
+    return Placer(outline, footprints, nets, keepouts=keepouts, margin=EDGE_MARGIN, grid=0.25, escape=ESCAPE[name])
 
 
 def _orient(placer: Placer, ref: str, x: float, y: float, back: bool, want) -> float:

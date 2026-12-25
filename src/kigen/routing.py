@@ -233,14 +233,15 @@ def net_class_clearance(classes) -> Callable[[str, str], float]:
     from fnmatch import fnmatchcase
 
     default = classes[0]
+    known: dict[str, float] = {}
 
-    def of(net: str):
-        for net_class in classes[1:]:
-            if any(fnmatchcase(net, pattern) for pattern in net_class.patterns):
-                return net_class
-        return default
+    def of(net: str) -> float:
+        if net not in known:
+            known[net] = next((c for c in classes[1:] if any(fnmatchcase(net, p) for p in c.patterns)),
+                              default).clearance
+        return known[net]
 
-    return lambda a, b: max(of(a).clearance, of(b).clearance)
+    return lambda a, b: max(of(a), of(b))
 
 
 # -- plane fanout -----------------------------------------------------------------------
@@ -391,13 +392,23 @@ def _via_check(obstacles: Obstacles, layers: list[str], outline: Outline, cleara
     surface pads (a via beside a pad, not in it)."""
     via_r, drill_r = rules.via_diameter / 2, rules.via_drill / 2
     reach = max(rules.hole_to_hole, rules.pad_hole_to_hole, rules.hole_clearance, 0.5) + via_r
+    # The via keepouts in 1 mm buckets, so a check looks only at its own.
+    buckets: dict[tuple[int, int], list] = {}
+    for k in keepouts:
+        if k.vias and k.layers:
+            x0, y0, x1, y1 = k.shape.bounds()
+            for i in range(math.floor(x0), math.floor(x1) + 1):
+                for j in range(math.floor(y0), math.floor(y1) + 1):
+                    buckets.setdefault((i, j), []).append(k)
 
     def ok(net_name: str, p, same_net_pad_gap: float | None = None) -> bool:
         if outline.depth(p) < rules.edge_clearance + via_r - 1e-9:
             return False
         copper = Shape((p,), via_r)
         hole = Shape((p,), drill_r)
-        if any(k.vias and k.layers and distance(copper, k.shape) < -1e-9 for k in keepouts):
+        near = {id(k): k for i in range(math.floor(p[0] - via_r), math.floor(p[0] + via_r) + 1)
+                for j in range(math.floor(p[1] - via_r), math.floor(p[1] + via_r) + 1) for k in buckets.get((i, j), ())}
+        if any(distance(copper, k.shape) < -1e-9 for k in near.values()):
             return False
         for layer in layers:
             for shape, net, owner in obstacles.near_copper(layer, copper, reach):
@@ -569,6 +580,21 @@ def prune_dangling(routes: Routes, pads: Iterable[PadCopper], fixed: Routes | No
 
     own_vias = list(routes.vias)
 
+    def on_one_pad(track: Track, others: list[Track]) -> bool:
+        """Both ends on one pad and on nothing else: a stub that carries
+        nothing (KiCad calls its outer end unconnected)."""
+        cap = track.width / 2 + 1e-6
+        for end in (track.start, track.end):
+            for o in others:
+                if o is not track and o.net == track.net and o.layer == track.layer and \
+                        min(math.dist(end, o.start), math.dist(end, o.end)) <= 1e-4:
+                    return False
+            if any(v.net == track.net and math.dist(v.at, end) <= v.diameter / 2 + cap for v in vias):
+                return False
+        hit = [p for p in pads if p.net == track.net and track.layer in p.layers and
+               all(distance(Shape((end,), 0.0), p.shape) <= cap for end in (track.start, track.end))]
+        return len(hit) == 1
+
     def via_layers(via: Via, everything: list[Track]) -> set[str]:
         """The layers on which something of its net meets ``via``."""
         out = set()
@@ -587,7 +613,8 @@ def prune_dangling(routes: Routes, pads: Iterable[PadCopper], fixed: Routes | No
     while True:
         vias = list(fixed.vias) + own_vias
         everything = tracks + list(fixed.tracks)
-        keep = [t for t in tracks if touches(t, t.start, everything) and touches(t, t.end, everything)]
+        keep = [t for t in tracks if touches(t, t.start, everything) and touches(t, t.end, everything)
+                and not on_one_pad(t, everything)]
         # KiCad: a via must be met on two layers or more.
         keep_vias = [v for v in own_vias if len(via_layers(v, everything)) >= 2]
         if len(keep) == len(tracks) and len(keep_vias) == len(own_vias):
