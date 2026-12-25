@@ -560,6 +560,8 @@ class Board:
     revision: str = ""
     company: str = ""
     graphics: list[ListNode] = field(default_factory=list)
+    # Tracks, vias and zones (``kigen.routing`` nodes), after the graphics.
+    copper: list[ListNode] = field(default_factory=list)
 
     def center(self) -> tuple[float, float]:
         return (self.origin[0] + self.width / 2, self.origin[1] + self.height / 2)
@@ -664,6 +666,7 @@ def board_text(board: Board) -> str:
     root.items += board.footprints
     root.items += _outline(board)
     root.items += board.graphics
+    root.items += board.copper
     root.items.append(_list("embedded_fonts", "no"))
     return dumps(root) if dumps(root).endswith("\n") else dumps(root) + "\n"
 
@@ -761,6 +764,9 @@ class DesignRules:
     solder_mask_min_width: float = 0.1
     min_microvia_diameter: float = 0.2
     min_microvia_drill: float = 0.1
+    # KiCad custom rules (a ``.kicad_dru`` file's text) for what one global
+    # value cannot say, such as a stricter clearance for some hole types.
+    custom_rules: str = ""
 
 
 def project_settings(rules: DesignRules, classes: list[NetClass], existing: dict | None = None) -> dict:

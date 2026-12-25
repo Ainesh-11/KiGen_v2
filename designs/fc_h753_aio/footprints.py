@@ -29,7 +29,7 @@ One is KiCad's own with a change (see ``DERIVED``):
 * LMR33630 (HSOP-8 with thermal vias): KiCad's
   ``Texas_HSOP-8-1EP_3.9x4.9mm_P1.27mm_ThermalVias`` without its copy of
   the exposed pad on the far layer.  The vias stay: they take the heat to
-  the inner planes (GND, see ``board.STACKUP``) and the pours.  The far
+  the inner planes (GND, see ``board.SETUP``) and the pours.  The far
   side of the FC board under a buck is the MCU's, and a bare 2.95 x 4.9 mm
   GND pad there would land on its pins.
 """

@@ -31,6 +31,12 @@ __all__ = [
     "track_node",
     "via_node",
     "zone_node",
+    "net_class_clearance",
+    "apply_fills",
+    "prepare_design",
+    "hole_keepouts",
+    "prune_dangling",
+    "run_freerouting",
 ]
 
 
@@ -194,6 +200,46 @@ def zone_node(zone: Zone, net_code: int, uuid: str) -> ListNode:
     return node
 
 
+def apply_fills(zones: list[ListNode], filled_board: ListNode) -> int:
+    """Copy KiCad's fill (the ``filled_polygon`` nodes, and the fill
+    flag) from ``filled_board`` (a board KiCad's zone filler saved) into
+    KiGen's own ``zones``, matched by uuid, so the board keeps KiGen's text
+    with KiCad's fill.  Returns the number of zones filled."""
+    fills = {}
+    for node in filled_board.items:
+        if isinstance(node, ListNode) and node.items and _value(node.items[0]) == "zone":
+            uuid = _child(node, "uuid")
+            polygons = _children(node, "filled_polygon")
+            if uuid is not None and polygons:
+                fills[_value(uuid.items[1])] = polygons
+    done = 0
+    for zone in zones:
+        polygons = fills.get(_value(_child(zone, "uuid").items[1]))
+        if polygons:
+            zone.items = [item for item in zone.items
+                          if not (isinstance(item, ListNode) and item.items
+                                  and _value(item.items[0]) == "filled_polygon")] + polygons
+            done += 1
+    return done
+
+
+def net_class_clearance(classes) -> Callable[[str, str], float]:
+    """The clearance KiCad keeps between two nets: the larger of their net
+    classes' (``kigen.pcb.NetClass`` list, ``Default`` first; patterns are
+    KiCad's wildcards, the first class that matches wins)."""
+    from fnmatch import fnmatchcase
+
+    default = classes[0]
+
+    def of(net: str):
+        for net_class in classes[1:]:
+            if any(fnmatchcase(net, pattern) for pattern in net_class.patterns):
+                return net_class
+        return default
+
+    return lambda a, b: max(of(a).clearance, of(b).clearance)
+
+
 # -- plane fanout -----------------------------------------------------------------------
 
 @dataclass(frozen=True)
@@ -355,15 +401,83 @@ def _area(shape: Shape) -> float:
 
 # -- the autorouter ---------------------------------------------------------------------
 
+def hole_keepouts(pads: Iterable[PadCopper], nets: Iterable[str], clearance: float, *,
+                  min_drill: float = 0.0, sides: int = 24) -> list[tuple[str, list[tuple[float, float]]]]:
+    """Areas around the plated holes of pads on ``nets`` (nets a plane
+    connects, so no route need reach them) that keep other copper
+    ``clearance`` from the hole: what a Specctra design cannot say (its
+    router keeps clearance from a pad's copper, not its hole).  Holes
+    narrower than ``min_drill`` (vias in a pad) are left out."""
+    from .copper import hull
+
+    wanted = set(nets)
+    out = []
+    for pad in pads:
+        if pad.net not in wanted or pad.hole is None or not pad.plated or 2 * pad.hole.radius < min_drill - 1e-9:
+            continue
+        r = pad.hole.radius + clearance
+        ring = [(x + r * math.cos(2 * math.pi * k / sides) / math.cos(math.pi / sides),
+                 y + r * math.sin(2 * math.pi * k / sides) / math.cos(math.pi / sides))
+                for x, y in pad.hole.points for k in range(sides)]
+        polygon = hull(ring)
+        out += [(layer, polygon) for layer in sorted(pad.layers)]
+    return out
+
+
+def prune_dangling(routes: Routes, pads: Iterable[PadCopper], fixed: Routes | None = None,
+                   plane_layers: dict[str, set[str]] | None = None) -> Routes:
+    """``routes`` without the track pieces that lead nowhere (an end that
+    touches no copper of its net, as KiCad sees it: a pad or via its round
+    end overlaps, the end of another track), as an autorouter's clean-up
+    can leave.
+    ``fixed`` copper (a locked fanout) and the pads count as connections,
+    and so does a net's plane on that layer (``plane_layers``: net to
+    layers).  Repeats until every end is connected."""
+    pads = [p for p in pads if p.net]
+    planes = plane_layers or {}
+    fixed = fixed or Routes([], [], [])
+    tracks = list(routes.tracks)
+    vias = list(fixed.vias) + list(routes.vias)
+
+    def touches(track: Track, end: tuple[float, float], others: list[Track]) -> bool:
+        if track.layer in planes.get(track.net, ()):
+            return True
+        # KiCad: a pad or via takes a track whose round end overlaps it;
+        # tracks join only where their ends meet, not along a track.
+        cap = track.width / 2 + 1e-6
+        point = Shape((end,), 0.0)
+        for v in vias:
+            if v.net == track.net and math.dist(v.at, end) <= v.diameter / 2 + cap:
+                return True
+        for o in others:
+            if o is not track and o.net == track.net and o.layer == track.layer and \
+                    min(math.dist(end, o.start), math.dist(end, o.end)) <= 1e-4:
+                return True
+        for p in pads:
+            if p.net == track.net and track.layer in p.layers and distance(point, p.shape) <= cap:
+                return True
+        return False
+
+    while True:
+        everything = tracks + list(fixed.tracks)
+        keep = [t for t in tracks if touches(t, t.start, everything) and touches(t, t.end, everything)]
+        if len(keep) == len(tracks):
+            return Routes(keep, list(routes.vias), list(routes.unplaced))
+        tracks = keep
+
+
 def prepare_design(text: str, *, drop_nets: Iterable[str] = (), edge_inset: float = 0.0,
-                   via_growth: dict[str, float] | None = None) -> str:
+                   via_growth: dict[str, float] | None = None,
+                   keepouts: Iterable[tuple[str, list[tuple[float, float]]]] = ()) -> str:
     """Adapt a KiCad Specctra design (DSN text) to KiCad's rules where the
     format cannot say them: ``drop_nets`` leave the network (nets another
     step connects), the boundary moves in by ``edge_inset`` mm (the edge
     clearance beyond the router's own), and each via padstack named in
     ``via_growth`` grows to that diameter in mm (so the router's via
     spacing holds KiCad's hole rules; the session's vias are read back at
-    their real size).  Units are the design's own (``(unit um)``)."""
+    their real size).  ``keepouts`` are (layer, polygon in board mm) areas
+    the router keeps all copper out of.  Units are the design's own
+    (``(unit um)``; KiCad writes y upwards)."""
     unit = re.search(r"\(unit (\w+)\)", text)
     per_mm = 1.0 / _UNITS[unit.group(1) if unit else "um"]
     drop = set(drop_nets)
@@ -385,6 +499,12 @@ def prepare_design(text: str, *, drop_nets: Iterable[str] = (), edge_inset: floa
         size = f"{diameter * per_mm:g}"
         text = re.sub(r'(\(padstack "' + re.escape(name) + r'"[\s\S]*?\(attach off\))',
                       lambda m: re.sub(r"(\(circle \S+ )[\d.]+", lambda c: c.group(1) + size, m.group(1)), text)
+    areas = [f'    (keepout "" (polygon {layer} 0  '
+             + "  ".join(f"{x * per_mm:.0f} {-y * per_mm:.0f}" for x, y in polygon) + "))\n"
+             for layer, polygon in keepouts]
+    if areas:
+        at = text.index("    (via ", text.index("(structure"))
+        text = text[:at] + "".join(areas) + text[at:]
     if edge_inset:
         def shrink(m):
             nums = [float(v) for v in m.group(2).split()]
@@ -415,7 +535,9 @@ def run_freerouting(design: Path, session: Path, *, passes: int = 20, jar: str |
                "-mp", str(passes)]
     if not os.environ.get("DISPLAY") and shutil.which("xvfb-run"):
         command = ["xvfb-run", "-a", "-s", "-screen 0 1280x1024x24", *command]
-    result = subprocess.run(command, capture_output=True, text=True, timeout=timeout, check=False)
+    # Freerouting writes its log folder in the working directory: the design's.
+    result = subprocess.run(command, capture_output=True, text=True, timeout=timeout, check=False,
+                            cwd=Path(design).resolve().parent)
     if not Path(session).exists():
         raise RuntimeError(f"Freerouting wrote no session:\n{result.stdout[-2000:]}\n{result.stderr[-2000:]}")
     return Path(session)

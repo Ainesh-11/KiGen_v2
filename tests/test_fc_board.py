@@ -88,19 +88,31 @@ def test_hole_clears_the_board_edge():
     assert board.CORNER_RADIUS <= inset, "the hole must see straight edges, not the corner arc"
 
 
-def test_stackup_is_six_layers_of_2oz_at_1_6mm():
-    assert [c.name for c in board.STACKUP.coppers] == pcb.copper_names(6)
-    assert all(c.thickness == 0.07 for c in board.STACKUP.coppers)
-    assert board.STACKUP.thickness == pytest.approx(1.6)
+def test_stackups_are_six_layers_at_1_6mm():
+    """ESC: 2 oz everywhere (battery and motor current).  FC: 1 oz outer,
+    0.5 oz inner (JLCPCB's default), for its routing density."""
+    for name in NAMES:
+        stackup = board.SETUP[name][0]
+        assert [c.name for c in stackup.coppers] == pcb.copper_names(6)
+        assert stackup.thickness == pytest.approx(1.6)
+        assert [c.kind for c in stackup.coppers][1] == [c.kind for c in stackup.coppers][4] == "power"
+    assert all(c.thickness == 0.07 for c in board.SETUP["esc_4in1"][0].coppers)
+    fc = [c.thickness for c in board.SETUP["fc_h753"][0].coppers]
+    assert fc == [0.035, 0.0175, 0.0175, 0.0175, 0.0175, 0.035]
 
 
-def test_rules_are_jlcpcb_multilayer_2oz():
-    rules = board.RULES
-    assert (rules.min_track_width, rules.min_clearance) == (0.15, 0.15)
+@pytest.mark.parametrize("name, track_space", [("esc_4in1", 0.15), ("fc_h753", 0.1)])
+def test_rules_are_jlcpcb_multilayer(name, track_space):
+    """0.15/0.15 mm at 2 oz outer, 0.09 (0.1 here) at 1 oz; vias 0.2/0.45;
+    via holes 0.2 mm to track and to each other, plated pad holes 0.28 mm
+    to track and 0.45 mm to other holes (custom rules); 0.2 mm to edge."""
+    _, rules, classes = board.SETUP[name]
+    assert (rules.min_track_width, rules.min_clearance) == (track_space, track_space)
     assert (rules.min_through_hole_diameter, rules.min_via_diameter) == (0.2, 0.45)
-    assert rules.min_hole_to_hole == 0.5 and rules.min_hole_clearance == 0.28
-    assert rules.min_copper_edge_clearance >= 0.2
-    for net_class in board.NET_CLASSES:
+    assert rules.min_hole_to_hole == 0.2 and rules.min_hole_clearance == 0.2
+    assert rules.min_copper_edge_clearance == 0.2
+    assert "hole_clearance (min 0.28mm)" in rules.custom_rules and "hole_to_hole (min 0.45mm)" in rules.custom_rules
+    for net_class in classes:
         assert net_class.clearance >= rules.min_clearance and net_class.track_width >= rules.min_track_width
         assert net_class.via_drill >= rules.min_through_hole_diameter
         assert net_class.via_diameter >= rules.min_via_diameter
@@ -108,9 +120,11 @@ def test_rules_are_jlcpcb_multilayer_2oz():
 
 @pytest.mark.parametrize("name", NAMES)
 def test_project_carries_the_rules_and_classes(name):
+    _, rules, classes = board.SETUP[name]
     project = json.loads(board.board_path(name).with_suffix(".kicad_pro").read_text())
-    assert project["board"]["design_settings"]["rules"]["min_clearance"] == board.RULES.min_clearance
-    assert [c["name"] for c in project["net_settings"]["classes"]] == [c.name for c in board.NET_CLASSES]
+    assert project["board"]["design_settings"]["rules"]["min_clearance"] == rules.min_clearance
+    assert [c["name"] for c in project["net_settings"]["classes"]] == [c.name for c in classes]
+    assert board.board_path(name).with_suffix(".kicad_dru").read_text() == rules.custom_rules
     # The schematic writer's settings stay (and the FC's ERC exclusions).
     assert project["meta"]["filename"] == f"{name}.kicad_pro"
     if name == "fc_h753":
@@ -118,12 +132,13 @@ def test_project_carries_the_rules_and_classes(name):
 
 
 def test_net_class_patterns_match_real_nets():
-    """Each pattern matches a net on one board or the other."""
+    """Each pattern matches a net on its board."""
     import fnmatch
-    names = [net.name for name in NAMES for net in board.netlist(name).nets]
-    for net_class in board.NET_CLASSES:
-        for pattern in net_class.patterns:
-            assert fnmatch.filter(names, pattern), f"{net_class.name}: {pattern} matches no net"
+    for name in NAMES:
+        names = [net.name for net in board.netlist(name).nets]
+        for net_class in board.SETUP[name][2]:
+            for pattern in net_class.patterns:
+                assert fnmatch.filter(names, pattern), f"{name} {net_class.name}: {pattern} matches no net"
 
 
 def test_each_part_is_on_exactly_one_board():
@@ -138,8 +153,8 @@ def test_each_part_is_on_exactly_one_board():
 @pytest.mark.parametrize("name", NAMES)
 def test_kicad_drc_on_the_committed_board(tmp_path, name):
     """kicad-cli pcb drc --schematic-parity: the board matches the
-    schematic, every footprint matches its library copy, and the placement
-    breaks no rule."""
+    schematic, every footprint matches its library copy, placement and
+    copper break no rule, and a routed board leaves nothing unconnected."""
     from kigen.kicad_cli import run_drc_json
     from test_writer import _kicad_cli
 
@@ -162,8 +177,14 @@ def test_kicad_drc_on_the_committed_board(tmp_path, name):
     # Placement leaves nothing for KiCad to object to: courtyards, edge
     # clearance, copper and holes through the board, silkscreen.
     assert report["violations"] == [], Counter(v["type"] for v in report["violations"])
-    # Nothing is routed yet: every net with two or more pads waits for copper.
-    assert report["unconnected_items"]
+    if board.route_path(name).exists():
+        # Routed (planes filled by KiCad, fanout, the session's tracks):
+        # every connection is made.
+        assert report["unconnected_items"] == [], Counter(
+            i["description"].split("[")[-1].split("]")[0] for u in report["unconnected_items"] for i in u["items"])
+    else:
+        # Not routed yet: every net with two or more pads waits for copper.
+        assert report["unconnected_items"]
 
 
 @pytest.mark.kicad

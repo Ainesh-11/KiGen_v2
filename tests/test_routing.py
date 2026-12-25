@@ -190,6 +190,101 @@ def test_fanout_skips_pads_on_a_plated_hole_and_respects_keepouts():
     assert len(loose.unplaced) == 2 and not loose.vias
 
 
+def test_net_class_clearance_takes_the_larger_class():
+    classes = [pcb.NetClass("Default", clearance=0.1, track_width=0.1, via_diameter=0.45, via_drill=0.2),
+               pcb.NetClass("HV", clearance=0.3, track_width=0.5, via_diameter=0.6, via_drill=0.3,
+                            patterns=["+BATT", "/esc*/PHASE_*"])]
+    gap = routing.net_class_clearance(classes)
+    assert gap("A", "B") == 0.1
+    assert gap("A", "+BATT") == gap("/esc2/PHASE_U", "B") == 0.3
+    assert gap("/esc2/PHASE", "B") == 0.1
+
+
+def test_fills_are_copied_by_uuid():
+    zone = routing.zone_node(routing.Zone("GND", "In1.Cu", [(0, 0), (1, 0), (1, 1)]), 1, "u-1")
+    other = routing.zone_node(routing.Zone("GND", "In4.Cu", [(0, 0), (1, 0), (1, 1)]), 1, "u-2")
+    filled = parse('(kicad_pcb (zone (net 1) (uuid "u-1") (filled_polygon (layer "In1.Cu") (pts (xy 0 0))))'
+                   ' (zone (uuid "u-3") (filled_polygon (pts))))')
+    assert routing.apply_fills([zone, other], filled) == 1
+    assert "filled_polygon" in dumps(zone) and "filled_polygon" not in dumps(other)
+    assert routing.apply_fills([zone], filled) == 1 and dumps(zone).count("filled_polygon") == 1
+
+
+DESIGN = """(pcb x.dsn
+  (resolution um 10)
+  (unit um)
+  (structure
+    (boundary
+      (path pcb 0  0 0  10000 0  10000 -10000  0 -10000  0 0)
+    )
+  )
+  (library
+    (padstack "Via[0-5]_450:200_um"
+      (shape (circle F.Cu 450 0 0))
+      (shape (circle B.Cu 450 0 0))
+      (attach off)
+    )
+  )
+  (network
+    (net A
+      (pins U1-1 U2-1)
+    )
+    (net B
+      (pins U1-2 U2-2)
+    )
+  )
+)
+"""
+
+
+def test_design_preparation():
+    out = routing.prepare_design(DESIGN, drop_nets=["B"], edge_inset=0.1,
+                                 via_growth={"Via[0-5]_450:200_um": 0.5})
+    assert "(net A" in out and "(net B" not in out and "U1-2" not in out
+    assert out.count("(circle F.Cu 500 0 0)") == 1 and "450 0 0" not in out
+    assert "(path pcb 0  100 -100 9900 -100 9900 -9900 100 -9900 100 -100)" in out
+    parse(out)
+
+
+def _square_pad(ref, number, net, centre, half=0.3, layers=("F.Cu",), hole=None):
+    x, y = centre
+    box = ((x - half, y - half), (x + half, y - half), (x + half, y + half), (x - half, y + half))
+    return copper.PadCopper(ref, number, net, frozenset(layers), Shape(box, 0.0), hole, hole is not None)
+
+
+def test_dangling_pieces_go_as_kicad_sees_them():
+    """A pad takes a track whose round end overlaps it; tracks join only
+    at their ends; a piece that leads nowhere goes, and so does what then
+    leads nowhere."""
+    T = routing.Track
+    a, b = _square_pad("R1", "1", "N", (0, 0)), _square_pad("R2", "1", "N", (5, 0))
+    good = [T("N", "F.Cu", 0.2, (0.35, 0), (2.5, 0)), T("N", "F.Cu", 0.2, (2.5, 0), (4.7, 0))]
+    spur = [T("N", "F.Cu", 0.2, (2.5, 0), (2.5, 1)), T("N", "F.Cu", 0.2, (2.5, 1), (2.6, 1.5))]
+    along = [T("N", "F.Cu", 0.2, (1.0, 0), (1.0, -1))]          # ends on a track, not at its end
+    near = [T("N", "F.Cu", 0.2, (4.66, 0.5), (4.66, 2))]       # 0.06 off a track's end
+    routes = routing.Routes(good + spur + along + near, [], [])
+    kept = routing.prune_dangling(routes, [a, b])
+    assert kept.tracks == good
+    # A plane on the layer, or a via of the net, holds an end.
+    assert routing.prune_dangling(routes, [a, b], plane_layers={"N": {"F.Cu"}}).tracks == routes.tracks
+    fixed = routing.Routes([], [routing.Via("N", (2.6, 1.5), 0.45, 0.2)], [])
+    assert routing.prune_dangling(routing.Routes(good + spur, [], []), [a, b], fixed).tracks == good + spur
+
+
+def test_hole_keepouts_ring_plane_holes_only():
+    hole = Shape(((10.0, 10.0), (10.0, 11.0)), 0.3)
+    pads = [_square_pad("J1", "S1", "GND", (10, 10.5), 0.5, ("F.Cu", "B.Cu"), hole),
+            _square_pad("J1", "1", "SIG", (12, 10.5), 0.5, ("F.Cu", "B.Cu"), Shape(((12.0, 10.5),), 0.3)),
+            _square_pad("U1", "9", "GND", (14, 10.5), 0.5, ("F.Cu", "B.Cu"), Shape(((14.0, 10.5),), 0.15))]
+    areas = routing.hole_keepouts(pads, {"GND"}, 0.28, min_drill=0.35)
+    assert sorted(layer for layer, _ in areas) == ["B.Cu", "F.Cu"]
+    polygon = Shape(tuple(areas[0][1]), 0.0)
+    # Covers the hole grown by the clearance, and not much more.
+    for point in [(10, 9.42), (10, 11.58), (9.42, 10.5), (10.58, 10.5)]:
+        assert distance(Shape((point,), 0.0), polygon) <= 1e-9
+    assert distance(Shape(((10, 9.35),), 0.0), polygon) > 0
+
+
 # -- against KiCad ----------------------------------------------------------------------
 
 _PADS = """
@@ -233,7 +328,7 @@ def test_pad_copper_matches_kicads(tmp_path, name):
     kicad = json.loads((tmp_path / "pads.json").read_text())
 
     nets = board.netlist(name)
-    layers = pcb.copper_names(len(board.STACKUP.coppers))
+    layers = pcb.copper_names(len(board.SETUP[name][0].coppers))
     placements = board.LAYOUTS[name](nets).placements
     mine: dict[tuple[str, str], list] = {}
     for c in nets.components:

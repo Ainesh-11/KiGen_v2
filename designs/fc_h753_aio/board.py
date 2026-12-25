@@ -8,12 +8,15 @@ Decisions (asked and answered):
   parts), the bulk capacitor on leads off the PCB;
 * 36 x 36 mm outline around the 30.5 x 30.5 mm stack pattern;
 * 4.0 mm holes for M3 soft-mount grommets;
-* 6 copper layers, 2 oz on every layer;
+* 6 copper layers: 2 oz on every layer of the ESC board; 1 oz outer and
+  0.5 oz inner on the FC board (it draws 3.6 A at most, and 2 oz rules
+  left it too dense to route);
 * JLCPCB's published multilayer rules (jlcpcb.com/capabilities/pcb-capabilities,
-  read 2026-12-24): 0.15/0.15 mm track/space at 2 oz on multilayer boards,
-  vias 0.2 mm drill / 0.45 mm pad without the small-via surcharge,
-  PTH-to-track 0.28 mm, hole-to-hole 0.5 mm, 0.2 mm copper to routed edge,
-  0.15 mm pad-to-silkscreen, 0.1 mm solder-mask bridge.
+  read 2026-12-24): track/space 0.15/0.15 mm at 2 oz outer and 0.09/0.09 mm
+  at 1 oz (0.1 here), vias 0.2 mm drill / 0.45 mm pad without the small-via
+  surcharge, via hole to track 0.2 mm, via hole to hole 0.2 mm, PTH to track
+  0.28 mm, pad hole to hole 0.45 mm, 0.2 mm copper to routed edge, 0.15 mm
+  pad-to-silkscreen, 0.1 mm solder-mask bridge.
 
 The nets come from the schematic through KiGen's connectivity (the same
 netlist KiCad exports); nothing here names a connection.
@@ -29,7 +32,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from kigen import pcb  # noqa: E402
+from kigen import pcb, routing  # noqa: E402
 from kigen.connectivity import analyze_connectivity  # noqa: E402
 from kigen.netlist import Netlist, netlist_from_connectivity  # noqa: E402
 
@@ -79,13 +82,15 @@ def write_library(directory: Path = FOOTPRINT_DIR / "KiGen_Board.pretty") -> Pat
         (directory / f"{name}.kicad_mod").write_text(pcb.library_text(node), encoding="utf-8")
     return directory
 
-# Stackup: 6 layers, 2 oz (0.07 mm) copper everywhere, 1.6 mm nominal.
-STACKUP = pcb.Stackup(
+# Stackups: six layers, 1.6 mm nominal (dielectrics to confirm with
+# JLCPCB's build-up, see parts.OPEN_ITEMS).  In1 and In4 are ground planes
+# on both boards.
+ESC_STACKUP = pcb.Stackup(  # 2 oz (0.07 mm) on every layer: battery and motor current
     coppers=[
         pcb.CopperLayer("F.Cu"),
         pcb.CopperLayer("In1.Cu", kind="power"),   # ground plane
         pcb.CopperLayer("In2.Cu"),                 # signals
-        pcb.CopperLayer("In3.Cu", kind="power"),   # battery / power
+        pcb.CopperLayer("In3.Cu", kind="power"),   # battery
         pcb.CopperLayer("In4.Cu", kind="power"),   # ground plane
         pcb.CopperLayer("B.Cu"),
     ],
@@ -97,35 +102,89 @@ STACKUP = pcb.Stackup(
         pcb.Dielectric("prepreg", 0.20),
     ],
 )
-
-RULES = pcb.DesignRules(
-    min_clearance=0.15,
-    min_track_width=0.15,
-    min_via_diameter=0.45,
-    min_through_hole_diameter=0.2,
-    min_via_annular_width=0.125,
-    min_hole_clearance=0.28,
-    min_hole_to_hole=0.5,
-    min_copper_edge_clearance=0.3,
-    min_silk_clearance=0.15,
-    min_text_height=1.0,
-    min_text_thickness=0.15,
-    solder_mask_min_width=0.1,
+FC_STACKUP = pcb.Stackup(  # 1 oz outer, 0.5 oz inner (JLCPCB's default): 3.6 A at most, routing density
+    coppers=[
+        pcb.CopperLayer("F.Cu", thickness=0.035),
+        pcb.CopperLayer("In1.Cu", thickness=0.0175, kind="power"),  # ground plane
+        pcb.CopperLayer("In2.Cu", thickness=0.0175),                # signals
+        pcb.CopperLayer("In3.Cu", thickness=0.0175),                # signals, +3V3 pour
+        pcb.CopperLayer("In4.Cu", thickness=0.0175, kind="power"),  # ground plane
+        pcb.CopperLayer("B.Cu", thickness=0.035),
+    ],
+    dielectrics=[
+        pcb.Dielectric("prepreg", 0.20),
+        pcb.Dielectric("core", 0.40),
+        pcb.Dielectric("prepreg", 0.24),
+        pcb.Dielectric("core", 0.40),
+        pcb.Dielectric("prepreg", 0.20),
+    ],
 )
 
-NET_CLASSES = [
+# JLCPCB, read 2026-12-24: via hole to track 0.2 mm, via hole to hole
+# 0.2 mm, PTH to track 0.28 mm, pad hole to hole 0.45 mm.  KiCad has one
+# global value for each; the plated pads' stricter ones are custom rules.
+# Holes up to 0.35 mm in a pad (the bucks' thermal vias) are vias.
+HOLE_RULES = """(version 1)
+(rule "Plated pad hole clearance (JLCPCB PTH to track)"
+  (constraint hole_clearance (min 0.28mm))
+  (condition "A.Type == 'Pad' && A.Pad_Type == 'Through-hole' && A.Hole_Size_X > 0.35mm"))
+(rule "Pad hole to hole (JLCPCB)"
+  (constraint hole_to_hole (min 0.45mm))
+  (condition "(A.Type == 'Pad' && A.Hole_Size_X > 0.35mm) || (B.Type == 'Pad' && B.Hole_Size_X > 0.35mm)"))
+"""
+
+
+def _rules(track_space: float) -> pcb.DesignRules:
+    return pcb.DesignRules(
+        min_clearance=track_space,
+        min_track_width=track_space,
+        min_via_diameter=0.45,
+        min_through_hole_diameter=0.2,
+        min_via_annular_width=0.125,
+        min_hole_clearance=0.2,
+        min_hole_to_hole=0.2,
+        min_copper_edge_clearance=0.2,
+        min_silk_clearance=0.15,
+        min_text_height=1.0,
+        min_text_thickness=0.15,
+        solder_mask_min_width=0.1,
+        custom_rules=HOLE_RULES,
+    )
+
+
+# JLCPCB multilayer track/space: 0.15/0.15 mm at 2 oz outer; 0.09/0.09 mm
+# at 1 oz outer, taken as 0.1 for margin.
+ESC_RULES = _rules(0.15)
+FC_RULES = _rules(0.1)
+
+ESC_NET_CLASSES = [
     pcb.NetClass("Default", clearance=0.15, track_width=0.2, via_diameter=0.45, via_drill=0.2),
     # Battery and motor phases: copper pours in the layout; tracks, if any, wide.
     pcb.NetClass("HighCurrent", clearance=0.2, track_width=1.0, via_diameter=0.6, via_drill=0.3,
                  patterns=["+BATT", "/battery/BAT_N", "/battery/ISNS_*", "/esc*/PHASE_*"]),
-    # +3V3 is a plane (In3.Cu): its pins need only short fanouts, often at
-    # 0.5 mm pitch, so it keeps the default width.
     pcb.NetClass("Power", clearance=0.15, track_width=0.4, via_diameter=0.6, via_drill=0.3,
-                 patterns=["+9V", "+5V", "VBUS", "/power/SW_*", "/power/+5V_BUCK",
-                           "/esc*/GVDD", "/esc*/VDD_ESC"]),
+                 patterns=["/esc*/GVDD", "/esc*/VDD_ESC"]),
     pcb.NetClass("Gate", clearance=0.15, track_width=0.3, via_diameter=0.45, via_drill=0.2,
                  patterns=["/esc*/GH_*", "/esc*/GL_*", "/esc*/BST_*"]),
 ]
+FC_NET_CLASSES = [
+    pcb.NetClass("Default", clearance=0.1, track_width=0.1, via_diameter=0.45, via_drill=0.2),
+    # The battery to the bucks: 2 A at most (3.6 A from 5 V at 90 % from a
+    # 9.9 V pack); 0.6 mm of 1 oz outer copper carries 2.2 A at a 10 C rise
+    # (IPC-2221).
+    pcb.NetClass("HighCurrent", clearance=0.2, track_width=0.6, via_diameter=0.6, via_drill=0.3,
+                 patterns=["+BATT"]),
+    # Rails and switch nodes.  +3V3 is a pour (In3.Cu): its pins need only
+    # short fanouts, often at 0.5 mm pitch, so it keeps the default width.
+    pcb.NetClass("Power", clearance=0.1, track_width=0.3, via_diameter=0.6, via_drill=0.3,
+                 patterns=["+9V", "+5V", "VBUS", "/power/SW_*", "/power/+5V_BUCK"]),
+]
+
+# name: (stackup, rules, net classes)
+SETUP = {
+    "fc_h753": (FC_STACKUP, FC_RULES, FC_NET_CLASSES),
+    "esc_4in1": (ESC_STACKUP, ESC_RULES, ESC_NET_CLASSES),
+}
 
 
 def netlist(name: str, directory: Path | None = None) -> Netlist:
@@ -167,11 +226,104 @@ def staging_placements(nets: Netlist, gap: float = 1.0, row_width: float = 140.0
     return placements
 
 
+# -- copper outside the footprints -------------------------------------------------------
+#
+# A board's routing is three parts, all rebuilt from the code and one
+# committed file: whole-board ground planes (zones, filled by KiCad's
+# filler), a via beside every surface pad of a plane net (kigen.routing.
+# fanout, written locked), and the tracks and vias of the autorouter's
+# session ``routes/<name>.ses`` (``route.py`` makes it).  A session holds
+# only what the router added: the locked fanout stays the code's.
+
+ROUTES_DIR = HERE / "routes"
+PLANES = {  # name: [(layer, net)], each over the whole board
+    "fc_h753": [("In1.Cu", "GND"), ("In4.Cu", "GND")],
+}
+FANOUT_NETS = {"fc_h753": ("GND",)}
+# Stubs up to 4 mm and 32 directions: the 0.5 mm-pitch parts' ground pins
+# need room to reach a via spot.
+FANOUT = routing.FanoutRules(max_stub=4.0, directions=32)
+
+
+def route_path(name: str) -> Path:
+    return ROUTES_DIR / f"{name}.ses"
+
+
+def board_pads(nets: Netlist, placements: dict[str, pcb.Placement], layers: list[str]):
+    """The copper pads of every component, as kigen.copper shapes."""
+    from kigen import copper
+
+    _, by_ref = pcb.pad_nets_for(nets)
+    pads = []
+    for c in nets.components:
+        named = {pin: pad.name for pin, pad in by_ref.get(c.ref, {}).items()}
+        pads += copper.footprint_copper(c.ref, pcb.load_footprint(c.footprint, LIBRARIES), placements[c.ref],
+                                        named, layers)
+    return pads
+
+
+def keepouts(nets: Netlist, placements: dict[str, pcb.Placement], layers: list[str]):
+    """The mounting holes' copper keepout rings and the footprints' own
+    keepout areas."""
+    from kigen import copper
+
+    out = [copper.Shape(((x, y),), HOLE_DRILL / 2 + HOLE_KEEPOUT) for x, y in hole_positions()]
+    for c in nets.components:
+        out += copper.footprint_keepouts(pcb.load_footprint(c.footprint, LIBRARIES), placements[c.ref], layers)
+    return out
+
+
+def plane_fanout(name: str, nets: Netlist, placements: dict[str, pcb.Placement], pads=None):
+    """kigen.routing.fanout for the board's plane nets (strict=False: a pad
+    left without a via is the autorouter's)."""
+    stackup, _, classes = SETUP[name]
+    layers = pcb.copper_names(len(stackup.coppers))
+    x0, y0 = ORIGIN
+    outline = routing.Outline(x0, y0, x0 + BOARD_SIZE, y0 + BOARD_SIZE, CORNER_RADIUS)
+    pads = pads if pads is not None else board_pads(nets, placements, layers)
+    return routing.fanout(pads, FANOUT_NETS.get(name, ()), layers, outline,
+                          routing.net_class_clearance(classes), FANOUT,
+                          keepouts=keepouts(nets, placements, layers), strict=False)
+
+
+def copper_items(name: str, nets: Netlist, placements: dict[str, pcb.Placement], net_names: list[str],
+                 routed: bool = True) -> list[pcb.ListNode]:
+    """Zones, the locked fanout and (``routed``) the session's routes, as
+    board nodes with stable uuids."""
+    codes = {net: code for code, net in enumerate(net_names, start=1)}
+    x0, y0 = ORIGIN
+    x1, y1 = x0 + BOARD_SIZE, y0 + BOARD_SIZE
+    items = []
+    for layer, net in PLANES.get(name, []):
+        zone = routing.Zone(net, layer, [(x0, y0), (x1, y0), (x1, y1), (x0, y1)], name=f"{net} plane {layer}")
+        items.append(routing.zone_node(zone, codes[net], pcb._uuid(name, "zone", layer, net)))
+    layers = pcb.copper_names(len(SETUP[name][0].coppers))
+    pads = board_pads(nets, placements, layers)
+    fan = routing.Routes()
+    if FANOUT_NETS.get(name):
+        fan = plane_fanout(name, nets, placements, pads)
+        items += [routing.via_node(v, codes[v.net], pcb._uuid(name, "fanout-via", i), locked=True)
+                  for i, v in enumerate(fan.vias)]
+        items += [routing.track_node(t, codes[t.net], pcb._uuid(name, "fanout-track", i), locked=True)
+                  for i, t in enumerate(fan.tracks)]
+    session = route_path(name)
+    if routed and session.exists():
+        planes: dict[str, set[str]] = {}
+        for layer, net in PLANES.get(name, []):
+            planes.setdefault(net, set()).add(layer)
+        # The router's clean-up can leave pieces that lead nowhere.
+        routes = routing.prune_dangling(routing.read_session(session, layers), pads, fan, planes)
+        items += [routing.via_node(v, codes[v.net], pcb._uuid(name, "via", i)) for i, v in enumerate(routes.vias)]
+        items += [routing.track_node(t, codes[t.net], pcb._uuid(name, "track", i))
+                  for i, t in enumerate(routes.tracks)]
+    return items
+
+
 def build(name: str, directory: Path | None = None,
-          placements: dict[str, pcb.Placement] | None = None) -> pcb.Board:
+          placements: dict[str, pcb.Placement] | None = None, routed: bool = True) -> pcb.Board:
     nets = netlist(name, directory)
     board = pcb.Board(
-        stackup=STACKUP,
+        stackup=SETUP[name][0],
         width=BOARD_SIZE,
         height=BOARD_SIZE,
         corner_radius=CORNER_RADIUS,
@@ -188,27 +340,53 @@ def build(name: str, directory: Path | None = None,
     hole = board_footprints()[HOLE_FOOTPRINT]
     for index, (x, y) in enumerate(hole_positions(), start=1):
         board.footprints.append(pcb.place_board_item(hole, f"KiGen_Board:{HOLE_FOOTPRINT}", f"H{index}", x, y))
+    board.copper = copper_items(name, nets, placements, board.nets, routed)
     return board
 
 
-def write_board(directory: Path, name: str) -> Path:
+def write_board(directory: Path, name: str, routed: bool = True, fill: bool = True) -> Path:
     """Write board ``name`` into its project folder ``directory`` and merge
     its rules and net classes into the project file the schematic writer
-    made."""
+    made.  Zones are filled by KiCad's own filler (``fill``; needs KiCad,
+    see kigen.kicad_cli), its fill copied into KiGen's text."""
     directory = Path(directory)
     path = directory / f"{name}.kicad_pcb"
-    path.write_text(pcb.board_text(build(name, directory)), encoding="utf-8")
+    board = build(name, directory, routed=routed)
+    path.write_text(pcb.board_text(board), encoding="utf-8")
     project_file = directory / f"{name}.kicad_pro"
     existing = json.loads(project_file.read_text(encoding="utf-8")) if project_file.exists() else {}
-    project = pcb.project_settings(RULES, NET_CLASSES, existing)
+    _, rules, classes = SETUP[name]
+    project = pcb.project_settings(rules, classes, existing)
     project_file.write_text(json.dumps(project, indent=2) + "\n", encoding="utf-8")
+    rules_file = directory / f"{name}.kicad_dru"
+    if rules.custom_rules:
+        rules_file.write_text(rules.custom_rules, encoding="utf-8")
+    elif rules_file.exists():
+        rules_file.unlink()
+    # The filler reads the clearances from the project: fill after it is written.
+    zones = [n for n in board.copper if n.items and getattr(n.items[0], "value", None) == "zone"]
+    if zones and fill:
+        _fill(path, board, zones)
     return path
 
 
-if __name__ == "__main__":
-    print(write_library())
-    for board_name, (folder, _) in BOARDS.items():
-        print(write_board(PROJECT_DIR / folder, board_name))
+def _fill(path: Path, board: pcb.Board, zones: list) -> None:
+    import tempfile
+
+    from kigen.kicad_cli import fill_zones, find_kicad_cli
+    from kigen.sexpr import parse
+
+    if find_kicad_cli() is None:
+        print(f"warning: {path.name}: zones left unfilled (no KiCad; set KIGEN_KICAD_CLI)", file=sys.stderr)
+        return
+    with tempfile.TemporaryDirectory() as temp:
+        filled = fill_zones(path, Path(temp) / "filled.kicad_pcb")
+        done = routing.apply_fills(zones, parse(filled.read_text(encoding="utf-8")))
+    path.write_text(pcb.board_text(board), encoding="utf-8")
+    if done < len(zones):
+        print(f"warning: {path.name}: {len(zones) - done} zone(s) have no fill", file=sys.stderr)
+
+
 
 
 # ---------------------------------------------------------------------------
@@ -237,7 +415,7 @@ PLANE_NETS = {"GND", "+BATT"}  # inner planes: say nothing about where a part be
 
 
 def _placer(name: str, nets: Netlist) -> Placer:
-    footprints = {c.ref: Footprint.load(c.ref, c.footprint, LIBRARIES, silk_gap=RULES.min_silk_clearance)
+    footprints = {c.ref: Footprint.load(c.ref, c.footprint, LIBRARIES, silk_gap=SETUP[name][1].min_silk_clearance)
                   for c in nets.components}
     outline = (ORIGIN[0], ORIGIN[1], ORIGIN[0] + BOARD_SIZE, ORIGIN[1] + BOARD_SIZE)
     hole = board_footprints()[HOLE_FOOTPRINT]
@@ -582,3 +760,9 @@ def fc_layout(nets: Netlist) -> Placer:
 
 # Each board's layout: its Placer, whose placements build() uses.
 LAYOUTS = {"esc_4in1": esc_layout, "fc_h753": fc_layout}
+
+
+if __name__ == "__main__":
+    print(write_library())
+    for board_name, (folder, _) in BOARDS.items():
+        print(write_board(PROJECT_DIR / folder, board_name))
