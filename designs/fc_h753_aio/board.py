@@ -834,7 +834,7 @@ def _farads(value: str) -> float:
 
 
 def _place_rest(placer: Placer, nets: Netlist, ground: set[str], fallback, first=(),
-                ignore: set[str] | None = None) -> None:
+                ignore: set[str] | None = None, per_sheet: bool = False) -> None:
     """Everything not yet placed: the remaining multi-pad parts (ICs,
     crystals) by what they connect to, then each decoupling capacitor by
     the pin it is given, smallest value first (the high-frequency ones
@@ -851,8 +851,25 @@ def _place_rest(placer: Placer, nets: Netlist, ground: set[str], fallback, first
         return (b[2] - b[0]) * (b[3] - b[1])
 
     def remaining():
-        return [c.ref for c in nets.components if c.ref not in placer.placements]
+        return [c.ref for c in nets.components if c.ref not in placer.placements and c.ref in todo]
 
+    pins = served_pins(nets, DECOUPLES)
+    for cap, (other, number) in pins.items():
+        if placer.nets(other).get(number) != placer.decoupling(cap, ground):
+            raise ValueError(f"{cap} serves {other}.{number}, which is not on its net")
+    # One sheet at a time (``per_sheet``: a sheet's parts take the room by
+    # its own ICs before the next sheet's), else the whole board per step.
+    sheets = sorted({c.sheet_path for c in nets.components if c.ref not in placer.placements},
+                    key=lambda sheet: (rank.get(sheet, len(rank)), sheet))
+    groups = [{c.ref for c in nets.components if c.sheet_path == sheet} for sheet in sheets] if per_sheet \
+        else [{c.ref for c in nets.components}]
+    for todo in groups:
+        _place_group(placer, by_ref, sheet_of, rank, ground, ignore, fallback, pins, remaining, area)
+    same = lambda a, b: (by_ref[a].footprint, by_ref[a].value) == (by_ref[b].footprint, by_ref[b].value)  # noqa: E731
+    placer.refine(pins, ground, same)
+
+
+def _place_group(placer, by_ref, sheet_of, rank, ground, ignore, fallback, pins, remaining, area) -> None:
     big = sorted((r for r in remaining() if len(placer.footprints[r].pads) > 2),
                  key=lambda r: (rank.get(sheet_of[r], len(rank)), -area(r), pcb._ref_key(r)))
     for ref in big:
@@ -861,19 +878,13 @@ def _place_rest(placer: Placer, nets: Netlist, ground: set[str], fallback, first
     caps = sorted((r for r in remaining() if placer.decoupling(r, ground)),
                   key=lambda r: (_farads(by_ref[r].value), rank.get(sheet_of[r], len(rank)), pcb._ref_key(r)))
     # The pin each serves, from the schematic; the others get one.
-    pins = served_pins(nets, DECOUPLES)
-    for cap, (other, number) in pins.items():
-        if placer.nets(other).get(number) != placer.decoupling(cap, ground):
-            raise ValueError(f"{cap} serves {other}.{number}, which is not on its net")
     pins.update(placer.assign_pins([c for c in caps if c not in pins], ground, sheet_of))
     for cap in caps:
         if cap in pins:
             placer.place_by_pin(cap, pins[cap], placer.decoupling(cap, ground))
-    same = lambda a, b: (by_ref[a].footprint, by_ref[a].value) == (by_ref[b].footprint, by_ref[b].value)  # noqa: E731
 
     for ref in sorted(remaining(), key=lambda r: (rank.get(sheet_of[r], len(rank)), -area(r), pcb._ref_key(r))):
         placer.place_connected(ref, ignore=ignore, fallback=fallback(by_ref[ref]))
-    placer.refine(pins, ground, same)
 
 
 def _value_ref(nets: Netlist, sheet: str, value: str) -> str:
