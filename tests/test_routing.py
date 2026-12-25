@@ -1,0 +1,260 @@
+"""Copper geometry, the Specctra session reader and the plane fanout."""
+
+import math
+
+import pytest
+
+from kigen import copper, pcb, routing
+from kigen.copper import Shape, distance
+from kigen.sexpr import dumps, parse
+
+LAYERS = ["F.Cu", "In1.Cu", "In2.Cu", "B.Cu"]
+
+
+# -- geometry ---------------------------------------------------------------------------
+
+def test_distance_between_rounded_shapes():
+    a = Shape(((0.0, 0.0),), 0.5)               # disc
+    b = Shape(((3.0, 0.0),), 0.5)
+    assert distance(a, b) == pytest.approx(2.0)
+    seg = Shape(((0.0, 2.0), (4.0, 2.0)), 0.25)  # track
+    assert distance(a, seg) == pytest.approx(2.0 - 0.5 - 0.25)
+    square = Shape(((1, 1), (2, 1), (2, 2), (1, 2)))
+    assert distance(Shape(((1.5, 1.5),)), square) == pytest.approx(0.0)   # inside
+    assert distance(Shape(((4.0, 1.5),), 1.0), square) == pytest.approx(1.0)
+    assert distance(Shape(((2.5, 1.5),), 1.0), square) < 0                # overlap
+
+
+def test_crossing_segments_touch():
+    a = Shape(((0, 0), (2, 2)), 0.1)
+    b = Shape(((0, 2), (2, 0)), 0.1)
+    assert distance(a, b) == pytest.approx(-0.2)
+
+
+def _pad(text: str, ref="U1", placement=pcb.Placement("U1", 10, 20, 0, False), nets=None):
+    fp = parse(f'(footprint "T" (layer "F.Cu") {text})')
+    return copper.footprint_copper(ref, fp, placement, nets or {}, LAYERS)
+
+
+def test_pad_shapes_in_footprint_coordinates():
+    rect, = _pad('(pad "1" smd rect (at 1 0) (size 2 1) (layers "F.Cu" "F.Mask"))')
+    assert rect.shape.bounds() == pytest.approx((10, 19.5, 12, 20.5))
+    assert rect.layers == {"F.Cu"} and rect.smd
+    rr, = _pad('(pad "1" smd roundrect (at 0 0) (size 2 1) (layers "F.Cu") (roundrect_rratio 0.25))')
+    assert rr.shape.radius == pytest.approx(0.25) and rr.shape.bounds() == pytest.approx((9, 19.5, 11, 20.5))
+    oval, = _pad('(pad "1" thru_hole oval (at 0 0) (size 1 2) (drill 0.6) (layers "*.Cu" "*.Mask"))')
+    assert oval.shape.points == ((10.0, 19.5), (10.0, 20.5)) and oval.shape.radius == pytest.approx(0.5)
+    assert oval.layers == set(LAYERS) and oval.hole.radius == pytest.approx(0.3)
+
+
+def test_pads_turn_and_flip_with_the_footprint():
+    # Rotated 90: KiCad turns counter-clockwise on screen (y down), so +x goes to -y.
+    p, = _pad('(pad "1" smd rect (at 1 0) (size 0.4 0.2) (layers "F.Cu"))',
+              placement=pcb.Placement("U1", 10, 20, 90, False))
+    assert p.shape.bounds() == pytest.approx((9.9, 18.8, 10.1, 19.2))
+    # On the back: y mirrored, F.Cu becomes B.Cu.
+    p, = _pad('(pad "1" smd rect (at 0 1) (size 0.4 0.2) (layers "F.Cu"))',
+              placement=pcb.Placement("U1", 10, 20, 0, True))
+    assert p.shape.bounds() == pytest.approx((9.8, 18.9, 10.2, 19.1)) and p.layers == {"B.Cu"}
+
+
+def test_copperless_pads_are_left_out():
+    assert _pad('(pad "" smd rect (at 0 0) (size 1 1) (layers "F.Paste"))') == []
+    npth, = _pad('(pad "" np_thru_hole circle (at 0 0) (size 1 1) (drill 1) (layers "*.Cu" "*.Mask"))')
+    assert not npth.layers and not npth.plated and npth.hole.radius == pytest.approx(0.5)
+
+
+# -- Specctra session -------------------------------------------------------------------
+
+SESSION = """(session test.ses
+  (base_design test.dsn)
+  (routes
+    (resolution um 10)
+    (parser (host_cad "KiCad's Pcbnew") (host_version "9.0"))
+    (library_out
+      (padstack "Via[0-3]_450:200_um" (shape (circle F.Cu 4500 0 0)) (attach off)))
+    (network_out
+      (net GND
+        (via "Via[0-3]_450:200_um" 1100000 -1200000))
+      (net "/SIG A"
+        (wire (path F.Cu 2000 1000000 -1000000 1010000 -1000000 1010000 -1015000))
+        (wire (path In2.Cu 1500 1010000 -1015000 1020000 -1015000))))))
+"""
+
+
+def test_session_routes_in_board_millimetres(tmp_path):
+    path = tmp_path / "test.ses"
+    path.write_text(SESSION)
+    routes = routing.read_session(path, LAYERS)
+    assert routes.vias == [routing.Via("GND", (110.0, 120.0), 0.45, 0.2, ("F.Cu", "B.Cu"))]
+    assert routes.tracks == [
+        routing.Track("/SIG A", "F.Cu", 0.2, (100.0, 100.0), (101.0, 100.0)),
+        routing.Track("/SIG A", "F.Cu", 0.2, (101.0, 100.0), (101.0, 101.5)),
+        routing.Track("/SIG A", "In2.Cu", 0.15, (101.0, 101.5), (102.0, 101.5)),
+    ]
+
+
+def _flat(node) -> str:
+    return " ".join(dumps(node).split())
+
+
+def test_board_items_are_kicad_9_syntax():
+    track = routing.track_node(routing.Track("A", "F.Cu", 0.2, (1, 2), (3, 4)), 5, "u1")
+    assert _flat(track) == '(segment (start 1 2) (end 3 4) (width 0.2) (layer "F.Cu") (net 5) (uuid "u1") )'
+    via = routing.via_node(routing.Via("A", (1, 2), 0.45, 0.2), 5, "u2")
+    assert _flat(via) == '(via (at 1 2) (size 0.45) (drill 0.2) (layers "F.Cu" "B.Cu") (net 5) (uuid "u2") )'
+    zone = _flat(routing.zone_node(routing.Zone("GND", "In1.Cu", [(0, 0), (1, 0), (1, 1)]), 3, "u3"))
+    assert zone.startswith('(zone (net 3) (net_name "GND") (layer "In1.Cu")') and "(xy 1 1)" in zone
+
+
+# -- fanout -----------------------------------------------------------------------------
+
+OUTLINE = routing.Outline(0, 0, 20, 20, 1.0)
+
+
+def test_outline_depth_follows_the_rounded_corners():
+    assert OUTLINE.depth((10, 10)) == pytest.approx(10)
+    assert OUTLINE.depth((10, 0.3)) == pytest.approx(0.3)
+    assert OUTLINE.depth((0.5, 0.5)) == pytest.approx(1 - math.hypot(0.5, 0.5))
+    assert OUTLINE.depth((-1, 10)) == pytest.approx(-1)
+
+
+def _two_caps():
+    pads = []
+    for ref, x in (("C1", 8.0), ("C2", 12.0)):
+        fp = parse('(footprint "C" (layer "F.Cu")'
+                   ' (pad "1" smd roundrect (at -0.5 0) (size 0.6 0.6) (layers "F.Cu") (roundrect_rratio 0.25))'
+                   ' (pad "2" smd roundrect (at 0.5 0) (size 0.6 0.6) (layers "F.Cu") (roundrect_rratio 0.25)))')
+        pads += copper.footprint_copper(ref, fp, pcb.Placement(ref, x, 10, 0, False), {"1": "+3V3", "2": "GND"}, LAYERS)
+    return pads
+
+
+def _check_rules(routes, pads, rules, clearance=0.15):
+    others = [(layer, p.shape, p.net) for p in pads for layer in p.layers]
+    for via in routes.vias:
+        v, h = Shape((via.at,), via.diameter / 2), Shape((via.at,), via.drill / 2)
+        assert OUTLINE.depth(via.at) >= rules.edge_clearance + via.diameter / 2 - 1e-9
+        for layer, shape, net in others:
+            if net != via.net:
+                assert distance(v, shape) >= clearance - 1e-9
+                assert distance(h, shape) >= rules.hole_clearance - 1e-9
+            else:
+                assert distance(v, shape) >= rules.pad_gap - 1e-9  # not in a pad
+        for other in routes.vias:
+            if other is not via:
+                assert math.dist(via.at, other.at) - via.drill >= rules.hole_to_hole - 1e-9
+    for track in routes.tracks:
+        t = Shape((track.start, track.end), track.width / 2)
+        for layer, shape, net in others:
+            if layer == track.layer and net != track.net:
+                assert distance(t, shape) >= clearance - 1e-9
+
+
+def test_fanout_gives_each_plane_pad_a_via_within_the_rules():
+    pads = _two_caps()
+    rules = routing.FanoutRules()
+    routes = routing.fanout(pads, ["GND", "+3V3"], LAYERS, OUTLINE, lambda a, b: 0.15, rules)
+    assert len(routes.vias) == 4 and not routes.unplaced
+    # Each pad's stub starts at its centre and ends on a via of its net.
+    ends = {(v.net, v.at) for v in routes.vias}
+    for track in routes.tracks:
+        assert (track.net, track.end) in ends
+    _check_rules(routes, pads, rules)
+
+
+def test_fanout_shares_a_near_via_of_the_same_net():
+    # C2 turned round beside C1: the GND pads 1 mm apart share one via.
+    pads = [p for p in _two_caps() if p.ref == "C1"]
+    fp = parse('(footprint "C" (layer "F.Cu")'
+               ' (pad "1" smd roundrect (at -0.5 0) (size 0.6 0.6) (layers "F.Cu") (roundrect_rratio 0.25))'
+               ' (pad "2" smd roundrect (at 0.5 0) (size 0.6 0.6) (layers "F.Cu") (roundrect_rratio 0.25)))')
+    pads += copper.footprint_copper("C2", fp, pcb.Placement("C2", 10.0, 10, 180, False), {"1": "+3V3", "2": "GND"}, LAYERS)
+    rules = routing.FanoutRules(reuse=1.5)
+    routes = routing.fanout(pads, ["GND"], LAYERS, OUTLINE, lambda a, b: 0.15, rules)
+    assert len(routes.vias) == 1 and len(routes.tracks) == 2
+    _check_rules(routes, pads, rules)
+
+
+def test_fanout_skips_pads_on_a_plated_hole_and_respects_keepouts():
+    fp = parse('(footprint "Q" (layer "F.Cu")'
+               ' (pad "9" smd rect (at 0 0) (size 2 2) (layers "F.Cu"))'
+               ' (pad "9" thru_hole circle (at 0 0) (size 0.6 0.6) (drill 0.3) (layers "*.Cu")))')
+    pads = copper.footprint_copper("Q1", fp, pcb.Placement("Q1", 10, 10, 0, False), {"9": "GND"}, LAYERS)
+    assert routing.fanout(pads, ["GND"], LAYERS, OUTLINE, lambda a, b: 0.15).vias == []
+    caps = _two_caps()
+    # Everything but a narrow window is kept out: no room, so strict raises.
+    block = [Shape(((0, 0), (20, 0), (20, 20), (0, 20)))]
+    with pytest.raises(ValueError, match="no room"):
+        routing.fanout(caps, ["GND"], LAYERS, OUTLINE, lambda a, b: 0.15, keepouts=block)
+    loose = routing.fanout(caps, ["GND"], LAYERS, OUTLINE, lambda a, b: 0.15, keepouts=block, strict=False)
+    assert len(loose.unplaced) == 2 and not loose.vias
+
+
+# -- against KiCad ----------------------------------------------------------------------
+
+_PADS = """
+import json, sys, pcbnew
+board = pcbnew.LoadBoard(sys.argv[1])
+out = []
+for fp in board.GetFootprints():
+    for p in fp.Pads():
+        if p.GetAttribute() == pcbnew.PAD_ATTRIB_NPTH:
+            continue
+        layers = [pcbnew.LayerName(l) for l in p.GetLayerSet().CuStack()]
+        side = pcbnew.F_Cu if p.IsOnLayer(pcbnew.F_Cu) else pcbnew.B_Cu
+        if not layers:
+            continue
+        bb = p.GetEffectiveShape(side).BBox()
+        out.append([fp.GetReference(), p.GetNumber(), layers,
+                    [pcbnew.ToMM(v) for v in (bb.GetLeft(), bb.GetTop(), bb.GetRight(), bb.GetBottom())]])
+json.dump(out, open(sys.argv[2], "w"))
+"""
+
+
+@pytest.mark.parametrize("name", ["fc_h753", "esc_4in1"])
+def test_pad_copper_matches_kicads(tmp_path, name):
+    """Every copper pad of the committed boards, as KiCad places it: the
+    same layers, and a shape whose bounds are KiCad's (custom pads: bounds
+    that cover KiCad's)."""
+    import json
+    import shutil
+    import sys
+    from pathlib import Path
+
+    from kigen.kicad_cli import run_pcbnew
+    from test_writer import _kicad_cli
+
+    cli = _kicad_cli()
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "designs" / "fc_h753_aio"))
+    import board
+
+    shutil.copy(board.board_path(name), tmp_path / "board.kicad_pcb")
+    run_pcbnew(_PADS, tmp_path, ["board.kicad_pcb", "pads.json"], cli)
+    kicad = json.loads((tmp_path / "pads.json").read_text())
+
+    nets = board.netlist(name)
+    layers = pcb.copper_names(len(board.STACKUP.coppers))
+    placements = board.LAYOUTS[name](nets).placements
+    mine: dict[tuple[str, str], list] = {}
+    for c in nets.components:
+        for pad in copper.footprint_copper(c.ref, pcb.load_footprint(c.footprint, board.LIBRARIES),
+                                           placements[c.ref], {}, layers):
+            if pad.layers:
+                mine.setdefault((c.ref, pad.number), []).append(pad)
+    exact = covered = 0
+    for ref, number, kicad_layers, box in kicad:
+        if ref.startswith("H"):
+            continue
+        candidates = mine[(ref, number)]
+        centre = ((box[0] + box[2]) / 2, (box[1] + box[3]) / 2)
+        pad = min(candidates, key=lambda p: math.dist(centre, (
+            (p.shape.bounds()[0] + p.shape.bounds()[2]) / 2, (p.shape.bounds()[1] + p.shape.bounds()[3]) / 2)))
+        assert set(kicad_layers) & set(layers) == pad.layers, (ref, number)
+        b = pad.shape.bounds()
+        grow = [box[0] - b[0], box[1] - b[1], b[2] - box[2], b[3] - box[3]]
+        assert min(grow) > -1e-3, (ref, number, grow)
+        if max(grow) < 1e-3:
+            exact += 1
+        else:
+            covered += 1
+    assert exact > 10 * covered and exact + covered > 400

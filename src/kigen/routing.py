@@ -1,0 +1,421 @@
+"""Copper that is not in a footprint: tracks, vias and zones.
+
+KiGen writes these into a ``.kicad_pcb`` itself.  Routes come from a
+Specctra session (``.ses``), the file an autorouter such as Freerouting
+writes for a board exported as a Specctra design (``.dsn``); KiCad's own
+"Import Specctra Session" reads the same file, and the tests compare the
+two.  Zones (planes and pours) are written unfilled: KiCad's zone filler
+fills them, as pcbnew does on "Fill all zones".
+"""
+
+from __future__ import annotations
+
+import math
+import re
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from .copper import Keepout, Obstacles, PadCopper, Shape, distance
+from .sexpr import Atom, ListNode, parse
+
+__all__ = [
+    "FanoutRules",
+    "Outline",
+    "fanout",
+    "Track",
+    "Via",
+    "Zone",
+    "Routes",
+    "read_session",
+    "track_node",
+    "via_node",
+    "zone_node",
+]
+
+
+@dataclass(frozen=True)
+class Track:
+    net: str
+    layer: str
+    width: float
+    start: tuple[float, float]
+    end: tuple[float, float]
+
+
+@dataclass(frozen=True)
+class Via:
+    net: str
+    at: tuple[float, float]
+    diameter: float
+    drill: float
+    layers: tuple[str, str] = ("F.Cu", "B.Cu")
+
+
+@dataclass
+class Zone:
+    """A copper zone on one layer.  ``polygon`` in board millimetres."""
+
+    net: str
+    layer: str
+    polygon: list[tuple[float, float]]
+    clearance: float = 0.2
+    min_thickness: float = 0.15
+    thermal_gap: float = 0.25
+    thermal_bridge_width: float = 0.3
+    priority: int = 0
+    connect: str = "thermal"  # thermal | solid | none
+    name: str = ""
+
+
+@dataclass
+class Routes:
+    tracks: list[Track] = field(default_factory=list)
+    vias: list[Via] = field(default_factory=list)
+    unplaced: list[PadCopper] = field(default_factory=list)  # fanout: pads with no room
+
+
+# -- Specctra session ------------------------------------------------------------------
+
+_UNITS = {"um": 1e-3, "mm": 1.0, "mil": 0.0254, "inch": 25.4, "cm": 10.0}
+# KiCad names its via padstacks "Via[<first>-<last>]_<diameter>:<drill>_um"
+# (layer indices in the DSN's layer order).
+_VIA_NAME = re.compile(r"Via\[(\d+)-(\d+)\]_(\d+(?:\.\d+)?):(\d+(?:\.\d+)?)_um$")
+
+
+def _value(item) -> str:
+    return item.value if isinstance(item, Atom) else str(item)
+
+
+def _child(node: ListNode, name: str) -> ListNode | None:
+    for item in node.items[1:]:
+        if isinstance(item, ListNode) and item.items and _value(item.items[0]) == name:
+            return item
+    return None
+
+
+def _children(node: ListNode, name: str) -> list[ListNode]:
+    return [item for item in node.items[1:]
+            if isinstance(item, ListNode) and item.items and _value(item.items[0]) == name]
+
+
+def _scale(resolution: ListNode | None) -> float:
+    """Millimetres per session unit: ``(resolution um 10)`` is 0.1 um."""
+    if resolution is None:
+        return 1e-3
+    unit, per = _value(resolution.items[1]), float(_value(resolution.items[2]))
+    return _UNITS[unit] / per
+
+
+def read_session(path: Path, layers: list[str]) -> Routes:
+    """The wires and vias of a Specctra session.  ``layers`` are the board's
+    copper layers in the design's order (F.Cu, In1.Cu, ..., B.Cu); session
+    y grows upwards, KiCad's downwards."""
+    root = parse(Path(path).read_text(encoding="utf-8"))
+    routes_node = _child(root, "routes")
+    if routes_node is None:
+        raise ValueError(f"{path}: no routes")
+    scale = _scale(_child(routes_node, "resolution"))
+
+    def point(x, y) -> tuple[float, float]:
+        return (round(float(_value(x)) * scale, 6), round(-float(_value(y)) * scale, 6))
+
+    routes = Routes()
+    network = _child(routes_node, "network_out")
+    for net in _children(network, "net") if network is not None else []:
+        name = _value(net.items[1])
+        for wire in _children(net, "wire"):
+            for path_node in _children(wire, "path"):
+                layer, width = _value(path_node.items[1]), float(_value(path_node.items[2])) * scale
+                coords = path_node.items[3:]
+                points = [point(coords[i], coords[i + 1]) for i in range(0, len(coords) - 1, 2)]
+                for a, b in zip(points, points[1:]):
+                    if a != b:
+                        routes.tracks.append(Track(name, layer, round(width, 6), a, b))
+        for via in _children(net, "via"):
+            padstack = _value(via.items[1])
+            match = _VIA_NAME.match(padstack)
+            if not match:
+                raise ValueError(f"{path}: via padstack {padstack!r} is not one of KiCad's")
+            first, last, diameter, drill = match.groups()
+            routes.vias.append(Via(name, point(via.items[2], via.items[3]), float(diameter) / 1000,
+                                   float(drill) / 1000, (layers[int(first)], layers[int(last)])))
+    return routes
+
+
+# -- board items ------------------------------------------------------------------------
+
+def _n(value: float) -> Atom:
+    text = f"{value:.6f}".rstrip("0").rstrip(".")
+    return Atom("0" if text in ("", "-0") else text)
+
+
+def _q(text: str) -> Atom:
+    return Atom(text, quoted=True)
+
+
+def _list(*items) -> ListNode:
+    return ListNode([item if isinstance(item, (Atom, ListNode)) else Atom(str(item)) for item in items])
+
+
+def track_node(track: Track, net_code: int, uuid: str, *, locked: bool = False) -> ListNode:
+    """A ``segment``; ``locked`` ones an autorouter keeps as they are."""
+    return _list("segment", _list("start", _n(track.start[0]), _n(track.start[1])),
+                 _list("end", _n(track.end[0]), _n(track.end[1])), _list("width", _n(track.width)),
+                 *([_list("locked", "yes")] if locked else []),
+                 _list("layer", _q(track.layer)), _list("net", net_code), _list("uuid", _q(uuid)))
+
+
+def via_node(via: Via, net_code: int, uuid: str, *, locked: bool = False) -> ListNode:
+    return _list("via", _list("at", _n(via.at[0]), _n(via.at[1])), _list("size", _n(via.diameter)),
+                 _list("drill", _n(via.drill)), _list("layers", _q(via.layers[0]), _q(via.layers[1])),
+                 *([_list("locked", "yes")] if locked else []),
+                 _list("net", net_code), _list("uuid", _q(uuid)))
+
+
+def zone_node(zone: Zone, net_code: int, uuid: str) -> ListNode:
+    connect = _list("connect_pads", _list("clearance", _n(zone.clearance)))
+    if zone.connect != "thermal":
+        connect.items.insert(1, Atom({"solid": "yes", "none": "no"}[zone.connect]))
+    node = _list("zone", _list("net", net_code), _list("net_name", _q(zone.net)), _list("layer", _q(zone.layer)),
+                 _list("uuid", _q(uuid)))
+    if zone.name:
+        node.items.append(_list("name", _q(zone.name)))
+    node.items += [
+        _list("hatch", "edge", "0.5"),
+        *([_list("priority", zone.priority)] if zone.priority else []),
+        connect,
+        _list("min_thickness", _n(zone.min_thickness)),
+        _list("filled_areas_thickness", "no"),
+        _list("fill", "yes", _list("thermal_gap", _n(zone.thermal_gap)),
+              _list("thermal_bridge_width", _n(zone.thermal_bridge_width)), _list("island_removal_mode", 1)),
+        _list("polygon", _list("pts", *(_list("xy", _n(x), _n(y)) for x, y in zone.polygon))),
+    ]
+    return node
+
+
+# -- plane fanout -----------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class Outline:
+    """A rectangular board outline with rounded corners."""
+
+    x0: float
+    y0: float
+    x1: float
+    y1: float
+    corner_radius: float = 0.0
+
+    def depth(self, p: tuple[float, float]) -> float:
+        """How far inside the outline ``p`` is (negative: outside)."""
+        cx, cy = (self.x0 + self.x1) / 2, (self.y0 + self.y1) / 2
+        hx, hy = (self.x1 - self.x0) / 2, (self.y1 - self.y0) / 2
+        r = self.corner_radius
+        qx, qy = abs(p[0] - cx) - (hx - r), abs(p[1] - cy) - (hy - r)
+        outside = math.hypot(max(qx, 0.0), max(qy, 0.0))
+        return -(outside + min(max(qx, qy), 0.0) - r)
+
+
+@dataclass(frozen=True)
+class FanoutRules:
+    via_diameter: float = 0.45
+    via_drill: float = 0.2
+    stub_width: float = 0.25
+    hole_clearance: float = 0.2      # via drill edge to other-net copper
+    hole_to_hole: float = 0.2        # via drill edge to another via's
+    pad_hole_to_hole: float = 0.45   # via drill edge to a pad's drill
+    edge_clearance: float = 0.2      # copper to board edge
+    pad_gap: float = 0.1             # via copper to its own net's pads: no via in a pad
+    max_stub: float = 2.5            # pad centre to via centre
+    reuse: float = 1.2               # join a same-net via this near instead of adding one
+    step: float = 0.05
+    directions: int = 16
+
+
+def fanout(pads: list[PadCopper], plane_nets: Iterable[str], layers: list[str], outline: Outline,
+           clearance: Callable[[str, str], float], rules: FanoutRules = FanoutRules(),
+           keepouts: Iterable[Shape | Keepout] = (), obstacles: Obstacles | None = None, strict: bool = True) -> Routes:
+    """A via by each surface pad of a plane net, joined to it by a short
+    stub, so the pad reaches the plane layers.  ``clearance(a, b)`` is the
+    copper clearance between nets ``a`` and ``b``.  Every via and stub
+    keeps KiCad's clearance, hole and edge rules against all ``pads``,
+    ``keepouts`` (a ``Shape`` keeps all copper out on every layer; a
+    ``Keepout`` what its rules say on its layers) and each other.  A pad with no
+    room within ``rules.max_stub`` raises, or with ``strict=False`` is
+    listed in ``unplaced``."""
+    planes = set(plane_nets)
+    if obstacles is None:
+        obstacles = Obstacles()
+        for pad in pads:
+            for layer in pad.layers:
+                obstacles.add_copper(layer, pad.shape, pad.net, pad)
+            if pad.hole is not None:
+                obstacles.add_hole(pad.hole, pad.net, pad)
+    keepouts = [k if isinstance(k, Keepout) else Keepout(k, frozenset(layers)) for k in keepouts]
+    # Pads already on the planes: plated through-holes, and surface pads
+    # touching a plated hole of the same footprint and net (thermal vias).
+    plated = [pad for pad in pads if pad.hole is not None and pad.plated and pad.layers]
+
+    def on_plane(pad: PadCopper) -> bool:
+        return any(h.ref == pad.ref and h.net == pad.net and distance(h.shape, pad.shape) <= 0 for h in plated)
+
+    todo = [pad for pad in pads if pad.smd and pad.net in planes and not on_plane(pad)]
+    # Fine-pitch pins first, while there is room: smallest pad first.
+    todo.sort(key=lambda pad: (_area(pad.shape), pad.ref, pad.number))
+    routes = Routes()
+    vias: dict[str, list[tuple[float, float]]] = {}
+    via_r, drill_r = rules.via_diameter / 2, rules.via_drill / 2
+    reach = max(rules.hole_to_hole, rules.pad_hole_to_hole, rules.hole_clearance, 0.5) + via_r
+
+    def stub_ok(pad: PadCopper, start, end) -> bool:
+        stub = Shape((start, end), rules.stub_width / 2)
+        layer = next(iter(pad.layers))
+        for shape, net, _ in obstacles.near_copper(layer, stub, reach):
+            if net != pad.net and distance(stub, shape) < clearance(pad.net, net) - 1e-9:
+                return False
+        return not any(k.tracks and layer in k.layers and distance(stub, k.shape) < -1e-9 for k in keepouts)
+
+    def via_ok(pad: PadCopper, p) -> bool:
+        if outline.depth(p) < rules.edge_clearance + via_r - 1e-9:
+            return False
+        copper = Shape((p,), via_r)
+        hole = Shape((p,), drill_r)
+        if any(k.vias and k.layers and distance(copper, k.shape) < -1e-9 for k in keepouts):
+            return False
+        for layer in layers:
+            for shape, net, owner in obstacles.near_copper(layer, copper, reach):
+                if net != pad.net:
+                    if distance(copper, shape) < clearance(pad.net, net) - 1e-9:
+                        return False
+                    if distance(hole, shape) < rules.hole_clearance - 1e-9:
+                        return False
+                elif isinstance(owner, PadCopper) and owner.smd and distance(copper, shape) < rules.pad_gap - 1e-9:
+                    return False
+        for shape, _, owner in obstacles.near_holes(hole, reach):
+            need = rules.pad_hole_to_hole if isinstance(owner, PadCopper) else rules.hole_to_hole
+            if distance(hole, shape) < need - 1e-9:
+                return False
+        return True
+
+    for pad in todo:
+        centre = _centre(pad.shape)
+        # A same-net via in reach: a stub to it is enough.
+        near = sorted((math.dist(centre, v), v) for v in vias.get(pad.net, ()) if math.dist(centre, v) <= rules.reuse)
+        joined = False
+        for _, v in near:
+            if stub_ok(pad, centre, v):
+                track = Track(pad.net, next(iter(pad.layers)), rules.stub_width, centre, v)
+                routes.tracks.append(track)
+                obstacles.add_copper(track.layer, Shape((centre, v), rules.stub_width / 2), pad.net, track)
+                joined = True
+                break
+        if joined:
+            continue
+        best = None
+        for k in range(rules.directions):
+            angle = 2 * math.pi * k / rules.directions
+            u = (math.cos(angle), math.sin(angle))
+            t = rules.step
+            while t <= rules.max_stub + 1e-9:
+                p = (round(centre[0] + u[0] * t, 4), round(centre[1] + u[1] * t, 4))
+                if distance(Shape((p,), via_r), pad.shape) >= rules.pad_gap - 1e-9:
+                    if via_ok(pad, p) and stub_ok(pad, centre, p):
+                        if best is None or t < best[0]:
+                            best = (t, p)
+                        break
+                t += rules.step
+        if best is None:
+            if strict:
+                raise ValueError(f"no room for a {pad.net} via by {pad.ref} pad {pad.number}")
+            routes.unplaced.append(pad)
+            continue
+        _, p = best
+        via = Via(pad.net, p, rules.via_diameter, rules.via_drill, (layers[0], layers[-1]))
+        track = Track(pad.net, next(iter(pad.layers)), rules.stub_width, centre, p)
+        routes.vias.append(via)
+        routes.tracks.append(track)
+        vias.setdefault(pad.net, []).append(p)
+        for layer in layers:
+            obstacles.add_copper(layer, Shape((p,), via_r), pad.net, via)
+        obstacles.add_hole(Shape((p,), drill_r), pad.net, via)
+        obstacles.add_copper(track.layer, Shape((centre, p), rules.stub_width / 2), pad.net, track)
+    return routes
+
+
+def _centre(shape: Shape) -> tuple[float, float]:
+    xs = [p[0] for p in shape.points]
+    ys = [p[1] for p in shape.points]
+    return (round(sum(xs) / len(xs), 6), round(sum(ys) / len(ys), 6))
+
+
+def _area(shape: Shape) -> float:
+    b = shape.bounds()
+    return (b[2] - b[0]) * (b[3] - b[1])
+
+
+# -- the autorouter ---------------------------------------------------------------------
+
+def prepare_design(text: str, *, drop_nets: Iterable[str] = (), edge_inset: float = 0.0,
+                   via_growth: dict[str, float] | None = None) -> str:
+    """Adapt a KiCad Specctra design (DSN text) to KiCad's rules where the
+    format cannot say them: ``drop_nets`` leave the network (nets another
+    step connects), the boundary moves in by ``edge_inset`` mm (the edge
+    clearance beyond the router's own), and each via padstack named in
+    ``via_growth`` grows to that diameter in mm (so the router's via
+    spacing holds KiCad's hole rules; the session's vias are read back at
+    their real size).  Units are the design's own (``(unit um)``)."""
+    unit = re.search(r"\(unit (\w+)\)", text)
+    per_mm = 1.0 / _UNITS[unit.group(1) if unit else "um"]
+    drop = set(drop_nets)
+    if drop:
+        out, lines, i = [], text.split("\n"), 0
+        while i < len(lines):
+            m = re.match(r"\s*\(net (\S+)\s*$", lines[i])
+            if m and m.group(1).strip('"') in drop:
+                depth = lines[i].count("(") - lines[i].count(")")
+                i += 1
+                while depth > 0:
+                    depth += lines[i].count("(") - lines[i].count(")")
+                    i += 1
+                continue
+            out.append(lines[i])
+            i += 1
+        text = "\n".join(out)
+    for name, diameter in (via_growth or {}).items():
+        size = f"{diameter * per_mm:g}"
+        text = re.sub(r'(\(padstack "' + re.escape(name) + r'"[\s\S]*?\(attach off\))',
+                      lambda m: re.sub(r"(\(circle \S+ )[\d.]+", lambda c: c.group(1) + size, m.group(1)), text)
+    if edge_inset:
+        def shrink(m):
+            nums = [float(v) for v in m.group(2).split()]
+            pts = list(zip(nums[0::2], nums[1::2]))
+            xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+            cx, cy = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
+            fx = (max(xs) - cx - edge_inset * per_mm) / (max(xs) - cx)
+            fy = (max(ys) - cy - edge_inset * per_mm) / (max(ys) - cy)
+            return m.group(1) + " ".join(f"{cx + (x - cx) * fx:.0f} {cy + (y - cy) * fy:.0f}" for x, y in pts)
+        text = re.sub(r"(\(boundary\s*\(path pcb 0\s+)([-\d\s.]+)", shrink, text, count=1)
+    return text
+
+
+def run_freerouting(design: Path, session: Path, *, passes: int = 20, jar: str | None = None,
+                    timeout: float = 3600) -> Path:
+    """Route ``design`` with Freerouting (``KIGEN_FREEROUTING``: the path
+    of its jar; 1.9 is the release whose command line honours the pass
+    limit), writing ``session``.  Without a display it runs under
+    ``xvfb-run``.  Returns ``session``."""
+    import os
+    import shutil
+    import subprocess
+
+    jar = jar or os.environ.get("KIGEN_FREEROUTING")
+    if not jar:
+        raise RuntimeError("set KIGEN_FREEROUTING to the Freerouting jar")
+    command = ["java", "-jar", jar, "-de", str(Path(design).resolve()), "-do", str(Path(session).resolve()),
+               "-mp", str(passes)]
+    if not os.environ.get("DISPLAY") and shutil.which("xvfb-run"):
+        command = ["xvfb-run", "-a", "-s", "-screen 0 1280x1024x24", *command]
+    result = subprocess.run(command, capture_output=True, text=True, timeout=timeout, check=False)
+    if not Path(session).exists():
+        raise RuntimeError(f"Freerouting wrote no session:\n{result.stdout[-2000:]}\n{result.stderr[-2000:]}")
+    return Path(session)

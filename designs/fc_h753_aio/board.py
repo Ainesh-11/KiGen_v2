@@ -118,8 +118,10 @@ NET_CLASSES = [
     # Battery and motor phases: copper pours in the layout; tracks, if any, wide.
     pcb.NetClass("HighCurrent", clearance=0.2, track_width=1.0, via_diameter=0.6, via_drill=0.3,
                  patterns=["+BATT", "/battery/BAT_N", "/battery/ISNS_*", "/esc*/PHASE_*"]),
+    # +3V3 is a plane (In3.Cu): its pins need only short fanouts, often at
+    # 0.5 mm pitch, so it keeps the default width.
     pcb.NetClass("Power", clearance=0.15, track_width=0.4, via_diameter=0.6, via_drill=0.3,
-                 patterns=["+9V", "+5V", "+3V3", "+3V3S", "VBUS", "/power/SW_*", "/power/+5V_BUCK",
+                 patterns=["+9V", "+5V", "VBUS", "/power/SW_*", "/power/+5V_BUCK",
                            "/esc*/GVDD", "/esc*/VDD_ESC"]),
     pcb.NetClass("Gate", clearance=0.15, track_width=0.3, via_diameter=0.45, via_drill=0.2,
                  patterns=["/esc*/GH_*", "/esc*/GL_*", "/esc*/BST_*"]),

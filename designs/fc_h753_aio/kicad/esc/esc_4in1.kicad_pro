@@ -148,14 +148,6 @@
       },
       {
         "netclass": "Power",
-        "pattern": "+3V3"
-      },
-      {
-        "netclass": "Power",
-        "pattern": "+3V3S"
-      },
-      {
-        "netclass": "Power",
         "pattern": "VBUS"
       },
       {

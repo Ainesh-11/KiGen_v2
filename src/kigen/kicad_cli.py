@@ -176,3 +176,69 @@ def run_drc_json(board: Path, output: Path | None = None, cli: str | None = None
 
     return report
 
+
+
+# -- KiCad's Python (pcbnew) -----------------------------------------------------------
+#
+# Some jobs have no kicad-cli command: filling zones, exporting a Specctra
+# design.  They run a script in KiCad's own Python, from the same Docker
+# image as kicad-cli, or with ``KIGEN_KICAD_PYTHON`` (a Python that can
+# ``import pcbnew``) beside a native kicad-cli.
+
+_FILL = """
+import sys, pcbnew
+board = pcbnew.LoadBoard(sys.argv[1])
+pcbnew.ZONE_FILLER(board).Fill(board.Zones())
+pcbnew.SaveBoard(sys.argv[2], board)
+"""
+
+_DSN = """
+import sys, pcbnew
+board = pcbnew.LoadBoard(sys.argv[1])
+if not pcbnew.ExportSpecctraDSN(board, sys.argv[2]):
+    sys.exit("export failed")
+"""
+
+
+def run_pcbnew(script: str, workdir: Path, args: list[str], cli: str | None = None) -> subprocess.CompletedProcess:
+    """Run ``script`` with KiCad's Python in ``workdir`` (mounted as the
+    working directory), with ``args``."""
+    cli = cli or find_kicad_cli()
+    if cli is None:
+        raise RuntimeError("KiCad not found (set KIGEN_KICAD_CLI)")
+    (workdir / "kigen_pcbnew.py").write_text(script, encoding="utf-8")
+    if cli.startswith("docker:"):
+        command = ["docker", "run", "--rm", "-u", "root", "-v", f"{workdir.resolve()}:/w", "-w", "/w",
+                   "--entrypoint", "python3", cli.removeprefix("docker:"), "kigen_pcbnew.py", *args]
+    else:
+        python = os.environ.get("KIGEN_KICAD_PYTHON")
+        if not python:
+            raise RuntimeError("set KIGEN_KICAD_PYTHON to a Python that can import pcbnew")
+        command = [python, "kigen_pcbnew.py", *args]
+    result = subprocess.run(command, cwd=workdir, capture_output=True, text=True, check=False)
+    if result.returncode:
+        raise RuntimeError(f"pcbnew script failed:\n{result.stdout}\n{result.stderr}")
+    return result
+
+
+def _in_copy(board: Path, script: str, out_name: str, cli: str | None) -> bytes:
+    board = Path(board).resolve()
+    with tempfile.TemporaryDirectory() as temp:
+        workdir = Path(temp) / "work"
+        shutil.copytree(board.parent, workdir, ignore=shutil.ignore_patterns("*-backups", ".git"))
+        run_pcbnew(script, workdir, [board.name, out_name], cli)
+        return (workdir / out_name).read_bytes()
+
+
+def fill_zones(board: Path, output: Path, cli: str | None = None) -> Path:
+    """KiCad's zone filler on ``board`` (as pcbnew's "Fill All Zones"),
+    the filled board written to ``output``."""
+    Path(output).write_bytes(_in_copy(board, _FILL, "kigen-filled.kicad_pcb", cli))
+    return Path(output)
+
+
+def export_dsn(board: Path, output: Path, cli: str | None = None) -> Path:
+    """The board as a Specctra design (pcbnew's "Export Specctra DSN"), for
+    an autorouter."""
+    Path(output).write_bytes(_in_copy(board, _DSN, "kigen-export.dsn", cli))
+    return Path(output)
