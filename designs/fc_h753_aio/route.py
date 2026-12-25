@@ -70,7 +70,7 @@ def finish_session(name: str, session: Path, rounds: int = 10, log=print) -> lis
     kinds = {c.name: c.kind for c in stackup.coppers}
     pads = board.board_pads(nets, placements, layers)
     fan, pours = board.fixed_copper(name, nets, placements, pads)
-    fan = routing.Routes(fan.tracks + board.zone_tracks(pours), fan.vias)
+    pads = pads + board.zone_pads(pours)
     planes: dict[str, set[str]] = {}
     for layer, net in board.PLANES.get(name, []):
         planes.setdefault(net, set()).add(layer)

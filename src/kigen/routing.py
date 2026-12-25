@@ -735,8 +735,17 @@ def run_freerouting(design: Path, session: Path, *, passes: int = 20, jar: str |
     if not os.environ.get("DISPLAY") and shutil.which("xvfb-run"):
         command = ["xvfb-run", "-a", "-s", "-screen 0 1280x1024x24", *command]
     # Freerouting writes its log folder in the working directory: the design's.
-    result = subprocess.run(command, capture_output=True, text=True, timeout=timeout, check=False,
-                            cwd=Path(design).resolve().parent)
+    # Its own process group, so a timeout ends java too, not only xvfb-run.
+    process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                               cwd=Path(design).resolve().parent, start_new_session=True)
+    try:
+        stdout, stderr = process.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        import signal
+
+        os.killpg(process.pid, signal.SIGKILL)
+        process.communicate()
+        raise
     if not Path(session).exists():
-        raise RuntimeError(f"Freerouting wrote no session:\n{result.stdout[-2000:]}\n{result.stderr[-2000:]}")
+        raise RuntimeError(f"Freerouting wrote no session:\n{stdout[-2000:]}\n{stderr[-2000:]}")
     return Path(session)

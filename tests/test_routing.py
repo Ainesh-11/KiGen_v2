@@ -1,6 +1,7 @@
 """Copper geometry, the Specctra session reader and the plane fanout."""
 
 import math
+import os
 
 import pytest
 
@@ -446,3 +447,22 @@ def test_a_stub_on_one_pad_goes():
     stub = T("N", "F.Cu", 0.1, (0.25, 0.25), (0.32, 0.32))
     kept = routing.prune_dangling(routing.Routes([joined, stub], []), [a, b])
     assert kept.tracks == [joined]
+
+
+def test_run_freerouting_timeout_ends_the_router_too(tmp_path, monkeypatch):
+    """A timeout kills the router's whole process group (xvfb-run's java
+    outlived it before)."""
+    import subprocess
+
+    fake = tmp_path / "bin"
+    fake.mkdir()
+    (fake / "java").write_text("#!/bin/sh\nsleep 317 &\nwait\n")
+    (fake / "java").chmod(0o755)
+    monkeypatch.setenv("PATH", f"{fake}:{os.environ['PATH']}")
+    monkeypatch.setenv("DISPLAY", ":0")
+    design = tmp_path / "d.dsn"
+    design.write_text("(pcb)")
+    with pytest.raises(subprocess.TimeoutExpired):
+        routing.run_freerouting(design, tmp_path / "d.ses", jar="x.jar", timeout=0.5)
+    left = subprocess.run(["pgrep", "-f", "sleep 317"], capture_output=True, text=True).stdout.split()
+    assert left == []

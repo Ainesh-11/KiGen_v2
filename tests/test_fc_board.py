@@ -526,12 +526,13 @@ def test_esc_battery_current_has_vias(esc_copper):
     assert count["/battery/BAT_N"] >= 15
 
 
-def test_zone_tracks_cover_their_pours():
-    """The track standing in for a rectangular pour lies along it, as wide
-    as the pour's short side."""
-    from kigen import routing
+def test_zone_pads_are_their_pours():
+    """A pour stands in as a pad of its outline: two pours of a net that
+    meet only at a corner region still join, as KiCad's fill does."""
+    from kigen import finish, routing
 
-    zone = routing.Zone("N", "F.Cu", [(0.0, 0.0), (4.0, 0.0), (4.0, 1.0), (0.0, 1.0)])
-    (track,) = board.zone_tracks([zone])
-    assert (track.net, track.layer, track.width) == ("N", "F.Cu", 1.0)
-    assert sorted([track.start, track.end]) == [(0.5, 0.5), (3.5, 0.5)]
+    a = routing.Zone("N", "B.Cu", [(0.0, 0.0), (4.0, 0.0), (4.0, 2.6), (0.0, 2.6)])
+    b = routing.Zone("N", "B.Cu", [(-1.5, 0.2), (0.0, 0.2), (0.0, 1.8), (-1.5, 1.8)])
+    pads = board.zone_pads([a, b])
+    assert [p.shape.points for p in pads] == [tuple(a.polygon), tuple(b.polygon)]
+    assert len(finish.clusters(pads, [], [], ["F.Cu", "B.Cu"])["N"]) == 1

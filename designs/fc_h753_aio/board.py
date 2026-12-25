@@ -176,14 +176,20 @@ def _rules(track_space: float) -> pcb.DesignRules:
 ESC_RULES = _rules(0.15)
 FC_RULES = _rules(0.1)
 
+# Track widths are what the routers lay; the current itself is in the
+# pours and planes (power_copper).  What a track carries is a tap: a
+# driver's supply or switch-node pin, a bootstrap capacitor, a sense
+# divider, all at 0.4-0.5 mm pitch pins a wider track cannot reach
+# (0.3 mm on a 0.2 mm pin at 0.4 mm pitch leaves the 0.15 mm clearance).
 ESC_NET_CLASSES = [
     pcb.NetClass("Default", clearance=0.15, track_width=0.2, via_diameter=0.45, via_drill=0.2),
-    # Battery and motor phases: copper pours in the layout; tracks, if any, wide.
-    pcb.NetClass("HighCurrent", clearance=0.2, track_width=1.0, via_diameter=0.6, via_drill=0.3,
+    # Battery and motor phases: copper pours carry the current.
+    pcb.NetClass("HighCurrent", clearance=0.2, track_width=0.3, via_diameter=0.6, via_drill=0.3,
                  patterns=["+BATT", "/battery/BAT_N", "/battery/ISNS_*", "/esc*/PHASE_*"]),
-    pcb.NetClass("Power", clearance=0.15, track_width=0.4, via_diameter=0.6, via_drill=0.3,
+    # Gate-drive and logic supplies (under 1 A peak; 0.3 mm of 2 oz copper).
+    pcb.NetClass("Power", clearance=0.15, track_width=0.3, via_diameter=0.6, via_drill=0.3,
                  patterns=["/esc*/GVDD", "/esc*/VDD_ESC"]),
-    pcb.NetClass("Gate", clearance=0.15, track_width=0.3, via_diameter=0.45, via_drill=0.2,
+    pcb.NetClass("Gate", clearance=0.15, track_width=0.25, via_diameter=0.45, via_drill=0.2,
                  patterns=["/esc*/GH_*", "/esc*/GL_*", "/esc*/BST_*"]),
 ]
 FC_NET_CLASSES = [
@@ -418,22 +424,14 @@ def _poured(pad, zones) -> bool:
     return False
 
 
-def zone_tracks(zones) -> list[routing.Track]:
-    """Each rectangular pour as a track over it: what the routers and the
-    clean-up see of a pour (KiCad's fill joins what lies in it)."""
-    out = []
-    for z in zones:
-        xs = [p[0] for p in z.polygon]
-        ys = [p[1] for p in z.polygon]
-        x0, y0, x1, y1 = min(xs), min(ys), max(xs), max(ys)
-        if x1 - x0 >= y1 - y0:
-            w = y1 - y0
-            a, b = (x0 + w / 2, (y0 + y1) / 2), (max(x0 + w / 2, x1 - w / 2), (y0 + y1) / 2)
-        else:
-            w = x1 - x0
-            a, b = ((x0 + x1) / 2, y0 + w / 2), ((x0 + x1) / 2, max(y0 + w / 2, y1 - w / 2))
-        out.append(routing.Track(z.net, z.layer, round(w, 4), a, b))
-    return out
+def zone_pads(zones):
+    """Each pour as a pad of its exact outline (a convex polygon): what
+    the routers and the clean-up see of a pour, copper of its net that
+    joins what lies in it (KiCad's fill does) and that other nets keep
+    clear of."""
+    from kigen.copper import PadCopper, Shape
+
+    return [PadCopper("~pour", z.name, z.net, frozenset({z.layer}), Shape(tuple(z.polygon), 0.0)) for z in zones]
 
 
 def fixed_copper(name: str, nets: Netlist, placements: dict[str, pcb.Placement], pads=None):
@@ -527,8 +525,7 @@ def copper_items(name: str, nets: Netlist, placements: dict[str, pcb.Placement],
         for layer, net in PLANES.get(name, []):
             planes.setdefault(net, set()).add(layer)
         # The router's clean-up can leave pieces that lead nowhere.
-        fixed = routing.Routes(fan.tracks + zone_tracks(pours), fan.vias)
-        routes = routing.prune_dangling(routing.read_session(session, layers), pads, fixed, planes)
+        routes = routing.prune_dangling(routing.read_session(session, layers), pads + zone_pads(pours), fan, planes)
         items += [routing.via_node(v, codes[v.net], pcb._uuid(name, "via", i)) for i, v in enumerate(routes.vias)]
         items += [routing.track_node(t, codes[t.net], pcb._uuid(name, "track", i))
                   for i, t in enumerate(routes.tracks)]
