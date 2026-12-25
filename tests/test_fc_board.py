@@ -524,3 +524,14 @@ def test_esc_battery_current_has_vias(esc_copper):
     big = [v for v in fixed.vias if v.diameter >= 0.6 - 1e-9]
     count = Counter(v.net for v in big)
     assert count["/battery/BAT_N"] >= 15
+
+
+def test_zone_tracks_cover_their_pours():
+    """The track standing in for a rectangular pour lies along it, as wide
+    as the pour's short side."""
+    from kigen import routing
+
+    zone = routing.Zone("N", "F.Cu", [(0.0, 0.0), (4.0, 0.0), (4.0, 1.0), (0.0, 1.0)])
+    (track,) = board.zone_tracks([zone])
+    assert (track.net, track.layer, track.width) == ("N", "F.Cu", 1.0)
+    assert sorted([track.start, track.end]) == [(0.5, 0.5), (3.5, 0.5)]

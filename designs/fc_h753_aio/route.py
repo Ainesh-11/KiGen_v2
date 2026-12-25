@@ -96,7 +96,8 @@ def finish_session(name: str, session: Path, rounds: int = 10, log=print) -> lis
     return left
 
 
-def route(name: str, passes: int = 40, session: Path | None = None, resume: bool = False) -> Path:
+def route(name: str, passes: int = 40, session: Path | None = None, resume: bool = False,
+          timeout: float = 3600) -> Path:
     """Route ``name``; with ``resume`` the design carries the committed
     session's routes (unlocked) and the router works on what is left."""
     session = Path(session or board.route_path(name))
@@ -111,7 +112,7 @@ def route(name: str, passes: int = 40, session: Path | None = None, resume: bool
                                                    keepouts=hole_keepouts(name),
                                                    open_layers=pour_layers(name)),
                             encoding="utf-8")
-        routed = routing.run_freerouting(prepared, work / f"{name}.ses", passes=passes)
+        routed = routing.run_freerouting(prepared, work / f"{name}.ses", passes=passes, timeout=timeout)
         session.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(routed, session)
     finish_session(name, session)
@@ -126,6 +127,7 @@ if __name__ == "__main__":
     parser.add_argument("--resume", action="store_true", help="start from the committed session's routes")
     parser.add_argument("--finish", action="store_true", help="only the finishing router, on the session")
     parser.add_argument("--rounds", type=int, default=10, help="finishing router's rip-up rounds")
+    parser.add_argument("--timeout", type=float, default=3600, help="Freerouting's time limit, seconds")
     args = parser.parse_args()
     if args.finish:
         session = Path(args.session or board.route_path(args.name))
@@ -133,4 +135,4 @@ if __name__ == "__main__":
             shutil.copy(board.route_path(args.name), session)
         print("still apart:", finish_session(args.name, session, args.rounds))
     else:
-        print(route(args.name, args.passes, args.session, args.resume))
+        print(route(args.name, args.passes, args.session, args.resume, args.timeout))

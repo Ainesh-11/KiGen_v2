@@ -432,7 +432,7 @@ def zone_tracks(zones) -> list[routing.Track]:
         else:
             w = x1 - x0
             a, b = ((x0 + x1) / 2, y0 + w / 2), ((x0 + x1) / 2, max(y0 + w / 2, y1 - w / 2))
-        out.append(routing.Track(z.net, z.layer, a, b, round(w, 4)))
+        out.append(routing.Track(z.net, z.layer, round(w, 4), a, b))
     return out
 
 
