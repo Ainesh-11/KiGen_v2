@@ -1,0 +1,103 @@
+"""The finishing router: KiCad's connectivity, the maze search, rip-up,
+and the session it writes."""
+
+from __future__ import annotations
+
+from kigen import copper, finish, routing
+from kigen.copper import Shape, distance
+
+T, V = routing.Track, routing.Via
+LAYERS = ["F.Cu", "In1.Cu", "B.Cu"]
+
+
+def _pad(ref, net, centre, half=0.3, layers=("F.Cu",)):
+    x, y = centre
+    box = ((x - half, y - half), (x + half, y - half), (x + half, y + half), (x - half, y + half))
+    return copper.PadCopper(ref, "1", net, frozenset(layers), Shape(box, 0.0))
+
+
+def _pieces(pads, routes, planes=None):
+    return {net: len(p) for net, p in finish.clusters(pads, routes.tracks, routes.vias, LAYERS, planes).items()}
+
+
+def test_clusters_follow_kicads_rules():
+    a, b, c = _pad("R1", "N", (0, 0)), _pad("R2", "N", (4, 0)), _pad("R3", "N", (8, 0), layers=("B.Cu",))
+    track = T("N", "F.Cu", 0.2, (0.35, 0), (3.65, 0))       # its round ends overlap both pads
+    assert _pieces([a, b, c], routing.Routes([track], [])) == {"N": 2}
+    # A track that ends on the middle of another track joins nothing.
+    d = _pad("R4", "N", (2.0, 2.0))
+    stub = T("N", "F.Cu", 0.2, (2.0, 0), (2.0, 1.65))
+    assert _pieces([a, b, c, d], routing.Routes([track, stub], [])) == {"N": 3}
+    # Through a via to the bottom pad: one piece.
+    via = V("N", (6.0, 0), 0.45, 0.2)
+    more = [T("N", "F.Cu", 0.2, (4.35, 0), (6.0, 0)), T("N", "B.Cu", 0.2, (6.0, 0), (7.65, 0))]
+    assert _pieces([a, b, c], routing.Routes([track] + more, [via])) == {"N": 1}
+    # A plane joins the vias and through pads on it; a track on it does not count.
+    g1, g2 = _pad("C1", "GND", (0, 3)), _pad("C2", "GND", (6, 3))
+    vias = [V("GND", (0.0, 3.0), 0.45, 0.2), V("GND", (6.0, 3.0), 0.45, 0.2)]
+    assert _pieces([g1, g2], routing.Routes([], vias), {"GND": {"In1.Cu"}}) == {"GND": 1}
+    assert _pieces([g1, g2], routing.Routes([], vias)) == {"GND": 2}
+
+
+def _check_clearance(pads, routes, clearance):
+    """Every new track keeps ``clearance`` from other nets' copper."""
+    for t in routes.tracks:
+        line = Shape((t.start, t.end), t.width / 2)
+        for p in pads:
+            if p.net != t.net and t.layer in p.layers:
+                assert distance(line, p.shape) >= clearance - 1e-6
+        for u in routes.tracks:
+            if u.net != t.net and u.layer == t.layer:
+                assert distance(line, Shape((u.start, u.end), u.width / 2)) >= clearance - 1e-6
+
+
+OUTLINE = routing.Outline(-2.0, -3.0, 10.0, 3.0)
+RULES = finish.FinishRules(grid=0.05, rounds=3, via=routing.FanoutRules(via_diameter=0.45, via_drill=0.2))
+
+
+def test_finish_routes_round_a_wall():
+    """Two pads with another net's wall between them on the top layer:
+    the route goes round it or under it, keeping the clearance."""
+    a, b = _pad("R1", "N", (0, 0)), _pad("R2", "N", (6, 0))
+    wall = T("X", "F.Cu", 0.2, (3.0, -2.5), (3.0, 2.5))
+    x1, x2 = _pad("R3", "X", (3.0, -2.6), 0.1), _pad("R4", "X", (3.0, 2.6), 0.1)
+    pads = [a, b, x1, x2]
+    done, left = finish.finish(pads, routing.Routes([], []), LAYERS, ["F.Cu", "B.Cu"], OUTLINE,
+                               lambda n, m: 0.1, lambda n: 0.1, rules=RULES, fixed=routing.Routes([wall], []))
+    assert left == []
+    assert _pieces(pads, routing.Routes([wall] + done.tracks, done.vias)) == {"N": 1, "X": 1}
+    _check_clearance(pads, routing.Routes([wall] + done.tracks, done.vias), 0.1)
+
+
+def test_finish_rips_up_an_autorouted_track_in_the_way():
+    """Only rippable copper blocks the way: a channel of fixed copper,
+    closed across, on both layers, by autorouted tracks of net Y.  The
+    finisher rips one out to join N, and Y stays (or is made) whole."""
+    walls = [T("W", layer, 0.2, (-1.5, y), (7.5, y)) for layer in ("F.Cu", "B.Cu") for y in (-1.1, 1.1)]
+    wpads = [_pad(f"W{i}", "W", (-1.6, y), 0.1, ("F.Cu", "B.Cu")) for i, y in enumerate((-1.1, 1.1))]
+    a, b = _pad("R1", "N", (0, 0), 0.2), _pad("R2", "N", (6, 0), 0.2)
+    y1, y2 = _pad("R3", "Y", (3.0, -0.7), 0.1, ("F.Cu", "B.Cu")), _pad("R4", "Y", (3.0, 0.7), 0.1, ("F.Cu", "B.Cu"))
+    cross = [T("Y", layer, 0.1, (3.0, -0.65), (3.0, 0.65)) for layer in ("F.Cu", "B.Cu")]
+    pads = [a, b, y1, y2] + wpads
+    done, left = finish.finish(pads, routing.Routes(cross, []), LAYERS, ["F.Cu", "B.Cu"], OUTLINE,
+                               lambda n, m: 0.1, lambda n: 0.1, rules=RULES, fixed=routing.Routes(walls, []))
+    assert left == []
+    assert sum(t in done.tracks for t in cross) <= 1
+    everything = routing.Routes(walls + done.tracks, done.vias)
+    assert _pieces(pads, everything) == {"N": 1, "Y": 1, "W": 1}
+    _check_clearance(pads, everything, 0.1)
+
+
+def test_session_text_reads_back():
+    routes = routing.Routes([T("/a b", "F.Cu", 0.1, (1.0, 2.0), (3.0, 2.5))], [V("/a b", (3.0, 2.5), 0.45, 0.2)])
+    base = "(session x\n  (routes\n    (resolution um 10)\n    (network_out\n    )\n  )\n)\n"
+    text = finish.append_to_session(base, routes, LAYERS)
+    import pathlib, tempfile
+    with tempfile.TemporaryDirectory() as d:
+        path = pathlib.Path(d) / "s.ses"
+        path.write_text(text)
+        back = routing.read_session(path, LAYERS)
+        assert back.tracks == routes.tracks and back.vias == routes.vias
+        path.write_text(finish.replace_routes(text, routing.Routes([], back.vias), LAYERS))
+        again = routing.read_session(path, LAYERS)
+        assert again.tracks == [] and again.vias == routes.vias

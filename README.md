@@ -478,7 +478,11 @@ src/kigen/
   writer.py          schematic writer: libraries, placement, nets, sheets, verification
   symbol_gen.py      library symbols from pin tables
   footprint_gen.py   footprints from land pattern tables, a DRC check board
-  kicad_cli.py       runs kicad-cli (native or docker): netlists, ERC and DRC reports
+  kicad_cli.py       runs kicad-cli (native or docker): netlists, ERC and DRC reports; pcbnew scripts (zone fill, Specctra export)
+  pcb.py placement.py   board writer, placer
+  copper.py          pad, via and track copper as exact shapes
+  routing.py         tracks, vias and zones; plane fanout, via stitching; Specctra design and session; Freerouting runner
+  fab.py             Gerbers, drill, BOM and placement files from kicad-cli
   cli.py             kigen-nets, kigen-erc
 tools/               fixture builder and generator, demo validator, inspector, test-library extractor
 tests/               unit tests plus golden tests against KiCad (fixtures/symbols and fixtures/footprints: excerpts of KiCad's libraries)

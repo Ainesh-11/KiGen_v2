@@ -35,6 +35,8 @@ __all__ = [
     "apply_fills",
     "prepare_design",
     "hole_keepouts",
+    "StitchRules",
+    "stitch",
     "prune_dangling",
     "run_freerouting",
 ]
@@ -194,7 +196,8 @@ def zone_node(zone: Zone, net_code: int, uuid: str) -> ListNode:
         _list("min_thickness", _n(zone.min_thickness)),
         _list("filled_areas_thickness", "no"),
         _list("fill", "yes", _list("thermal_gap", _n(zone.thermal_gap)),
-              _list("thermal_bridge_width", _n(zone.thermal_bridge_width)), _list("island_removal_mode", 1)),
+              # 0: KiCad removes every island not connected to the zone's net.
+              _list("thermal_bridge_width", _n(zone.thermal_bridge_width)), _list("island_removal_mode", 0)),
         _list("polygon", _list("pts", *(_list("xy", _n(x), _n(y)) for x, y in zone.polygon))),
     ]
     return node
@@ -276,13 +279,17 @@ class FanoutRules:
     reuse: float = 1.2               # join a same-net via this near instead of adding one
     step: float = 0.05
     directions: int = 16
+    # A via in the pad, where the pad holds it whole (the board house
+    # fills and caps it: JLCPCB's default on 6-layer boards).
+    via_in_pad: bool = False
 
 
 def fanout(pads: list[PadCopper], plane_nets: Iterable[str], layers: list[str], outline: Outline,
            clearance: Callable[[str, str], float], rules: FanoutRules = FanoutRules(),
            keepouts: Iterable[Shape | Keepout] = (), obstacles: Obstacles | None = None, strict: bool = True) -> Routes:
     """A via by each surface pad of a plane net, joined to it by a short
-    stub, so the pad reaches the plane layers.  ``clearance(a, b)`` is the
+    stub (or, with ``rules.via_in_pad``, in the pad where it fits), so the
+    pad reaches the plane layers.  ``clearance(a, b)`` is the
     copper clearance between nets ``a`` and ``b``.  Every via and stub
     keeps KiCad's clearance, hole and edge rules against all ``pads``,
     ``keepouts`` (a ``Shape`` keeps all copper out on every layer; a
@@ -291,12 +298,7 @@ def fanout(pads: list[PadCopper], plane_nets: Iterable[str], layers: list[str], 
     listed in ``unplaced``."""
     planes = set(plane_nets)
     if obstacles is None:
-        obstacles = Obstacles()
-        for pad in pads:
-            for layer in pad.layers:
-                obstacles.add_copper(layer, pad.shape, pad.net, pad)
-            if pad.hole is not None:
-                obstacles.add_hole(pad.hole, pad.net, pad)
+        obstacles = _pad_obstacles(pads)
     keepouts = [k if isinstance(k, Keepout) else Keepout(k, frozenset(layers)) for k in keepouts]
     # Pads already on the planes: plated through-holes, and surface pads
     # touching a plated hole of the same footprint and net (thermal vias).
@@ -321,30 +323,22 @@ def fanout(pads: list[PadCopper], plane_nets: Iterable[str], layers: list[str], 
                 return False
         return not any(k.tracks and layer in k.layers and distance(stub, k.shape) < -1e-9 for k in keepouts)
 
+    check = _via_check(obstacles, layers, outline, clearance, rules, keepouts)
+
     def via_ok(pad: PadCopper, p) -> bool:
-        if outline.depth(p) < rules.edge_clearance + via_r - 1e-9:
-            return False
-        copper = Shape((p,), via_r)
-        hole = Shape((p,), drill_r)
-        if any(k.vias and k.layers and distance(copper, k.shape) < -1e-9 for k in keepouts):
-            return False
-        for layer in layers:
-            for shape, net, owner in obstacles.near_copper(layer, copper, reach):
-                if net != pad.net:
-                    if distance(copper, shape) < clearance(pad.net, net) - 1e-9:
-                        return False
-                    if distance(hole, shape) < rules.hole_clearance - 1e-9:
-                        return False
-                elif isinstance(owner, PadCopper) and owner.smd and distance(copper, shape) < rules.pad_gap - 1e-9:
-                    return False
-        for shape, _, owner in obstacles.near_holes(hole, reach):
-            need = rules.pad_hole_to_hole if isinstance(owner, PadCopper) else rules.hole_to_hole
-            if distance(hole, shape) < need - 1e-9:
-                return False
-        return True
+        return check(pad.net, p, same_net_pad_gap=rules.pad_gap)
 
     for pad in todo:
         centre = _centre(pad.shape)
+        if rules.via_in_pad and _inset(centre, pad.shape) >= via_r - 1e-9 and check(pad.net, centre):
+            p = (round(centre[0], 4), round(centre[1], 4))
+            via = Via(pad.net, p, rules.via_diameter, rules.via_drill, (layers[0], layers[-1]))
+            routes.vias.append(via)
+            vias.setdefault(pad.net, []).append(p)
+            for layer in layers:
+                obstacles.add_copper(layer, Shape((p,), via_r), pad.net, via)
+            obstacles.add_hole(Shape((p,), drill_r), pad.net, via)
+            continue
         # A same-net via in reach: a stub to it is enough.
         near = sorted((math.dist(centre, v), v) for v in vias.get(pad.net, ()) if math.dist(centre, v) <= rules.reuse)
         joined = False
@@ -385,6 +379,120 @@ def fanout(pads: list[PadCopper], plane_nets: Iterable[str], layers: list[str], 
             obstacles.add_copper(layer, Shape((p,), via_r), pad.net, via)
         obstacles.add_hole(Shape((p,), drill_r), pad.net, via)
         obstacles.add_copper(track.layer, Shape((centre, p), rules.stub_width / 2), pad.net, track)
+    return routes
+
+
+def _via_check(obstacles: Obstacles, layers: list[str], outline: Outline, clearance, rules, keepouts):
+    """``ok(net, p)``: a via of ``net`` at ``p`` (``rules.via_diameter`` /
+    ``via_drill``) keeps the edge clearance, the keepouts, other nets'
+    copper on every layer (clearance, and hole clearance from its drill)
+    and the hole-to-hole spacing (``pad_hole_to_hole`` from a pad's hole).
+    With ``same_net_pad_gap`` it also keeps that far from the net's own
+    surface pads (a via beside a pad, not in it)."""
+    via_r, drill_r = rules.via_diameter / 2, rules.via_drill / 2
+    reach = max(rules.hole_to_hole, rules.pad_hole_to_hole, rules.hole_clearance, 0.5) + via_r
+
+    def ok(net_name: str, p, same_net_pad_gap: float | None = None) -> bool:
+        if outline.depth(p) < rules.edge_clearance + via_r - 1e-9:
+            return False
+        copper = Shape((p,), via_r)
+        hole = Shape((p,), drill_r)
+        if any(k.vias and k.layers and distance(copper, k.shape) < -1e-9 for k in keepouts):
+            return False
+        for layer in layers:
+            for shape, net, owner in obstacles.near_copper(layer, copper, reach):
+                if net != net_name:
+                    if distance(copper, shape) < clearance(net_name, net) - 1e-9:
+                        return False
+                    if distance(hole, shape) < rules.hole_clearance - 1e-9:
+                        return False
+                elif same_net_pad_gap is not None and isinstance(owner, PadCopper) and owner.smd \
+                        and distance(copper, shape) < same_net_pad_gap - 1e-9:
+                    return False
+        for shape, _, owner in obstacles.near_holes(hole, reach):
+            need = rules.pad_hole_to_hole if isinstance(owner, PadCopper) else rules.hole_to_hole
+            if distance(hole, shape) < need - 1e-9:
+                return False
+        return True
+
+    return ok
+
+
+def _pad_obstacles(pads: Iterable[PadCopper]) -> Obstacles:
+    obstacles = Obstacles()
+    for pad in pads:
+        for layer in pad.layers:
+            obstacles.add_copper(layer, pad.shape, pad.net, pad)
+        if pad.hole is not None:
+            obstacles.add_hole(pad.hole, pad.net, pad)
+    return obstacles
+
+
+def _inset(p: tuple[float, float], area: Shape) -> float:
+    """How far ``p`` is inside ``area`` (negative: outside).  ``area``
+    is convex."""
+    from .copper import _inside, _point_segment
+
+    pts = area.points
+    if len(pts) >= 3:
+        edges = min(_point_segment(p, pts[i], pts[(i + 1) % len(pts)]) for i in range(len(pts)))
+        return (edges if _inside(p, pts) else -edges) + area.radius
+    if len(pts) == 2:
+        return area.radius - _point_segment(p, pts[0], pts[1])
+    return area.radius - math.dist(p, pts[0])
+
+
+@dataclass(frozen=True)
+class StitchRules:
+    """Vias that carry current between layers (JLCPCB fills and caps a
+    via in a pad on 6-layer boards by default)."""
+
+    via_diameter: float = 0.6
+    via_drill: float = 0.3
+    pitch: float = 0.95                # centre to centre
+    hole_clearance: float = 0.2
+    hole_to_hole: float = 0.2
+    pad_hole_to_hole: float = 0.45
+    edge_clearance: float = 0.2
+
+
+def stitch(areas: Iterable[tuple[str, Shape]], pads: list[PadCopper], layers: list[str], outline: Outline,
+           clearance: Callable[[str, str], float], rules: StitchRules = StitchRules(),
+           keepouts: Iterable[Shape | Keepout] = (), fixed: Routes | None = None) -> Routes:
+    """Through vias on a ``rules.pitch`` grid inside each (net, area): a
+    pad or a pour outline of that net (convex), each via wholly inside its
+    area and keeping KiCad's clearance, hole and edge rules against every
+    other net's pads on every layer, the ``fixed`` copper (a fanout), the
+    keepouts and the vias placed before it.  Zones are not obstacles:
+    their fill keeps its clearance from the vias."""
+    obstacles = _pad_obstacles(pads)
+    for track in (fixed.tracks if fixed else ()):
+        obstacles.add_copper(track.layer, Shape((track.start, track.end), track.width / 2), track.net, track)
+    for via in (fixed.vias if fixed else ()):
+        for layer in layers:
+            obstacles.add_copper(layer, Shape((via.at,), via.diameter / 2), via.net, via)
+        obstacles.add_hole(Shape((via.at,), via.drill / 2), via.net, via)
+    keepouts = [k if isinstance(k, Keepout) else Keepout(k, frozenset(layers)) for k in keepouts]
+    check = _via_check(obstacles, layers, outline, clearance, rules, keepouts)
+    via_r, drill_r = rules.via_diameter / 2, rules.via_drill / 2
+    routes = Routes()
+    for net, area in areas:
+        x0, y0, x1, y1 = area.bounds()
+        nx = max(0, int((x1 - x0 - 2 * via_r) / rules.pitch + 1e-9))
+        ny = max(0, int((y1 - y0 - 2 * via_r) / rules.pitch + 1e-9))
+        # Centre the grid in the area's bounds.
+        gx = (x0 + x1) / 2 - nx * rules.pitch / 2
+        gy = (y0 + y1) / 2 - ny * rules.pitch / 2
+        for i in range(nx + 1):
+            for j in range(ny + 1):
+                p = (round(gx + i * rules.pitch, 4), round(gy + j * rules.pitch, 4))
+                if _inset(p, area) < via_r - 1e-9 or not check(net, p):
+                    continue
+                via = Via(net, p, rules.via_diameter, rules.via_drill, (layers[0], layers[-1]))
+                routes.vias.append(via)
+                for layer in layers:
+                    obstacles.add_copper(layer, Shape((p,), via_r), net, via)
+                obstacles.add_hole(Shape((p,), drill_r), net, via)
     return routes
 
 
@@ -429,7 +537,8 @@ def prune_dangling(routes: Routes, pads: Iterable[PadCopper], fixed: Routes | No
     """``routes`` without the track pieces that lead nowhere (an end that
     touches no copper of its net, as KiCad sees it: a pad or via its round
     end overlaps, the end of another track), as an autorouter's clean-up
-    can leave.
+    can leave, and the vias met on fewer than two layers (KiCad's dangling
+    via).
     ``fixed`` copper (a locked fanout) and the pads count as connections,
     and so does a net's plane on that layer (``plane_layers``: net to
     layers).  Repeats until every end is connected."""
@@ -458,17 +567,38 @@ def prune_dangling(routes: Routes, pads: Iterable[PadCopper], fixed: Routes | No
                 return True
         return False
 
+    own_vias = list(routes.vias)
+
+    def via_layers(via: Via, everything: list[Track]) -> set[str]:
+        """The layers on which something of its net meets ``via``."""
+        out = set()
+        out |= {layer for layer in planes.get(via.net, ())}
+        for t in everything:
+            if t.net == via.net and min(math.dist(via.at, t.start), math.dist(via.at, t.end)) \
+                    <= via.diameter / 2 + t.width / 2 + 1e-6:
+                out.add(t.layer)
+        point = Shape((via.at,), 0.0)
+        for p in pads:
+            if p.net == via.net and (distance(point, p.shape) <= 1e-6 or p.hole is not None and
+                                     distance(Shape((via.at,), via.diameter / 2), p.shape) <= 1e-6):
+                out |= set(p.layers)
+        return out
+
     while True:
+        vias = list(fixed.vias) + own_vias
         everything = tracks + list(fixed.tracks)
         keep = [t for t in tracks if touches(t, t.start, everything) and touches(t, t.end, everything)]
-        if len(keep) == len(tracks):
-            return Routes(keep, list(routes.vias), list(routes.unplaced))
-        tracks = keep
+        # KiCad: a via must be met on two layers or more.
+        keep_vias = [v for v in own_vias if len(via_layers(v, everything)) >= 2]
+        if len(keep) == len(tracks) and len(keep_vias) == len(own_vias):
+            return Routes(keep, keep_vias, list(routes.unplaced))
+        tracks, own_vias = keep, keep_vias
 
 
 def prepare_design(text: str, *, drop_nets: Iterable[str] = (), edge_inset: float = 0.0,
                    via_growth: dict[str, float] | None = None,
-                   keepouts: Iterable[tuple[str, list[tuple[float, float]]]] = ()) -> str:
+                   keepouts: Iterable[tuple[str, list[tuple[float, float]]]] = (),
+                   open_layers: Iterable[str] = ()) -> str:
     """Adapt a KiCad Specctra design (DSN text) to KiCad's rules where the
     format cannot say them: ``drop_nets`` leave the network (nets another
     step connects), the boundary moves in by ``edge_inset`` mm (the edge
@@ -476,8 +606,10 @@ def prepare_design(text: str, *, drop_nets: Iterable[str] = (), edge_inset: floa
     ``via_growth`` grows to that diameter in mm (so the router's via
     spacing holds KiCad's hole rules; the session's vias are read back at
     their real size).  ``keepouts`` are (layer, polygon in board mm) areas
-    the router keeps all copper out of.  Units are the design's own
-    (``(unit um)``; KiCad writes y upwards)."""
+    the router keeps all copper out of.  ``open_layers`` lose their planes
+    (zones KiCad exports as solid copper): signal layers whose pour fills
+    round the routes, so the router may use them.  Units are the design's
+    own (``(unit um)``; KiCad writes y upwards)."""
     unit = re.search(r"\(unit (\w+)\)", text)
     per_mm = 1.0 / _UNITS[unit.group(1) if unit else "um"]
     drop = set(drop_nets)
@@ -495,6 +627,20 @@ def prepare_design(text: str, *, drop_nets: Iterable[str] = (), edge_inset: floa
             out.append(lines[i])
             i += 1
         text = "\n".join(out)
+    for layer in open_layers:
+        while True:
+            m = re.search(r"\(plane \S+ \(polygon " + re.escape(layer) + r" ", text)
+            if not m:
+                break
+            depth, i = 0, m.start()
+            while True:
+                depth += {"(": 1, ")": -1}.get(text[i], 0)
+                i += 1
+                if depth == 0:
+                    break
+            end = text.index("\n", i) + 1 if text[i:].startswith("\n") or text[i:i + 1].isspace() else i
+            start = text.rindex("\n", 0, m.start()) + 1
+            text = text[:start] + text[end:] if not text[start:m.start()].strip() else text[:m.start()] + text[i:]
     for name, diameter in (via_growth or {}).items():
         size = f"{diameter * per_mm:g}"
         text = re.sub(r'(\(padstack "' + re.escape(name) + r'"[\s\S]*?\(attach off\))',

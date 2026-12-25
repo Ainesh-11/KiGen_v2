@@ -303,6 +303,16 @@ class Obstacles:
         for key in self._keys(shape.bounds()):
             self.holes.setdefault(key, []).append((shape, net, owner))
 
+    def remove(self, owner: object) -> None:
+        """Take out everything ``owner`` added."""
+        for grid in self.copper.values():
+            for key, items in grid.items():
+                if any(o is owner for _, _, o in items):
+                    grid[key] = [item for item in items if item[2] is not owner]
+        for key, items in self.holes.items():
+            if any(o is owner for _, _, o in items):
+                self.holes[key] = [item for item in items if item[2] is not owner]
+
     def near_copper(self, layer: str, shape: Shape, reach: float):
         box = shape.bounds()
         box = (box[0] - reach, box[1] - reach, box[2] + reach, box[3] + reach)

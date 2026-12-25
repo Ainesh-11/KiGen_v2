@@ -660,12 +660,18 @@ OPEN_ITEMS = [
     "BMP390 and PG-TSDSON-8 FL footprints: set mask expansion and check paste against the fab's rules; the "
     "footprints leave mask expansion to the board setting (Bosch gives none, Infineon draws the mask without a "
     "dimension).",
-    "PCB stackup: dielectric thicknesses in board.py (0.20/0.24/0.28/0.24/0.20 mm, 1.6 mm total with six "
-    "2 oz layers) are nominal; JLCPCB fixes the build-up per order. Take their 6-layer 2 oz stackup before "
-    "any impedance-controlled routing (USB D+/D- 90 Ohm differential).",
+    "PCB stackups: dielectric thicknesses in board.py are nominal (ESC 0.20/0.24/0.28/0.24/0.20 mm with six "
+    "2 oz layers, FC 0.20/0.40/0.24/0.40/0.20 mm with 1 oz outer and 0.5 oz inner); JLCPCB fixes the build-up "
+    "per order. Take their 6-layer stackups before ordering. USB D+/D- (90 Ohm differential) are autorouted "
+    "at the default width, not impedance-matched: full-speed USB (12 Mbit/s) tolerates it over these lengths.",
     "FC board placement is area-bound (about 73 % of each side under courtyards). The MCU's capacitors are "
     "within 4.2 mm of their pins (RC and CAN moved to the right edge to make room), but the bucks' output "
     "capacitors (4 x 22 uF 1210 per rail) do not fit by their inductors: one per rail is 1-8 mm from the "
-    "inductor's output, the rest up to 25 mm, joined by the rail's plane. Before routing, decide whether "
-    "fewer or smaller output capacitors (LMR33630 datasheet, output capacitor selection) would do",
+    "inductor's output, the rest up to 25 mm, joined by the rail's routing. Decide whether fewer or smaller "
+    "output capacitors (LMR33630 datasheet, output capacitor selection) would do.",
+    "ESC power stage copper: the motor pads (top) cover both MOSFETs of each phase (bottom), so only phase vias "
+    "fit under them: about 3.9 x 2.2 mm of overlap per phase, room for some 8-10 vias of 0.3 mm (about 2 A "
+    "each) against 45 A. Each low-side MOSFET's gate pin also sits between its source pins and the free gap "
+    "between motor pads, where the ground vias would go. Turn the MOSFETs or move the motor pads off them "
+    "before the ESC board's copper is made.",
 ]

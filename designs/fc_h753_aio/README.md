@@ -243,7 +243,8 @@ HDZero units differ.
 
 Written by `board.py` with `kigen.pcb` from the committed schematics, as
 part of `python designs/fc_h753_aio/schematic.py`. Both boards share the
-outline, holes, stackup and rules below. The nets, the
+outline and holes; stackup, rules and net classes are per board
+(`board.SETUP`). The nets, the
 footprints and each footprint's link to its symbol come from the
 schematic through KiGen's connectivity, which a test compares with
 kicad-cli's own netlist export.
@@ -252,9 +253,10 @@ kicad-cli's own netlist export.
 |---|---|---|
 | Outline | 36 x 36 mm, 2.5 mm corner radius | decided |
 | Mounting | four 4.0 mm non-plated holes on the 30.5 mm pattern for M3 grommets, 0.5 mm copper keepout (`KiGen_Board.pretty`) | decided |
-| Stackup | 6 layers, 2 oz on all, 1.6 mm nominal: F.Cu, In1 GND, In2 signals, In3 power, In4 GND, B.Cu | decided; build-up to confirm with JLCPCB |
-| Rules | 0.15/0.15 mm track/space, 0.2/0.45 mm vias, 0.28 mm hole to copper, 0.5 mm hole to hole, 0.3 mm copper to edge, 0.15 mm silk clearance | JLCPCB capabilities page, multilayer at 2 oz |
-| Net classes | HighCurrent (battery, shunt, motor phases), Power (rails, switch nodes, gate supply), Gate (gate and bootstrap), Default | `board.py` |
+| Stackup, ESC | 6 layers, 2 oz on all, 1.6 mm nominal: F.Cu, In1 GND, In2 signals, In3 battery, In4 GND, B.Cu | decided; build-up to confirm with JLCPCB |
+| Stackup, FC | 6 layers, 1 oz outer and 0.5 oz inner, 1.6 mm: F.Cu, In1 solid GND plane, In2 and In3 signals, In4 GND pour round its routes (a fifth routing layer), B.Cu | decided (2 oz left it too dense to route; it draws 3.6 A at most) |
+| Rules | track/space 0.15/0.15 mm (ESC, 2 oz) and 0.1/0.1 mm (FC, 1 oz; JLCPCB allows 0.09), 0.2/0.45 mm vias, via hole 0.2 mm to copper and to other via holes, component holes (over 0.35 mm) 0.28 mm to copper and 0.45 mm to other holes (custom rules, `.kicad_dru`), 0.2 mm copper to edge, 0.15 mm silk clearance | JLCPCB capabilities page, multilayer |
+| Net classes | ESC: HighCurrent (battery, shunt, motor phases), Power (gate supply), Gate (gate and bootstrap), Default. FC: HighCurrent (battery, 0.6 mm: 2 A at most), Power (rails, switch nodes), Default | `board.py` |
 
 KiCad 9's own footprint files the design uses are copied into
 `footprints/kicad9/` from the `kicad/kicad:9.0` image, so the board is
@@ -308,6 +310,44 @@ their pins.
 Limits, also in `parts.OPEN_ITEMS`: the FC board is about 73 % covered by
 courtyards on each side. Every MCU capacitor is within 4.2 mm of its pin,
 but the bucks' twelve 22 uF output capacitors do not all fit by their
-inductors: one per rail is 1-8 mm from it, the rest up to 25 mm, on the
-rail's plane. Routing comes next.
+inductors: one per rail is 1-8 mm from it, the rest up to 25 mm.
+
+### Copper
+
+Rebuilt by `board.py` from the code and one committed file per board:
+
+1. Planes: whole-board zones (FC: GND on In1, solid, and on In4, a
+   signal layer where the zone fills round the routes), filled by KiCad's
+   own zone filler (pcbnew, from the same image as kicad-cli). Its fill
+   is copied into KiGen's text, so the committed board is KiGen's file
+   with KiCad's fill.
+2. Plane fanout (`kigen.routing.fanout`, written locked): a via in every
+   GND pad that holds one whole (JLCPCB fills and caps vias in pads on
+   6-layer boards by default), otherwise a via beside the pad on a short
+   stub. Each via keeps the clearance, hole and edge rules on every layer.
+3. Routes: the tracks and vias of `routes/<name>.ses`, the Specctra
+   session an autorouter wrote, without the dead-end pieces a router's
+   clean-up leaves (judged by KiCad's rule for a connected track end).
+
+`route.py <name>` makes the session. It writes the board with steps 1
+and 2, lets KiCad export it as a Specctra design, and adapts what the
+format cannot carry: vias grown for the router so it keeps the hole
+rules, keepouts round plane-net component holes, the outline moved in for
+the edge rule, and the pour layers' zones taken out (KiCad exports them
+as solid copper) so the router can use those layers. Then it runs Freerouting 1.9 as a separate program
+(`KIGEN_FREEROUTING`: the jar; it is GPL and not part of KiGen).
+`--resume` starts from the committed session. The tests then check the
+board with KiCad's DRC: no violation, and nothing unconnected once
+routed.
+
+### Fabrication
+
+`fab.py` writes JLCPCB's files for each routed board into `fab/<name>/`,
+all exported by KiCad (`kigen.fab`): a Gerber and drill archive (every
+layer, Protel names, drill map), the BOM grouped by value, footprint and
+part fields (Comment, Designator, Footprint, Manufacturer Part, LCSC Part
+#), and the placement list (Designator, Mid X, Mid Y, Layer, Rotation) of
+the parts the BOM holds. The LCSC column is left for JLCPCB's matching
+or a later pick. Rotations are KiCad's, so check them in JLCPCB's
+preview before ordering.
 

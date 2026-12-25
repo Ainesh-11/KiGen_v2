@@ -175,6 +175,25 @@ def test_fanout_shares_a_near_via_of_the_same_net():
     _check_rules(routes, pads, rules)
 
 
+def test_fanout_puts_a_via_in_a_pad_that_holds_it():
+    """With via_in_pad, a 1210 pad (2.7 x 1.15 mm) takes its via at its
+    centre with no stub; a 0201 pad (0.4 mm), too small to hold a 0.45 mm
+    via whole, still gets one beside it."""
+    big = parse('(footprint "C" (layer "F.Cu")'
+                ' (pad "1" smd roundrect (at -1.5 0) (size 1.15 2.7) (layers "F.Cu") (roundrect_rratio 0.2))'
+                ' (pad "2" smd roundrect (at 1.5 0) (size 1.15 2.7) (layers "F.Cu") (roundrect_rratio 0.2)))')
+    small = parse('(footprint "R" (layer "F.Cu")'
+                  ' (pad "1" smd roundrect (at -0.32 0) (size 0.4 0.4) (layers "F.Cu") (roundrect_rratio 0.25))'
+                  ' (pad "2" smd roundrect (at 0.32 0) (size 0.4 0.4) (layers "F.Cu") (roundrect_rratio 0.25)))')
+    pads = copper.footprint_copper("C1", big, pcb.Placement("C1", 10, 10, 0, False), {"1": "VIN", "2": "GND"}, LAYERS)
+    pads += copper.footprint_copper("R1", small, pcb.Placement("R1", 10, 14, 0, False), {"1": "X", "2": "GND"}, LAYERS)
+    rules = routing.FanoutRules(via_in_pad=True, reuse=0.0)
+    routes = routing.fanout(pads, ["GND"], LAYERS, OUTLINE, lambda a, b: 0.15, rules)
+    at = {v.at for v in routes.vias}
+    assert (11.5, 10.0) in at and len(routes.vias) == 2
+    assert [t.start for t in routes.tracks] == [(10.32, 14.0)]
+
+
 def test_fanout_skips_pads_on_a_plated_hole_and_respects_keepouts():
     fp = parse('(footprint "Q" (layer "F.Cu")'
                ' (pad "9" smd rect (at 0 0) (size 2 2) (layers "F.Cu"))'
@@ -217,6 +236,10 @@ DESIGN = """(pcb x.dsn
     (boundary
       (path pcb 0  0 0  10000 0  10000 -10000  0 -10000  0 0)
     )
+    (plane GND (polygon In1.Cu 0  0 0  10000 0  10000 -10000  0 -10000))
+    (plane GND (polygon In4.Cu 0  0 0  10000 0
+            10000 -10000  0 -10000))
+    (via "Via[0-5]_450:200_um")
   )
   (library
     (padstack "Via[0-5]_450:200_um"
@@ -239,10 +262,13 @@ DESIGN = """(pcb x.dsn
 
 def test_design_preparation():
     out = routing.prepare_design(DESIGN, drop_nets=["B"], edge_inset=0.1,
-                                 via_growth={"Via[0-5]_450:200_um": 0.5})
+                                 via_growth={"Via[0-5]_450:200_um": 0.5}, open_layers=["In4.Cu"],
+                                 keepouts=[("F.Cu", [(1, 1), (2, 1), (2, 2)])])
     assert "(net A" in out and "(net B" not in out and "U1-2" not in out
     assert out.count("(circle F.Cu 500 0 0)") == 1 and "450 0 0" not in out
     assert "(path pcb 0  100 -100 9900 -100 9900 -9900 100 -9900 100 -100)" in out
+    assert "polygon In1.Cu" in out and "In4.Cu" not in out
+    assert '(keepout "" (polygon F.Cu 0  1000 -1000  2000 -1000  2000 -2000))' in out
     parse(out)
 
 
@@ -283,6 +309,28 @@ def test_hole_keepouts_ring_plane_holes_only():
     for point in [(10, 9.42), (10, 11.58), (9.42, 10.5), (10.58, 10.5)]:
         assert distance(Shape((point,), 0.0), polygon) <= 1e-9
     assert distance(Shape(((10, 9.35),), 0.0), polygon) > 0
+
+
+def test_stitch_fills_an_area_with_vias_that_keep_the_rules():
+    """Vias on the pitch grid inside a 3 x 2 mm pad, none near the other
+    net's pad beside it or on the far layer, none over the board edge."""
+    big = copper.PadCopper("Q1", "5", "P", frozenset({"B.Cu"}),
+                           Shape(((3.5, 4.0), (6.5, 4.0), (6.5, 6.0), (3.5, 6.0)), 0.0), None, False)
+    other = _square_pad("R1", "1", "N", (7.0, 5.0), 0.3, ("B.Cu",))
+    top = _square_pad("J1", "1", "M", (4.0, 5.0), 0.4, ("F.Cu",))
+    outline = routing.Outline(0, 0, 20, 20, 0)
+    rules = routing.StitchRules(via_diameter=0.6, via_drill=0.3, pitch=0.95)
+    gap = lambda a, b: 0.15
+    routes = routing.stitch([("P", big.shape)], [big, other, top], ["F.Cu", "B.Cu"], outline, gap, rules)
+    assert len(routes.vias) >= 4
+    for v in routes.vias:
+        via = Shape((v.at,), 0.3)
+        assert routing._inset(v.at, big.shape) >= 0.3 - 1e-9
+        assert distance(via, other.shape) >= 0.15 - 1e-9 and distance(via, top.shape) >= 0.15 - 1e-9
+    for a, b in zip(routes.vias, routes.vias[1:]):
+        assert math.dist(a.at, b.at) >= 0.95 - 1e-9
+    # Only the pad itself counts: nothing outside it.
+    assert all(3.8 <= v.at[0] <= 6.2 for v in routes.vias)
 
 
 # -- against KiCad ----------------------------------------------------------------------

@@ -108,7 +108,7 @@ FC_STACKUP = pcb.Stackup(  # 1 oz outer, 0.5 oz inner (JLCPCB's default): 3.6 A 
         pcb.CopperLayer("In1.Cu", thickness=0.0175, kind="power"),  # ground plane
         pcb.CopperLayer("In2.Cu", thickness=0.0175),                # signals
         pcb.CopperLayer("In3.Cu", thickness=0.0175),                # signals, +3V3 pour
-        pcb.CopperLayer("In4.Cu", thickness=0.0175, kind="power"),  # ground plane
+        pcb.CopperLayer("In4.Cu", thickness=0.0175),  # ground pour round the routes (fifth routing layer)
         pcb.CopperLayer("B.Cu", thickness=0.035),
     ],
     dielectrics=[
@@ -240,9 +240,10 @@ PLANES = {  # name: [(layer, net)], each over the whole board
     "fc_h753": [("In1.Cu", "GND"), ("In4.Cu", "GND")],
 }
 FANOUT_NETS = {"fc_h753": ("GND",)}
-# Stubs up to 4 mm and 32 directions: the 0.5 mm-pitch parts' ground pins
-# need room to reach a via spot.
-FANOUT = routing.FanoutRules(max_stub=4.0, directions=32)
+# A via in each pad that holds one whole (JLCPCB fills and caps vias in
+# pads on 6-layer boards by default); else a via beside it, stubs up to
+# 4 mm in 32 directions: the 0.5 mm-pitch parts' ground pins need room.
+FANOUT = routing.FanoutRules(max_stub=4.0, directions=32, via_in_pad=True)
 
 
 def route_path(name: str) -> Path:
