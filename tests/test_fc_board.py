@@ -72,7 +72,7 @@ def test_every_component_is_on_the_board_once(committed):
 
 def test_mounting_holes_are_on_the_30_5_mm_pattern(committed):
     refs = _refs(committed[1])
-    centre = (board.ORIGIN[0] + 18, board.ORIGIN[1] + 18)
+    centre = board.CENTRE
     for name in ("H1", "H2", "H3", "H4"):
         at = pcb._child(refs[name], "at")
         x, y = float(at.items[1].value), float(at.items[2].value)
@@ -82,10 +82,18 @@ def test_mounting_holes_are_on_the_30_5_mm_pattern(committed):
         assert "board_only" in [a.value for a in pcb._child(refs[name], "attr").items[1:]]
 
 
-def test_hole_clears_the_board_edge():
-    inset = (board.BOARD_SIZE - board.HOLE_PITCH) / 2
+@pytest.mark.parametrize("name", ["fc_h753", "esc_4in1"])
+def test_hole_clears_the_board_edge(name):
+    inset = (board.board_size(name) - board.HOLE_PITCH) / 2
     assert inset - board.HOLE_DRILL / 2 >= 0.7
     assert board.CORNER_RADIUS <= inset, "the hole must see straight edges, not the corner arc"
+
+
+def test_boards_share_the_centre_the_esc_is_40mm():
+    assert board.board_size("fc_h753") == 36.0 and board.board_size("esc_4in1") == 40.0
+    for name in board.SIZES:
+        x0, y0, x1, y1 = board.outline_box(name)
+        assert ((x0 + x1) / 2, (y0 + y1) / 2) == board.CENTRE
 
 
 def test_stackups_are_six_layers_at_1_6mm():
@@ -268,7 +276,8 @@ def test_committed_boards_have_the_layouts_placements(layouts):
 def test_esc_channels_sit_at_their_motor_corners(layouts):
     """PX4 quad X: motor 1 front right, 2 rear left, 3 front left, 4 rear
     right; each channel's motor pads on the top at that side's edge, phase
-    A towards the front, its six MOSFETs on the bottom by the pads."""
+    A towards the front; each phase's MOSFETs stacked inboard of its pad,
+    off it (the low side on top, the high side below), at the pad's y."""
     placer = layouts["esc_4in1"]
     x0, y0, x1, y1 = placer.outline
     for index, (edge, end) in board.MOTOR_CORNERS.items():
@@ -281,13 +290,21 @@ def test_esc_channels_sit_at_their_motor_corners(layouts):
         assert (p.y < (y0 + y1) / 2) == (end == "front")
         a, c = _pad(placer, pads, "1"), _pad(placer, pads, "3")
         assert a[1] < c[1]                                   # phase A at the front
-        for fet in _by_value(placer, sheet, "BSZ018N04LS6"):
-            q = placer.placements[fet]
-            assert q.back
-            assert abs(q.x - p.x) < 10 and abs(q.y - p.y) < 7, fet
+        roles = board._fet_roles(placer.netlist, sheet)
+        for number, phase in (("1", "A"), ("2", "B"), ("3", "C")):
+            low, high = roles[(phase, "L")], roles[(phase, "H")]
+            ql, qh = placer.placements[low], placer.placements[high]
+            assert not ql.back and qh.back, (low, high)
+            assert ql.y == qh.y == _pad(placer, pads, number)[1], (low, high)
+            for fet in (low, high):                       # flush against the pads, off them
+                b = placer.box_of(fet)
+                assert abs(b[2] - box[0] if edge == "right" else b[0] - box[2]) < 1e-3, fet
 
 
-def test_esc_high_sides_turn_their_drains_inboard(layouts):
+def test_esc_mosfets_turn_the_phase_to_the_motor_pad(layouts):
+    """High sides: drain (+BATT) inboard, source (the phase) to the edge,
+    under the pad.  Low sides: drain (the phase) to the pad, source (GND)
+    inboard.  The supply terminals face the via strip."""
     placer = layouts["esc_4in1"]
     cx = (placer.outline[0] + placer.outline[2]) / 2
     for index in board.MOTOR_CORNERS:
@@ -296,8 +313,24 @@ def test_esc_high_sides_turn_their_drains_inboard(layouts):
             drain = [_pad(placer, fet, n) for n in ("5", "6", "7", "8")]
             source = [_pad(placer, fet, n) for n in ("1", "2", "3")]
             dx = sum(x for x, _ in drain) / 4 - sum(x for x, _ in source) / 3
-            towards = 1 if placer.placements[fet].x < cx else -1
-            assert dx * towards > 0, fet
+            inboard = 1 if placer.placements[fet].x < cx else -1
+            assert dx * inboard * (1 if side == "H" else -1) > 0, fet
+
+
+def test_esc_keeps_the_motor_pads_area_for_phase_vias(layouts):
+    """Nothing on the bottom under a motor pad: that area is the phase's
+    via field."""
+    placer = layouts["esc_4in1"]
+    motors = [r for r in placer.placements if placer.netlist and any(
+        c.ref == r and c.value == "MOTOR" for c in placer.netlist.components)]
+    assert len(motors) == 4
+    for motor in motors:
+        m = placer.box_of(motor)
+        for ref, p in placer.placements.items():
+            if p.back:
+                b = placer.box_of(ref)
+                assert b[2] <= m[0] + 1e-6 or b[0] >= m[2] - 1e-6 or b[3] <= m[1] + 1e-6 or b[1] >= m[3] - 1e-6, \
+                    (ref, motor)
 
 
 def test_esc_bridge_capacitors_sit_by_their_high_sides(layouts):
@@ -307,12 +340,12 @@ def test_esc_bridge_capacitors_sit_by_their_high_sides(layouts):
     costs = []
     for cap, pin in served.items():
         if pin[0] in fets:
-            assert placer.placements[cap].back, cap           # with the MOSFETs
             costs.append(placer.pin_cost(cap, pin, "+BATT"))
     assert len(costs) == 4 * 3 * 2
     costs.sort()
-    # Regression bounds for the greedy placement on this board.
-    assert costs[len(costs) // 2] < 4.0 and costs[-1] < 12, costs
+    # Regression bounds for the greedy placement on this board (24 bulk
+    # 1210s for 12 half-bridges: not all fit within 4 mm).
+    assert costs[len(costs) // 2] < 5.5 and costs[-1] < 11, costs
 
 
 def _stack_pads(placer, ref):
@@ -398,7 +431,7 @@ def test_fc_imus_sit_near_the_board_centre(layouts):
 # FC: 17 over 5 mm, nearly all the bucks' output capacitors, which the
 # floorplan leaves no room by (parts.OPEN_ITEMS); the bound catches anything
 # worse.
-@pytest.mark.parametrize("name, median, over_5", [("fc_h753", 3.0, 17), ("esc_4in1", 3.0, 9)])
+@pytest.mark.parametrize("name, median, over_5", [("fc_h753", 3.0, 17), ("esc_4in1", 4.0, 15)])
 def test_decoupling_capacitors_sit_by_their_pins(layouts, name, median, over_5):
     """Every capacitor the schematic links to a pin is placed by it.
     Regression bounds for the greedy placement: the median pad-to-pin

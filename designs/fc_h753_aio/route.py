@@ -83,8 +83,7 @@ def finish_session(name: str, session: Path, rounds: int = 10, log=print) -> lis
                 return net_class.track_width
         return classes[0].track_width
 
-    x0, y0 = board.ORIGIN
-    outline = routing.Outline(x0, y0, x0 + board.BOARD_SIZE, y0 + board.BOARD_SIZE, board.CORNER_RADIUS)
+    outline = routing.Outline(*board.outline_box(name), board.CORNER_RADIUS)
     keep = board.keepouts(nets, placements, layers) + [
         routing.Keepout(Shape(tuple(polygon), 0.0), frozenset({layer})) for layer, polygon in hole_keepouts(name)]
     rules = finish.FinishRules(rounds=rounds, via=board.FANOUT)

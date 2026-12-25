@@ -157,7 +157,8 @@ class Placer:
     outline: Box                                   # board edge (xmin, ymin, xmax, ymax)
     footprints: dict[str, Footprint]
     netlist: Netlist | None = None
-    keepouts: list[tuple[Box, str]] = field(default_factory=list)  # (box, side "F"/"B"/"both")
+    # (box, side "F"/"B"/"both"[, refs the keep-out does not apply to])
+    keepouts: list[tuple] = field(default_factory=list)
     margin: float = 0.0                            # courtyard to edge
     grid: float = 0.1
     via_cost: float = 1.0                          # mm of wire a change of side is worth
@@ -254,7 +255,9 @@ class Placer:
                 for other, other_pad in self._copper.get(key, ()):
                     if other != ref and _overlap(grown, other_pad):
                         return f"its copper meets {other}'s on {copper_side}.Cu"
-        for keepout, keep_side in self.keepouts:
+        for keepout, keep_side, *exempt in self.keepouts:
+            if exempt and ref in exempt[0]:
+                continue
             if keep_side in (side, "both") and _overlap(box, keepout):
                 return "in a keep-out"
         return None

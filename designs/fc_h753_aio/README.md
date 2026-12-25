@@ -8,7 +8,7 @@
 | Motor current | 45 A continuous per motor, 4 motors |
 | Flight firmware | PX4 |
 | ESC | 4 separate ESC MCUs running AM32, commanded by DShot |
-| Board | Two-board stack, FC over a 4-in-1 ESC, both 36 x 36 mm on the 30.5 x 30.5 mm pattern (the parts need about 3,770 mm2; one board offers about 2,400 mm2 on both sides). Bulk capacitor on leads off the PCB |
+| Board | Two-board stack, FC (36 x 36 mm) over a 4-in-1 ESC (40 x 40 mm), sharing the centre and the 30.5 x 30.5 mm pattern (the parts need about 3,770 mm2; a 36 mm board offers about 2,400 mm2 on both sides). The ESC grew to 40 mm so each motor pad's area stays free for phase vias. Bulk capacitor on leads off the PCB |
 | Sensors | ICM-42688-P + BMI088 (redundant IMUs), barometer |
 | Interfaces | 1 CAN port (DroneCAN), digital VTX port, microSD (PX4 needs it) |
 
@@ -251,7 +251,8 @@ kicad-cli's own netlist export.
 
 | Item | Value | Source |
 |---|---|---|
-| Outline | 36 x 36 mm, 2.5 mm corner radius | decided |
+| Outline | FC 36 x 36 mm, ESC 40 x 40 mm, same centre, 2.5 mm corner radius | decided |
+| ESC power stage | Each phase's MOSFETs stacked inboard of its motor pad: low side on top, drain to the pad on F.Cu; high side below, source to the edge, its phase copper running out under the pad (the pad's area a via field); GND and +BATT vias in a strip inboard | decided |
 | Mounting | four 4.0 mm non-plated holes on the 30.5 mm pattern for M3 grommets, 0.5 mm copper keepout (`KiGen_Board.pretty`) | decided |
 | Stackup, ESC | 6 layers, 2 oz on all, 1.6 mm nominal: F.Cu, In1 GND, In2 signals, In3 battery, In4 GND, B.Cu | decided; build-up to confirm with JLCPCB |
 | Stackup, FC | 6 layers, 1 oz outer and 0.5 oz inner, 1.6 mm: F.Cu, In1 solid GND plane, In2 and In3 signals, In4 GND pour round its routes (a fifth routing layer), B.Cu | decided (2 oz left it too dense to route; it draws 3.6 A at most) |

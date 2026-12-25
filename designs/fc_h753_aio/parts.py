@@ -669,13 +669,7 @@ OPEN_ITEMS = [
     "capacitors (4 x 22 uF 1210 per rail) do not fit by their inductors: one per rail is 1-8 mm from the "
     "inductor's output, the rest up to 25 mm, joined by the rail's routing. Decide whether fewer or smaller "
     "output capacitors (LMR33630 datasheet, output capacitor selection) would do.",
-    "ESC power stage copper: the motor pads (top) cover both MOSFETs of each phase (bottom), so only phase vias "
-    "fit under them: about 3.9 x 2.2 mm of overlap per phase, room for some 8-10 vias of 0.3 mm (about 2 A "
-    "each) against 45 A. Each low-side MOSFET's gate pin also sits between its source pins and the free gap "
-    "between motor pads, where the ground vias would go. Turn the MOSFETs or move the motor pads off them "
-    "before the ESC board's copper is made. board.ESC_STACKED holds the fix (each phase's MOSFETs stacked on both "
-    "sides inboard of its pad, the pad's area a via field), but the ESC's parts then need more room than 36 x 36 "
-    "gives; it places on 40 x 40 (same 30.5 mm holes). Waiting on the owner: 40 x 40 ESC, or 36 x 36 as is. "
-    "With that rework, turn on the placer's escape room for the ESC "
-    "(board.ESCAPE) so its QFN MCUs and gate drivers get the same room for escape routing as the FC's sensors.",
+    "ESC power stage copper (placement done: board.ESC_STACKED on the 40 x 40 ESC, escape room on): make the "
+    "planes (GND In1/In4, +BATT In3), the phase pours (F.Cu pad to low-side drain, B.Cu high-side source out "
+    "under the pad) with the via field under each motor pad, the GND/+BATT via strips, stitching, then route.",
 ]

@@ -55,13 +55,32 @@ LIBRARIES = {path.stem: path for path in sorted((FOOTPRINT_DIR / "kicad9").glob(
 LIBRARIES["KiGen_FC"] = FOOTPRINT_DIR / "KiGen_FC.pretty"
 LIBRARIES["KiGen_Board"] = FOOTPRINT_DIR / "KiGen_Board.pretty"
 
-# Outline and mounting.
-BOARD_SIZE = 36.0
+# Outline and mounting.  Both boards share the centre (the 30.5 mm holes
+# and the stack parts line up); the ESC is bigger: its power stage keeps
+# each motor pad's area for phase vias (ESC_STACKED), which 36 x 36 could
+# not hold with everything else.
+CENTRE = (118.0, 118.0)
+SIZES = {"fc_h753": 36.0, "esc_4in1": 40.0}
 HOLE_PITCH = 30.5
 HOLE_DRILL = 4.0      # M3 grommet
 HOLE_KEEPOUT = 0.5    # copper-free ring beyond the hole edge
 CORNER_RADIUS = 2.5   # <= the hole's inset, so the holes see straight edges
-ORIGIN = (100.0, 100.0)
+
+
+def board_size(name: str) -> float:
+    return SIZES[name]
+
+
+def origin(name: str) -> tuple[float, float]:
+    """The board's top-left corner."""
+    return (CENTRE[0] - SIZES[name] / 2, CENTRE[1] - SIZES[name] / 2)
+
+
+def outline_box(name: str) -> tuple[float, float, float, float]:
+    x0, y0 = origin(name)
+    return (x0, y0, x0 + SIZES[name], y0 + SIZES[name])
+
+
 HOLE_FOOTPRINT = "MountingHole_4.0mm_M3_Grommet"
 
 
@@ -196,18 +215,19 @@ def netlist(name: str, directory: Path | None = None) -> Netlist:
 
 
 def hole_positions() -> list[tuple[float, float]]:
-    cx, cy = ORIGIN[0] + BOARD_SIZE / 2, ORIGIN[1] + BOARD_SIZE / 2
+    cx, cy = CENTRE
     h = HOLE_PITCH / 2
     return [(cx - h, cy - h), (cx + h, cy - h), (cx + h, cy + h), (cx - h, cy + h)]
 
 
-def staging_placements(nets: Netlist, gap: float = 1.0, row_width: float = 140.0) -> dict[str, pcb.Placement]:
+def staging_placements(nets: Netlist, gap: float = 1.0, row_width: float = 140.0,
+                       name: str = "esc_4in1") -> dict[str, pcb.Placement]:
     """Every footprint beside the board, grouped by sheet, in rows, none
     overlapping: the starting point a layout is made from (what KiCad's
     "Update PCB from schematic" does)."""
     placements: dict[str, pcb.Placement] = {}
-    x0 = ORIGIN[0] + BOARD_SIZE + 10.0
-    y = ORIGIN[1]
+    x0 = outline_box(name)[2] + 10.0
+    y = origin(name)[1]
     by_sheet: dict[str, list] = {}
     for component in nets.components:
         by_sheet.setdefault(component.sheet_path or "/", []).append(component)
@@ -280,8 +300,7 @@ def plane_fanout(name: str, nets: Netlist, placements: dict[str, pcb.Placement],
     left without a via is the autorouter's)."""
     stackup, _, classes = SETUP[name]
     layers = pcb.copper_names(len(stackup.coppers))
-    x0, y0 = ORIGIN
-    outline = routing.Outline(x0, y0, x0 + BOARD_SIZE, y0 + BOARD_SIZE, CORNER_RADIUS)
+    outline = routing.Outline(*outline_box(name), CORNER_RADIUS)
     pads = pads if pads is not None else board_pads(nets, placements, layers)
     return routing.fanout(pads, FANOUT_NETS.get(name, ()), layers, outline,
                           routing.net_class_clearance(classes), FANOUT,
@@ -293,8 +312,7 @@ def copper_items(name: str, nets: Netlist, placements: dict[str, pcb.Placement],
     """Zones, the locked fanout and (``routed``) the session's routes, as
     board nodes with stable uuids."""
     codes = {net: code for code, net in enumerate(net_names, start=1)}
-    x0, y0 = ORIGIN
-    x1, y1 = x0 + BOARD_SIZE, y0 + BOARD_SIZE
+    x0, y0, x1, y1 = outline_box(name)
     items = []
     kinds = {c.name: c.kind for c in SETUP[name][0].coppers}
     for layer, net in PLANES.get(name, []):
@@ -331,16 +349,16 @@ def build(name: str, directory: Path | None = None,
     nets = netlist(name, directory)
     board = pcb.Board(
         stackup=SETUP[name][0],
-        width=BOARD_SIZE,
-        height=BOARD_SIZE,
+        width=board_size(name),
+        height=board_size(name),
         corner_radius=CORNER_RADIUS,
-        origin=ORIGIN,
+        origin=origin(name),
         title=BOARDS[name][1],
         revision="A",
     )
     if placements is None:
         layout = LAYOUTS.get(name)
-        placements = layout(nets).placements if layout else staging_placements(nets)
+        placements = layout(nets).placements if layout else staging_placements(nets, name=name)
     # Too dense for readable references on the silkscreen: they stay on the
     # fabrication layers (assembly drawing).
     pcb.build_board(nets, placements, LIBRARIES, board, reference_on_silk=False)
@@ -420,22 +438,22 @@ USB_EDGE_LINE = 3.675           # GCT USB4105 footprint: its "PCB Edge" line, fo
 STACK_BATT_AT = (127.5, 133.6)  # STACK_BATT pads, top side
 PLANE_NETS = {"GND", "+BATT"}  # inner planes: say nothing about where a part belongs
 # ESC power stage.  False: the MOSFET pair of each phase on the bottom under
-# its motor pad (fits 36 x 36; about 8-10 phase vias).  True: the pair
-# stacked on both sides inboard of the pad, the pad's area a via field;
-# needs a 40 x 40 ESC (OPEN_ITEMS).
-ESC_STACKED = False
+# its motor pad (about 8-10 phase vias: some 20 A a phase).  True: the
+# pair stacked on both sides inboard of the pad, the pad's area a via
+# field; needs the 40 x 40 ESC.
+ESC_STACKED = True
 VIA_STRIP = 1.6     # ESC_STACKED: kept free inboard of each MOSFET stack for its GND and +BATT vias, mm
 # Escape room round leadless fine-pitch parts (Placer.escape): courtyards
 # alone leave 0.465 mm pad to pad, one 0.1/0.1 track; 0.15 more gives two.
 # The FC's IMU had a pad column whose capacitors left one track's room
 # for three connections.  (ESC: with its placement rework, OPEN_ITEMS.)
-ESCAPE = {"fc_h753": 0.15, "esc_4in1": 0.0}
+ESCAPE = {"fc_h753": 0.15, "esc_4in1": 0.15}
 
 
 def _placer(name: str, nets: Netlist) -> Placer:
     footprints = {c.ref: Footprint.load(c.ref, c.footprint, LIBRARIES, silk_gap=SETUP[name][1].min_silk_clearance)
                   for c in nets.components}
-    outline = (ORIGIN[0], ORIGIN[1], ORIGIN[0] + BOARD_SIZE, ORIGIN[1] + BOARD_SIZE)
+    outline = outline_box(name)
     hole = board_footprints()[HOLE_FOOTPRINT]
     box = pcb.courtyard_box(hole)
     keepouts = [((x + box[0], y + box[1], x + box[2], y + box[3]), "both") for x, y in hole_positions()]
@@ -479,10 +497,9 @@ def _fet_roles(nets: Netlist, sheet: str) -> dict[tuple[str, str], str]:
 
 def esc_layout(nets: Netlist) -> Placer:
     placer = _placer("esc_4in1", nets)
-    x0, y0 = ORIGIN
-    x1, y1 = x0 + BOARD_SIZE, y0 + BOARD_SIZE
-    cx = x0 + BOARD_SIZE / 2
-    inset = (BOARD_SIZE - HOLE_PITCH) / 2 + HOLE_DRILL / 2 + HOLE_KEEPOUT  # hole keep-out edge from the board edge
+    x0, y0, x1, y1 = outline_box("esc_4in1")
+    cx = CENTRE[0]
+    inset = (board_size("esc_4in1") - HOLE_PITCH) / 2 + HOLE_DRILL / 2 + HOLE_KEEPOUT  # hole keep-out edge from the board edge
     motor = placer.footprints[_refs(nets, "/esc1/", "MOTOR")[0]]
     fet = placer.footprints[_refs(nets, "/esc1/", "BSZ018N04LS6")[0]]
     # A channel's length along the edge: its motor pads or three MOSFETs side by side.
@@ -500,6 +517,7 @@ def esc_layout(nets: Netlist) -> Placer:
 
     served = served_pins(nets, DECOUPLES)
     blocks = {}
+    strips = []    # ESC_STACKED: the via strips, open to the bridge capacitors only
     for index, (edge, end) in MOTOR_CORNERS.items():
         sheet = f"/esc{index}/"
         cy = centres[end]
@@ -542,7 +560,8 @@ def esc_layout(nets: Netlist) -> Placer:
             sx0, sy0 = min(b[0] for b in stack), min(b[1] for b in stack)
             sx1, sy1 = max(b[2] for b in stack), max(b[3] for b in stack)
             strip = (sx0 - VIA_STRIP, sy0, sx0, sy1) if edge == "right" else (sx1, sy0, sx1 + VIA_STRIP, sy1)
-            placer.keepouts.append((strip, "both"))
+            strips.append((strip, "both"))
+            placer.keepouts.append(strips[-1])
             placer.keepouts.append((motor_box, "B"))   # under the motor pads: phase vias
 
             inner = strip[0] if edge == "right" else strip[2]
@@ -590,7 +609,11 @@ def esc_layout(nets: Netlist) -> Placer:
     # take the next one's room), each by its high side's drain: the
     # half-bridge's switching loop.  Stacked: on either side (on top, by
     # the low side's sources; the loop closes through the planes).
+    # Their pads are the strips' nets (GND, +BATT), so they may sit in them.
     fets = {c.ref for c in nets.components if c.value == "BSZ018N04LS6"}
+    bridge = frozenset(cap for cap, pin in served.items() if pin[0] in fets)
+    for strip in strips:
+        placer.keepouts[placer.keepouts.index(strip)] = (*strip, bridge)
     for cap, pin in sorted(served.items(), key=lambda item: pcb._ref_key(item[0])):
         if pin[0] in fets:
             placer.place_by_pin(cap, pin, placer.decoupling(cap, {"GND"}),
@@ -606,7 +629,7 @@ def esc_layout(nets: Netlist) -> Placer:
     # connect to, +BATT and GND being planes here.
     def fallback(component):
         index = int(component.sheet_path[4]) if component.sheet_path.startswith("/esc") else None
-        return blocks.get(index, (cx, y0 + BOARD_SIZE / 2))
+        return blocks.get(index, CENTRE)
 
     _place_rest(placer, nets, {"GND"}, fallback, ignore=PLANE_NETS)
 
@@ -700,9 +723,9 @@ def _mate(placer: Placer, ref: str, x: float, y: float, top_rotation: float) -> 
 
 
 # Edge band between the corner keep-outs, as (start, end) along an edge.
-def _band() -> tuple[float, float]:
-    inset = (BOARD_SIZE - HOLE_PITCH) / 2 + HOLE_DRILL / 2 + HOLE_KEEPOUT
-    return inset + EDGE_MARGIN, BOARD_SIZE - inset - EDGE_MARGIN
+def _band(name: str = "fc_h753") -> tuple[float, float]:
+    inset = (board_size(name) - HOLE_PITCH) / 2 + HOLE_DRILL / 2 + HOLE_KEEPOUT
+    return inset + EDGE_MARGIN, board_size(name) - inset - EDGE_MARGIN
 
 
 def fc_layout(nets: Netlist) -> Placer:
@@ -712,8 +735,8 @@ def fc_layout(nets: Netlist) -> Placer:
     the stack parts over their mates, the sensors near the centre and the
     three bucks along the right."""
     placer = _placer("fc_h753", nets)
-    x0, y0 = ORIGIN
-    cx = cy = x0 + BOARD_SIZE / 2
+    x0, y0 = origin("fc_h753")
+    cx, cy = CENTRE
     start, end = _band()
     ref = lambda sheet, value: _value_ref(nets, sheet, value)  # noqa: E731
 
