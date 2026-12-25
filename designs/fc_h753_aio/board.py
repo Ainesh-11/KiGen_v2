@@ -419,6 +419,12 @@ MCU_OFFSET = -4.5               # FC: MCU centre from the board centre (x), mm
 USB_EDGE_LINE = 3.675           # GCT USB4105 footprint: its "PCB Edge" line, footprint y
 STACK_BATT_AT = (127.5, 133.6)  # STACK_BATT pads, top side
 PLANE_NETS = {"GND", "+BATT"}  # inner planes: say nothing about where a part belongs
+# ESC power stage.  False: the MOSFET pair of each phase on the bottom under
+# its motor pad (fits 36 x 36; about 8-10 phase vias).  True: the pair
+# stacked on both sides inboard of the pad, the pad's area a via field;
+# needs a 40 x 40 ESC (OPEN_ITEMS).
+ESC_STACKED = False
+VIA_STRIP = 1.6     # ESC_STACKED: kept free inboard of each MOSFET stack for its GND and +BATT vias, mm
 # Escape room round leadless fine-pitch parts (Placer.escape): courtyards
 # alone leave 0.465 mm pad to pad, one 0.1/0.1 track; 0.15 more gives two.
 # The FC's IMU had a pad column whose capacitors left one track's room
@@ -503,45 +509,92 @@ def esc_layout(nets: Netlist) -> Placer:
         pads = _refs(nets, sheet, "MOTOR")[0]
         rotation = _orient(placer, pads, 0, 0, False, lambda p: p["1"][1] < p["3"][1])
         placer.flush(pads, y=cy, rotation=rotation, left=edge == "left", right=edge == "right")
-        # MOSFETs on the bottom under the pads: one row per phase at its
-        # pad, low side at the edge, high side inboard with its drain
-        # (+BATT) facing the board centre, the switch node between them.
-        roles = _fet_roles(nets, sheet)
-        motor_pads = dict((n, (x, y)) for n, x, y in placer.pads(pads))
+        if ESC_STACKED:
+            # Each phase's MOSFETs stacked inboard of its motor pad, off the
+            # pads: the low side on top with its drain (the phase) facing the
+            # pad, joined to it on F.Cu; the high side below it on the bottom
+            # with its source (the phase) facing the edge, so the bottom phase
+            # copper runs out under the motor pad, which is all via field.
+            # Low-side sources (GND) and high-side drains (+BATT) face the
+            # board centre, where a strip is kept for their vias.
+            roles = _fet_roles(nets, sheet)
+            motor_pads = dict((n, (x, y)) for n, x, y in placer.pads(pads))
+            motor_box = placer.box_of(pads)
 
-        def towards_centre(p, s=inward):
-            drain = [p[n] for n in ("5", "6", "7", "8")]
-            source = [p[n] for n in ("1", "2", "3")]
-            dx = sum(x for x, _ in drain) / 4 - sum(x for x, _ in source) / 3
-            dy = sum(y for _, y in drain) / 4 - sum(y for _, y in source) / 3
-            return dx * s > 0 and abs(dx) > abs(dy)
+            def drains(s):
+                def want(p):
+                    drain = [p[n] for n in ("5", "6", "7", "8")]
+                    source = [p[n] for n in ("1", "2", "3")]
+                    dx = sum(x for x, _ in drain) / 4 - sum(x for x, _ in source) / 3
+                    dy = sum(y for _, y in drain) / 4 - sum(y for _, y in source) / 3
+                    return dx * s > 0 and abs(dx) > abs(dy)
+                return want
 
-        for number, phase in (("1", "A"), ("2", "B"), ("3", "C")):
-            py = motor_pads[number][1]
-            low, high = roles[(phase, "L")], roles[(phase, "H")]
-            r_low = _orient(placer, low, 0, 0, True, towards_centre)
-            p_low = placer.flush(low, y=py, rotation=r_low, back=True,
-                                 left=edge == "left", right=edge == "right")
-            r_high = _orient(placer, high, 0, 0, True, towards_centre)
-            rel = placer.box_of(high, pcb.Placement(high, 0, 0, r_high, True))
-            low_box = placer.box_of(low)
-            hx = low_box[2] - rel[0] if edge == "left" else low_box[0] - rel[2]
-            placer.fix(high, round(hx, 4), py, r_high, back=True)
+            stack = []
+            for number, phase in (("1", "A"), ("2", "B"), ("3", "C")):
+                py = motor_pads[number][1]
+                for ref, back, facing in ((roles[(phase, "L")], False, -inward), (roles[(phase, "H")], True, inward)):
+                    rotation = _orient(placer, ref, 0, 0, back, drains(facing))
+                    rel = placer.box_of(ref, pcb.Placement(ref, 0, 0, rotation, back))
+                    fx = motor_box[0] - rel[2] if edge == "right" else motor_box[2] - rel[0]
+                    placer.fix(ref, round(fx, 4), py, rotation, back=back)
+                    stack.append(placer.box_of(ref))
+            sx0, sy0 = min(b[0] for b in stack), min(b[1] for b in stack)
+            sx1, sy1 = max(b[2] for b in stack), max(b[3] for b in stack)
+            strip = (sx0 - VIA_STRIP, sy0, sx0, sy1) if edge == "right" else (sx1, sy0, sx1 + VIA_STRIP, sy1)
+            placer.keepouts.append((strip, "both"))
+            placer.keepouts.append((motor_box, "B"))   # under the motor pads: phase vias
 
-        blocks[index] = (xedge + inward * 9.0, cy)
-        # Gate driver and ESC MCU on top, inboard of the pads.
-        driver = _refs(nets, sheet, "DRV8328CRUYR")[0]
-        placer.place_near(driver, (xedge + inward * 9.5, cy), sides=(False,))
-        mcu = _refs(nets, sheet, "STM32G051G8U6")[0]
-        placer.place_connected(mcu, ignore=PLANE_NETS, sides=(False,), rotations=(0, 90, 180, 270))
+            inner = strip[0] if edge == "right" else strip[2]
+            blocks[index] = (inner + inward * 3.0, cy)
+            # Gate driver on top, inboard of the stack; the ESC MCU by it on
+            # either side (the top's centre holds only six of the eight).
+            driver = _refs(nets, sheet, "DRV8328CRUYR")[0]
+            placer.place_near(driver, (inner + inward * 2.7, cy), sides=(False,))
+            mcu = _refs(nets, sheet, "STM32G051G8U6")[0]
+            placer.place_connected(mcu, ignore=PLANE_NETS, sides=(False, True), rotations=(0, 90, 180, 270))
+        else:
+            # MOSFETs on the bottom under the pads: one row per phase at its
+            # pad, low side at the edge, high side inboard with its drain
+            # (+BATT) facing the board centre, the switch node between them.
+            roles = _fet_roles(nets, sheet)
+            motor_pads = dict((n, (x, y)) for n, x, y in placer.pads(pads))
+
+            def towards_centre(p, s=inward):
+                drain = [p[n] for n in ("5", "6", "7", "8")]
+                source = [p[n] for n in ("1", "2", "3")]
+                dx = sum(x for x, _ in drain) / 4 - sum(x for x, _ in source) / 3
+                dy = sum(y for _, y in drain) / 4 - sum(y for _, y in source) / 3
+                return dx * s > 0 and abs(dx) > abs(dy)
+
+            for number, phase in (("1", "A"), ("2", "B"), ("3", "C")):
+                py = motor_pads[number][1]
+                low, high = roles[(phase, "L")], roles[(phase, "H")]
+                r_low = _orient(placer, low, 0, 0, True, towards_centre)
+                p_low = placer.flush(low, y=py, rotation=r_low, back=True,
+                                     left=edge == "left", right=edge == "right")
+                r_high = _orient(placer, high, 0, 0, True, towards_centre)
+                rel = placer.box_of(high, pcb.Placement(high, 0, 0, r_high, True))
+                low_box = placer.box_of(low)
+                hx = low_box[2] - rel[0] if edge == "left" else low_box[0] - rel[2]
+                placer.fix(high, round(hx, 4), py, r_high, back=True)
+
+            blocks[index] = (xedge + inward * 9.0, cy)
+            # Gate driver and ESC MCU on top, inboard of the pads.
+            driver = _refs(nets, sheet, "DRV8328CRUYR")[0]
+            placer.place_near(driver, (xedge + inward * 9.5, cy), sides=(False,))
+            mcu = _refs(nets, sheet, "STM32G051G8U6")[0]
+            placer.place_connected(mcu, ignore=PLANE_NETS, sides=(False,), rotations=(0, 90, 180, 270))
 
     # The bridge capacitors once every MOSFET is down (a channel's must not
-    # take the next one's room), on their side, each by its high side's
-    # drain: the half-bridge's switching loop.
+    # take the next one's room), each by its high side's drain: the
+    # half-bridge's switching loop.  Stacked: on either side (on top, by
+    # the low side's sources; the loop closes through the planes).
     fets = {c.ref for c in nets.components if c.value == "BSZ018N04LS6"}
     for cap, pin in sorted(served.items(), key=lambda item: pcb._ref_key(item[0])):
         if pin[0] in fets:
-            placer.place_by_pin(cap, pin, placer.decoupling(cap, {"GND"}), sides=(True,))
+            placer.place_by_pin(cap, pin, placer.decoupling(cap, {"GND"}),
+                                sides=(True, False) if ESC_STACKED else (True,))
 
     # Battery sheet's small parts by the battery pads and shunt.
     for component in nets.components:
