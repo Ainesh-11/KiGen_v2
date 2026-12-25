@@ -103,8 +103,11 @@ def test_stackups_are_six_layers_at_1_6mm():
         stackup = board.SETUP[name][0]
         assert [c.name for c in stackup.coppers] == pcb.copper_names(6)
         assert stackup.thickness == pytest.approx(1.6)
+    # ESC: In1 ground and In3 battery solid planes; In4 a ground pour
+    # that also routes (In2 and In4 inside, with the outer layers).
     esc = [c.kind for c in board.SETUP["esc_4in1"][0].coppers]
-    assert esc[1] == esc[3] == esc[4] == "power"
+    assert esc[1:5] == ["power", "signal", "power", "signal"]
+    assert board.PLANES["esc_4in1"] == [("In1.Cu", "GND"), ("In3.Cu", "+BATT"), ("In4.Cu", "GND")]
     # FC: In1 a solid ground plane, In4 a ground pour that also routes.
     assert [c.kind for c in board.SETUP["fc_h753"][0].coppers][1:5] == ["power", "signal", "signal", "signal"]
     assert board.PLANES["fc_h753"] == [("In1.Cu", "GND"), ("In4.Cu", "GND")]
@@ -344,8 +347,9 @@ def test_esc_bridge_capacitors_sit_by_their_high_sides(layouts):
     assert len(costs) == 4 * 3 * 2
     costs.sort()
     # Regression bounds for the greedy placement on this board (24 bulk
-    # 1210s for 12 half-bridges: not all fit within 4 mm).
-    assert costs[len(costs) // 2] < 5.5 and costs[-1] < 11, costs
+    # 1210s for 12 half-bridges, kept out of the via strips beside the
+    # MOSFETs: not all fit within 4 mm).
+    assert costs[len(costs) // 2] < 6.5 and costs[-1] < 10, costs
 
 
 def _stack_pads(placer, ref):
@@ -430,8 +434,9 @@ def test_fc_imus_sit_near_the_board_centre(layouts):
 
 # FC: 17 over 5 mm, nearly all the bucks' output capacitors, which the
 # floorplan leaves no room by (parts.OPEN_ITEMS); the bound catches anything
-# worse.
-@pytest.mark.parametrize("name, median, over_5", [("fc_h753", 3.0, 17), ("esc_4in1", 4.0, 15)])
+# worse.  ESC: the power stage's via strips and via fields take the room
+# beside the MOSFETs, so the bridge capacitors sit further out.
+@pytest.mark.parametrize("name, median, over_5", [("fc_h753", 3.0, 17), ("esc_4in1", 4.5, 24)])
 def test_decoupling_capacitors_sit_by_their_pins(layouts, name, median, over_5):
     """Every capacitor the schematic links to a pin is placed by it.
     Regression bounds for the greedy placement: the median pad-to-pin
@@ -454,3 +459,68 @@ def test_fc_mcu_capacitors_sit_by_their_pins(layouts):
              for cap, pin in served.items() if pin[0] == mcu}
     assert len(costs) >= 10
     assert max(costs.values()) < 4.5, costs
+
+
+# -- ESC power copper ------------------------------------------------------------------
+
+
+@pytest.fixture(scope="module")
+def esc_copper(layouts):
+    placer = layouts["esc_4in1"]
+    nets, pl = placer.netlist, placer.placements
+    pads = board.board_pads(nets, pl, pcb.copper_names(6))
+    fixed, zones = board.fixed_copper("esc_4in1", nets, pl, pads)
+    return nets, pads, fixed, zones
+
+
+def _in(point, polygon):
+    xs = [p[0] for p in polygon]
+    ys = [p[1] for p in polygon]
+    return min(xs) <= point[0] <= max(xs) and min(ys) <= point[1] <= max(ys)
+
+
+def test_esc_phase_pads_lie_in_their_pours(esc_copper):
+    """Every MOSFET pad and motor pad of a phase is in a pour of its net on
+    its layer: the current never rides a track."""
+    nets, pads, _, zones = esc_copper
+    power = [p for p in pads if "PHASE" in p.net and (p.ref.startswith("Q") or p.ref.startswith("J"))]
+    assert len(power) == 4 * 3 * (1 + 4 + 5)        # motor pad; high-side source pads; low-side drain tab and pins
+    for p in power:
+        b = p.shape.bounds()
+        centre = ((b[0] + b[2]) / 2, (b[1] + b[3]) / 2)
+        assert any(z.net == p.net and z.layer in p.layers and _in(centre, z.polygon) for z in zones), (p.ref, p.number)
+
+
+def test_esc_vias_carry_each_phase_and_supply(esc_copper):
+    """Under each motor pad a field of phase vias; per channel, GND and
+    +BATT vias in the strip beside its MOSFETs (0.6/0.3 mm each)."""
+    nets, pads, fixed, zones = esc_copper
+    big = [v for v in fixed.vias if v.diameter >= 0.6 - 1e-9]
+    for index in board.MOTOR_CORNERS:
+        for phase in "ABC":
+            assert sum(v.net == f"/esc{index}/PHASE_{phase}" for v in big) >= 15, (index, phase)
+    for index, (edge, _) in board.MOTOR_CORNERS.items():
+        strip = [z for z in zones if z.name.startswith(("GND strip /esc%d/" % index, "+BATT strip /esc%d/" % index))]
+        assert len(strip) == 6
+        inside = lambda v: any(_in(v.at, z.polygon) for z in strip)  # noqa: E731
+        assert sum(v.net == "GND" and inside(v) for v in big) >= 12, index
+        assert sum(v.net == "+BATT" and inside(v) for v in big) >= 10, index
+
+
+def test_esc_overlapping_pours_have_distinct_priorities(esc_copper):
+    _, _, _, zones = esc_copper
+    for i, a in enumerate(zones):
+        for b in zones[i + 1:]:
+            if a.layer == b.layer and a.net == b.net:
+                ax = [p[0] for p in a.polygon]; ay = [p[1] for p in a.polygon]  # noqa: E702
+                bx = [p[0] for p in b.polygon]; by = [p[1] for p in b.polygon]  # noqa: E702
+                if min(ax) < max(bx) and min(bx) < max(ax) and min(ay) < max(by) and min(by) < max(ay):
+                    assert a.priority != b.priority, (a.name, b.name)
+
+
+def test_esc_battery_current_has_vias(esc_copper):
+    """The battery pads and the shunt reach the planes through via fields."""
+    _, _, fixed, _ = esc_copper
+    big = [v for v in fixed.vias if v.diameter >= 0.6 - 1e-9]
+    count = Counter(v.net for v in big)
+    assert count["/battery/BAT_N"] >= 15

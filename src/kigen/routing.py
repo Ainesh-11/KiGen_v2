@@ -439,6 +439,9 @@ def _pad_obstacles(pads: Iterable[PadCopper]) -> Obstacles:
     return obstacles
 
 
+pad_obstacles = _pad_obstacles   # every pad as an obstacle (for fanout(obstacles=...))
+
+
 def _inset(p: tuple[float, float], area: Shape) -> float:
     """How far ``p`` is inside ``area`` (negative: outside).  ``area``
     is convex."""
@@ -465,6 +468,27 @@ class StitchRules:
     hole_to_hole: float = 0.2
     pad_hole_to_hole: float = 0.45
     edge_clearance: float = 0.2
+    # Same-net copper a via neither lies in nor keeps this far from: KiCad
+    # reads the sliver between them as a connection narrower than its
+    # minimum width.
+    same_net_gap: float = 0.15
+
+
+def _same_net_ok(obstacles: Obstacles, layers: list[str], net: str, p, via_r: float, gap: float) -> bool:
+    """A via of ``net`` at ``p`` is wholly inside, or ``gap`` clear of,
+    each same-net pad, track and via near it, on every layer."""
+    copper = Shape((p,), via_r)
+    for layer in layers:
+        for shape, other, owner in obstacles.near_copper(layer, copper, gap + via_r):
+            if other != net:
+                continue
+            d = distance(copper, shape)
+            if d >= gap - 1e-9:
+                continue
+            if isinstance(owner, PadCopper) and _inset(p, shape) >= via_r - 1e-9:
+                continue                      # in the pad
+            return False
+    return True
 
 
 def stitch(areas: Iterable[tuple[str, Shape]], pads: list[PadCopper], layers: list[str], outline: Outline,
@@ -474,7 +498,8 @@ def stitch(areas: Iterable[tuple[str, Shape]], pads: list[PadCopper], layers: li
     pad or a pour outline of that net (convex), each via wholly inside its
     area and keeping KiCad's clearance, hole and edge rules against every
     other net's pads on every layer, the ``fixed`` copper (a fanout), the
-    keepouts and the vias placed before it.  Zones are not obstacles:
+    keepouts and the vias placed before it, and lying in or
+    ``rules.same_net_gap`` clear of its own net's copper.  Zones are not obstacles:
     their fill keeps its clearance from the vias."""
     obstacles = _pad_obstacles(pads)
     for track in (fixed.tracks if fixed else ()):
@@ -497,7 +522,8 @@ def stitch(areas: Iterable[tuple[str, Shape]], pads: list[PadCopper], layers: li
         for i in range(nx + 1):
             for j in range(ny + 1):
                 p = (round(gx + i * rules.pitch, 4), round(gy + j * rules.pitch, 4))
-                if _inset(p, area) < via_r - 1e-9 or not check(net, p):
+                if _inset(p, area) < via_r - 1e-9 or not check(net, p) \
+                        or not _same_net_ok(obstacles, layers, net, p, via_r, rules.same_net_gap):
                     continue
                 via = Via(net, p, rules.via_diameter, rules.via_drill, (layers[0], layers[-1]))
                 routes.vias.append(via)

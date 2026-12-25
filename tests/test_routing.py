@@ -333,6 +333,41 @@ def test_stitch_fills_an_area_with_vias_that_keep_the_rules():
     assert all(3.8 <= v.at[0] <= 6.2 for v in routes.vias)
 
 
+def test_stitch_keeps_off_same_net_copper_it_does_not_lie_in():
+    """A via just beside its own net's pad on the far layer would leave a
+    sliver KiCad reads as a too-narrow connection: none within the gap,
+    unless wholly in the pad."""
+    area = copper.PadCopper("J1", "1", "P", frozenset({"F.Cu"}),
+                            Shape(((0.0, 0.0), (4.0, 0.0), (4.0, 1.0), (0.0, 1.0)), 0.0), None, False)
+    # Same net on B.Cu: covers x 0..1.2 (vias there lie in it), then a gap.
+    under = copper.PadCopper("C1", "1", "P", frozenset({"B.Cu"}),
+                             Shape(((0.0, -0.5), (1.2, -0.5), (1.2, 1.5), (0.0, 1.5)), 0.0), None, False)
+    outline = routing.Outline(-5, -5, 10, 10, 0)
+    rules = routing.StitchRules(via_diameter=0.6, via_drill=0.3, pitch=0.2, same_net_gap=0.15)
+    routes = routing.stitch([("P", area.shape)], [area, under], ["F.Cu", "B.Cu"], outline, lambda a, b: 0.2, rules)
+    assert routes.vias
+    for v in routes.vias:
+        d = distance(Shape((v.at,), 0.3), under.shape)
+        inside = routing._inset(v.at, under.shape) >= 0.3 - 1e-9
+        assert inside or d >= 0.15 - 1e-9, v.at
+
+
+def test_fanout_skipped_pads_stay_obstacles():
+    """Pads given no via (a pour serves them) still keep other nets'
+    vias off them: fanout(obstacles=pad_obstacles(all pads))."""
+    target = _square_pad("U1", "1", "P", (5.0, 5.0), 1.0, ("F.Cu",))
+    # The other net's pad on the far layer, straight under the only spot.
+    under = _square_pad("R1", "1", "N", (5.0, 5.0), 1.6, ("B.Cu",))
+    outline = routing.Outline(0, 0, 20, 20, 0)
+    rules = routing.FanoutRules(via_in_pad=True, max_stub=0.3)
+    gap = lambda a, b: 0.15
+    alone = routing.fanout([target], {"P"}, ["F.Cu", "B.Cu"], outline, gap, rules, strict=False)
+    assert alone.vias                                    # nothing in the way
+    kept = routing.fanout([target], {"P"}, ["F.Cu", "B.Cu"], outline, gap, rules, strict=False,
+                          obstacles=routing.pad_obstacles([target, under]))
+    assert not kept.vias and kept.unplaced == [target]
+
+
 # -- against KiCad ----------------------------------------------------------------------
 
 _PADS = """

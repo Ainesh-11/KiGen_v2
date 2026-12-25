@@ -669,7 +669,10 @@ OPEN_ITEMS = [
     "capacitors (4 x 22 uF 1210 per rail) do not fit by their inductors: one per rail is 1-8 mm from the "
     "inductor's output, the rest up to 25 mm, joined by the rail's routing. Decide whether fewer or smaller "
     "output capacitors (LMR33630 datasheet, output capacitor selection) would do.",
-    "ESC power stage copper (placement done: board.ESC_STACKED on the 40 x 40 ESC, escape room on): make the "
-    "planes (GND In1/In4, +BATT In3), the phase pours (F.Cu pad to low-side drain, B.Cu high-side source out "
-    "under the pad) with the via field under each motor pad, the GND/+BATT via strips, stitching, then route.",
+    "ESC current through vias: the power copper is made (board.power_copper), but each phase's supply current "
+    "crosses between layers through 0.6/0.3 mm vias, about 2 A each at a 10 C rise: some 18 phase vias per "
+    "phase and, per channel, 14 GND and 11 +BATT vias in its strip, plus those in its bridge capacitors' pads "
+    "(high and low sides conduct in turn, so each set carries the phase current part of the time). That is short of 45 A "
+    "continuous per phase; burst ratings are thermal. Check with a thermal simulation or a bench test, and "
+    "consider heavier via plating or larger drills if JLCPCB allows.",
 ]

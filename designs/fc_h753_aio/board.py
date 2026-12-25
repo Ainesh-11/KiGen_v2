@@ -110,7 +110,7 @@ ESC_STACKUP = pcb.Stackup(  # 2 oz (0.07 mm) on every layer: battery and motor c
         pcb.CopperLayer("In1.Cu", kind="power"),   # ground plane
         pcb.CopperLayer("In2.Cu"),                 # signals
         pcb.CopperLayer("In3.Cu", kind="power"),   # battery
-        pcb.CopperLayer("In4.Cu", kind="power"),   # ground plane
+        pcb.CopperLayer("In4.Cu"),                 # ground pour round the routes (second routing layer inside)
         pcb.CopperLayer("B.Cu"),
     ],
     dielectrics=[
@@ -258,13 +258,201 @@ def staging_placements(nets: Netlist, gap: float = 1.0, row_width: float = 140.0
 ROUTES_DIR = HERE / "routes"
 PLANES = {  # name: [(layer, net)], each over the whole board
     "fc_h753": [("In1.Cu", "GND"), ("In4.Cu", "GND")],
+    "esc_4in1": [("In1.Cu", "GND"), ("In3.Cu", "+BATT"), ("In4.Cu", "GND")],
 }
 POUR_MIN_THICKNESS = 0.2
-FANOUT_NETS = {"fc_h753": ("GND",)}
+# Boards whose solid planes also keep that width: the ESC's, full of vias,
+# would leave fingers under its 0.15 mm minimum between them.
+WIDE_PLANES = {"esc_4in1"}
+FANOUT_NETS = {"fc_h753": ("GND",), "esc_4in1": ("GND", "+BATT")}
 # A via in each pad that holds one whole (JLCPCB fills and caps vias in
 # pads on 6-layer boards by default); else a via beside it, stubs up to
 # 4 mm in 32 directions: the 0.5 mm-pitch parts' ground pins need room.
 FANOUT = routing.FanoutRules(max_stub=4.0, directions=32, via_in_pad=True)
+
+
+# The ESC's power copper (power_copper): pours that carry the motor and
+# battery current on the outer layers, and the through vias that join them
+# to the planes (kigen.routing.stitch: 0.6/0.3 mm, about 2 A each).
+STITCH = routing.StitchRules(pitch=0.8)
+STRIP_PITCH = 0.8      # via strip rows, GND and +BATT alternating
+GATE_BAND = 0.65       # strip vias kept this far (centre) from the gate pins' row: the gates' tracks cross there
+POUR_CLEARANCE = 0.2
+
+
+def _box(shapes) -> tuple[float, float, float, float]:
+    bounds = [s.bounds() for s in shapes]
+    return (min(b[0] for b in bounds), min(b[1] for b in bounds), max(b[2] for b in bounds), max(b[3] for b in bounds))
+
+
+def _rect(box) -> list[tuple[float, float]]:
+    x0, y0, x1, y1 = (round(v, 4) for v in box)
+    return [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+
+
+def power_copper(name: str, nets: Netlist, placements: dict[str, pcb.Placement], pads) \
+        -> tuple[list[routing.Zone], list[tuple[str, "Shape"]]]:
+    """The power pours (zones, solid to their pads) and the areas to fill
+    with through vias (kigen.routing.stitch), in order.
+
+    ESC, per phase: the low side's drain joined to its motor pad on F.Cu;
+    the high side's source run out under the pad on B.Cu, the pad's area
+    a field of phase vias; the low side's sources (GND, F.Cu) and the high
+    side's drain (+BATT, B.Cu) out into the via strip inboard of the
+    stack, whose rows of vias alternate GND and +BATT so each net's copper
+    meets its own vias straight across from the MOSFETs.  The rows stop
+    short of each phase's gate pins, whose tracks leave across the strip.
+    Battery: vias in the +BATT pad, through the BAT_N pad and the shunt's
+    pad beneath it, and from the shunt's GND pad out beside the battery
+    pads to the ground planes."""
+    from kigen.copper import Shape
+
+    if name != "esc_4in1" or not ESC_STACKED:
+        return [], []
+    zones: list[routing.Zone] = []
+    areas: list[tuple[str, Shape]] = []
+
+    def pour(net, layer, box, label, priority=0):
+        # Overlapping pours of a net on a layer need distinct priorities (KiCad).
+        zones.append(routing.Zone(net, layer, _rect(box), clearance=POUR_CLEARANCE, min_thickness=POUR_MIN_THICKNESS,
+                                  connect="solid", name=label, priority=priority))
+
+    def area(net, box):
+        areas.append((net, Shape(tuple(_rect(box)))))
+
+    by_ref: dict[str, list] = {}
+    for pad in pads:
+        by_ref.setdefault(pad.ref, []).append(pad)
+
+    def bounds(ref, keep):
+        return _box(p.shape for p in by_ref[ref] if keep(p))
+
+    placer = _placer(name, nets)
+    placer.placements.update(placements)
+    rows = []          # strip rows: (net, box)
+    for index, (edge, _) in MOTOR_CORNERS.items():
+        sheet = f"/esc{index}/"
+        right = edge == "right"
+        roles = _fet_roles(nets, sheet)
+        motor = _refs(nets, sheet, "MOTOR")[0]
+        stack = [placer.box_of(q) for q in roles.values()]
+        sx0, sx1 = min(b[0] for b in stack), max(b[2] for b in stack)
+        strip = (sx0 - VIA_STRIP, sx0) if right else (sx1, sx1 + VIA_STRIP)
+        k = 0
+        for number, phase in (("1", "A"), ("2", "B"), ("3", "C")):
+            net = f"{sheet}PHASE_{phase}"
+            low, high = roles[(phase, "L")], roles[(phase, "H")]
+            mp = bounds(motor, lambda p: p.number == number)
+            ld = bounds(low, lambda p: p.net == net)
+            ls = bounds(low, lambda p: p.net == "GND")
+            hs = bounds(high, lambda p: p.net == net)
+            hd = bounds(high, lambda p: p.net == "+BATT")
+            lg = bounds(low, lambda p: p.number == "4")
+            hg = bounds(high, lambda p: p.number == "4")
+            row = placer.box_of(low)
+            inner = mp[0] if right else mp[2]
+            pour(net, "F.Cu", _box([Shape(tuple(_rect(ld))), Shape(tuple(_rect(mp)))]), f"{net} F")
+            pour(net, "B.Cu", mp, f"{net} B pad")
+            pour(net, "B.Cu", (min(hs[0], inner), hs[1], max(hs[2], inner), hs[3]), f"{net} B", priority=1)
+            area(net, mp)
+            # Strip rows, clear of the gates' side of the row.
+            if (lg[1] + lg[3]) / 2 > (row[1] + row[3]) / 2:
+                ylo, yhi = row[1] + 0.45, min(lg[1], hg[1]) - GATE_BAND
+            else:
+                ylo, yhi = max(lg[3], hg[3]) + GATE_BAND, row[3] - 0.45
+            n = int((yhi - ylo) / STRIP_PITCH + 1e-9) + 1
+            y_mid = (ylo + yhi) / 2
+            ys = [y_mid + (i - (n - 1) / 2) * STRIP_PITCH for i in range(n)]
+            band = (strip[0], ys[0] - STITCH.via_diameter / 2, strip[1], ys[-1] + STITCH.via_diameter / 2)
+            for kind, side, pads_box in (("GND", "F.Cu", ls), ("+BATT", "B.Cu", hd)):
+                pour(kind, side, pads_box, f"{kind} {low if kind == 'GND' else high}")
+                join = (band[0], band[1], max(band[2], pads_box[0] + 0.01), band[3]) if right else \
+                    (min(band[0], pads_box[2] - 0.01), band[1], band[2], band[3])
+                pour(kind, side, join, f"{kind} strip {sheet}{phase}", priority=1)
+            for y in ys:
+                kind = ("GND", "+BATT")[k % 2]
+                k += 1
+                rows.append((kind, (strip[0], y - STITCH.via_diameter / 2 - 1e-3, strip[1], y + STITCH.via_diameter / 2 + 1e-3)))
+    # Vias in the bridge capacitors' pads (a capacitor in the strip joins
+    # its pour on its own side and the other side's through them), then
+    # the strip rows.
+    fets = {c.ref for c in nets.components if c.value == "BSZ018N04LS6"}
+    bridge = sorted({cap for cap, pin in served_pins(nets, DECOUPLES).items() if pin[0] in fets}, key=pcb._ref_key)
+    for cap in bridge:
+        for pad in by_ref[cap]:
+            area(pad.net, pad.shape.bounds())
+    for kind, box in rows:
+        area(kind, box)
+
+    # Battery input.
+    battery = next(c.ref for c in nets.components if c.value == "BATTERY")
+    shunt = next(c.ref for c in nets.components if c.sheet_path == "/battery/" and len(by_ref.get(c.ref, ())) == 4)
+    plus = bounds(battery, lambda p: p.net == "+BATT")
+    minus = bounds(battery, lambda p: p.net != "+BATT")
+    s_minus = bounds(shunt, lambda p: p.net == "/battery/BAT_N")
+    s_gnd = bounds(shunt, lambda p: p.net == "GND")
+    area("+BATT", plus)
+    area("/battery/BAT_N", (max(minus[0], s_minus[0]), max(minus[1], s_minus[1]),
+                            min(minus[2], s_minus[2]), min(minus[3], s_minus[3])))
+    # The shunt's GND pad lies under the +BATT pad: its copper runs out to
+    # the side away from the BAT_N pad, where the vias can go.
+    away = -1 if (s_gnd[0] + s_gnd[2]) / 2 < (s_minus[0] + s_minus[2]) / 2 else 1
+    reach = 5.0
+    gnd = (s_gnd[0] - reach, s_gnd[1], s_gnd[2], s_gnd[3]) if away < 0 else (s_gnd[0], s_gnd[1], s_gnd[2] + reach, s_gnd[3])
+    pour("GND", "B.Cu", gnd, "GND shunt")
+    area("GND", gnd)
+    for pad in by_ref[next(c.ref for c in nets.components if c.value == "STACK_BATT")]:
+        area(pad.net, pad.shape.bounds())
+    return zones, areas
+
+
+def _poured(pad, zones) -> bool:
+    """``pad`` meets a pour of its own net on its layer."""
+    b = pad.shape.bounds()
+    for z in zones:
+        if z.net == pad.net and z.layer in pad.layers:
+            xs = [p[0] for p in z.polygon]
+            ys = [p[1] for p in z.polygon]
+            if b[0] < max(xs) and b[2] > min(xs) and b[1] < max(ys) and b[3] > min(ys):
+                return True
+    return False
+
+
+def zone_tracks(zones) -> list[routing.Track]:
+    """Each rectangular pour as a track over it: what the routers and the
+    clean-up see of a pour (KiCad's fill joins what lies in it)."""
+    out = []
+    for z in zones:
+        xs = [p[0] for p in z.polygon]
+        ys = [p[1] for p in z.polygon]
+        x0, y0, x1, y1 = min(xs), min(ys), max(xs), max(ys)
+        if x1 - x0 >= y1 - y0:
+            w = y1 - y0
+            a, b = (x0 + w / 2, (y0 + y1) / 2), (max(x0 + w / 2, x1 - w / 2), (y0 + y1) / 2)
+        else:
+            w = x1 - x0
+            a, b = ((x0 + x1) / 2, y0 + w / 2), ((x0 + x1) / 2, max(y0 + w / 2, y1 - w / 2))
+        out.append(routing.Track(z.net, z.layer, a, b, round(w, 4)))
+    return out
+
+
+def fixed_copper(name: str, nets: Netlist, placements: dict[str, pcb.Placement], pads=None):
+    """The code's own copper beside the planes: (the locked fanout and
+    stitching vias, the power pours).  Pads in a pour of their net get no
+    fanout via: the pour's vias serve them."""
+    stackup, _, classes = SETUP[name]
+    layers = pcb.copper_names(len(stackup.coppers))
+    pads = pads if pads is not None else board_pads(nets, placements, layers)
+    zones, areas = power_copper(name, nets, placements, pads)
+    fan = routing.Routes()
+    if FANOUT_NETS.get(name):
+        fan = plane_fanout(name, nets, placements, pads, skip=lambda p: _poured(p, zones))
+    if areas:
+        outline = routing.Outline(*outline_box(name), CORNER_RADIUS)
+        stitched = routing.stitch(areas, pads, layers, outline, routing.net_class_clearance(classes), STITCH,
+                                  keepouts=keepouts(nets, placements, layers), fixed=fan)
+        fan = routing.Routes(fan.tracks, fan.vias + stitched.vias, fan.unplaced)
+    return fan, zones
 
 
 def route_path(name: str) -> Path:
@@ -295,16 +483,19 @@ def keepouts(nets: Netlist, placements: dict[str, pcb.Placement], layers: list[s
     return out
 
 
-def plane_fanout(name: str, nets: Netlist, placements: dict[str, pcb.Placement], pads=None):
+def plane_fanout(name: str, nets: Netlist, placements: dict[str, pcb.Placement], pads=None, skip=None):
     """kigen.routing.fanout for the board's plane nets (strict=False: a pad
-    left without a via is the autorouter's)."""
+    left without a via is the autorouter's).  Pads ``skip`` says are given
+    no via (they stay obstacles)."""
     stackup, _, classes = SETUP[name]
     layers = pcb.copper_names(len(stackup.coppers))
     outline = routing.Outline(*outline_box(name), CORNER_RADIUS)
     pads = pads if pads is not None else board_pads(nets, placements, layers)
-    return routing.fanout(pads, FANOUT_NETS.get(name, ()), layers, outline,
+    todo = [p for p in pads if not (skip and skip(p))]
+    return routing.fanout(todo, FANOUT_NETS.get(name, ()), layers, outline,
                           routing.net_class_clearance(classes), FANOUT,
-                          keepouts=keepouts(nets, placements, layers), strict=False)
+                          keepouts=keepouts(nets, placements, layers), strict=False,
+                          obstacles=routing.pad_obstacles(pads))
 
 
 def copper_items(name: str, nets: Netlist, placements: dict[str, pcb.Placement], net_names: list[str],
@@ -318,26 +509,26 @@ def copper_items(name: str, nets: Netlist, placements: dict[str, pcb.Placement],
     for layer, net in PLANES.get(name, []):
         # A pour among routes: fingers narrower than JLCPCB's 0.09 mm
         # between tracks must go, so its fill keeps 0.2 mm or more.
-        thickness = POUR_MIN_THICKNESS if kinds[layer] != "power" else routing.Zone.min_thickness
+        thickness = POUR_MIN_THICKNESS if kinds[layer] != "power" or name in WIDE_PLANES else routing.Zone.min_thickness
         zone = routing.Zone(net, layer, [(x0, y0), (x1, y0), (x1, y1), (x0, y1)], name=f"{net} plane {layer}",
                             min_thickness=thickness)
         items.append(routing.zone_node(zone, codes[net], pcb._uuid(name, "zone", layer, net)))
     layers = pcb.copper_names(len(SETUP[name][0].coppers))
     pads = board_pads(nets, placements, layers)
-    fan = routing.Routes()
-    if FANOUT_NETS.get(name):
-        fan = plane_fanout(name, nets, placements, pads)
-        items += [routing.via_node(v, codes[v.net], pcb._uuid(name, "fanout-via", i), locked=True)
-                  for i, v in enumerate(fan.vias)]
-        items += [routing.track_node(t, codes[t.net], pcb._uuid(name, "fanout-track", i), locked=True)
-                  for i, t in enumerate(fan.tracks)]
+    fan, pours = fixed_copper(name, nets, placements, pads)
+    items += [routing.zone_node(z, codes[z.net], pcb._uuid(name, "pour", z.layer, z.name)) for z in pours]
+    items += [routing.via_node(v, codes[v.net], pcb._uuid(name, "fanout-via", i), locked=True)
+              for i, v in enumerate(fan.vias)]
+    items += [routing.track_node(t, codes[t.net], pcb._uuid(name, "fanout-track", i), locked=True)
+              for i, t in enumerate(fan.tracks)]
     session = route_path(name)
     if routed and session.exists():
         planes: dict[str, set[str]] = {}
         for layer, net in PLANES.get(name, []):
             planes.setdefault(net, set()).add(layer)
         # The router's clean-up can leave pieces that lead nowhere.
-        routes = routing.prune_dangling(routing.read_session(session, layers), pads, fan, planes)
+        fixed = routing.Routes(fan.tracks + zone_tracks(pours), fan.vias)
+        routes = routing.prune_dangling(routing.read_session(session, layers), pads, fixed, planes)
         items += [routing.via_node(v, codes[v.net], pcb._uuid(name, "via", i)) for i, v in enumerate(routes.vias)]
         items += [routing.track_node(t, codes[t.net], pcb._uuid(name, "track", i))
                   for i, t in enumerate(routes.tracks)]
@@ -442,7 +633,7 @@ PLANE_NETS = {"GND", "+BATT"}  # inner planes: say nothing about where a part be
 # pair stacked on both sides inboard of the pad, the pad's area a via
 # field; needs the 40 x 40 ESC.
 ESC_STACKED = True
-VIA_STRIP = 1.6     # ESC_STACKED: kept free inboard of each MOSFET stack for its GND and +BATT vias, mm
+VIA_STRIP = 2.4     # ESC_STACKED: kept free inboard of each MOSFET stack for its GND and +BATT vias, mm
 # Escape room round leadless fine-pitch parts (Placer.escape): courtyards
 # alone leave 0.465 mm pad to pad, one 0.1/0.1 track; 0.15 more gives two.
 # The FC's IMU had a pad column whose capacitors left one track's room
@@ -609,11 +800,7 @@ def esc_layout(nets: Netlist) -> Placer:
     # take the next one's room), each by its high side's drain: the
     # half-bridge's switching loop.  Stacked: on either side (on top, by
     # the low side's sources; the loop closes through the planes).
-    # Their pads are the strips' nets (GND, +BATT), so they may sit in them.
     fets = {c.ref for c in nets.components if c.value == "BSZ018N04LS6"}
-    bridge = frozenset(cap for cap, pin in served.items() if pin[0] in fets)
-    for strip in strips:
-        placer.keepouts[placer.keepouts.index(strip)] = (*strip, bridge)
     for cap, pin in sorted(served.items(), key=lambda item: pcb._ref_key(item[0])):
         if pin[0] in fets:
             placer.place_by_pin(cap, pin, placer.decoupling(cap, {"GND"}),

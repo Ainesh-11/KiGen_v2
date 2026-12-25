@@ -318,7 +318,8 @@ inductors: one per rail is 1-8 mm from it, the rest up to 25 mm.
 Rebuilt by `board.py` from the code and one committed file per board:
 
 1. Planes: whole-board zones (FC: GND on In1, solid, and on In4, a
-   signal layer where the zone fills round the routes), filled by KiCad's
+   signal layer where the zone fills round the routes; ESC: GND on In1
+   and +BATT on In3, solid, and GND on In4 round the routes), filled by KiCad's
    own zone filler (pcbnew, from the same image as kicad-cli). Its fill
    is copied into KiGen's text, so the committed board is KiGen's file
    with KiCad's fill.
@@ -326,12 +327,26 @@ Rebuilt by `board.py` from the code and one committed file per board:
    GND pad that holds one whole (JLCPCB fills and caps vias in pads on
    6-layer boards by default), otherwise a via beside the pad on a short
    stub. Each via keeps the clearance, hole and edge rules on every layer.
-3. Routes: the tracks and vias of `routes/<name>.ses`, the Specctra
+3. ESC power copper (`board.power_copper`): pours solid to their pads
+   and through vias (`kigen.routing.stitch`, 0.6/0.3 mm, about 2 A each)
+   that join them to the planes. Per phase, the low side's drain is
+   poured to its motor pad on F.Cu. The high side's source runs out under
+   the pad on B.Cu, and the pad's area holds 18 phase vias. The low
+   side's sources (GND, F.Cu) and the high side's drain (+BATT, B.Cu) run
+   into the 2.4 mm via strip inboard of the stack. Its rows of vias
+   alternate GND and +BATT, so each net meets its own vias straight
+   across from the MOSFETs, and the rows stop short of the gate pins,
+   whose tracks leave across the strip. Vias also go in the battery's
+   +BATT pad, through the BAT_N pad and the shunt pad beneath it, and
+   from the shunt's GND pad, poured out beside the battery pads, to the
+   ground planes. Pads in a pour get no fanout via; the routers see each
+   pour as copper of its net.
+4. Routes: the tracks and vias of `routes/<name>.ses`, the Specctra
    session an autorouter wrote, without the dead-end pieces a router's
    clean-up leaves (judged by KiCad's rule for a connected track end).
 
 `route.py <name>` makes the session. It writes the board with steps 1
-and 2, lets KiCad export it as a Specctra design, and adapts what the
+to 3, lets KiCad export it as a Specctra design, and adapts what the
 format cannot carry: vias grown for the router so it keeps the hole
 rules, keepouts round plane-net component holes, the outline moved in for
 the edge rule, and the pour layers' zones taken out (KiCad exports them
