@@ -74,8 +74,10 @@ def finish_session(name: str, session: Path, rounds: int = 10, log=print) -> lis
     planes: dict[str, set[str]] = {}
     for layer, net in board.PLANES.get(name, []):
         planes.setdefault(net, set()).add(layer)
-    # Only a solid plane joins what it touches; a pour may not reach.
-    solid = {net: {l for l in ls if kinds[l] == "power"} for net, ls in planes.items()}
+    # Only a solid plane joins what it touches; a pour may not reach.  A
+    # net with no solid plane (the ESC's +BATT) counts its pour as one:
+    # KiCad's DRC then checks the fill reached.
+    solid = {net: {l for l in ls if kinds[l] == "power"} or set(ls) for net, ls in planes.items()}
     routes = routing.prune_dangling(routing.read_session(session, layers), pads, fan, planes)
 
     def width(net: str) -> float:

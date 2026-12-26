@@ -109,7 +109,7 @@ ESC_STACKUP = pcb.Stackup(  # 2 oz (0.07 mm) on every layer: battery and motor c
         pcb.CopperLayer("F.Cu"),
         pcb.CopperLayer("In1.Cu", kind="power"),   # ground plane
         pcb.CopperLayer("In2.Cu"),                 # signals
-        pcb.CopperLayer("In3.Cu", kind="power"),   # battery
+        pcb.CopperLayer("In3.Cu"),                 # battery pour round the routes (a routing layer too)
         pcb.CopperLayer("In4.Cu"),                 # ground pour round the routes (second routing layer inside)
         pcb.CopperLayer("B.Cu"),
     ],

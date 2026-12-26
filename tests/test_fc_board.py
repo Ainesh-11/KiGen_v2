@@ -103,10 +103,10 @@ def test_stackups_are_six_layers_at_1_6mm():
         stackup = board.SETUP[name][0]
         assert [c.name for c in stackup.coppers] == pcb.copper_names(6)
         assert stackup.thickness == pytest.approx(1.6)
-    # ESC: In1 ground and In3 battery solid planes; In4 a ground pour
-    # that also routes (In2 and In4 inside, with the outer layers).
+    # ESC: In1 a solid ground plane; In3 (battery) and In4 (ground) pours
+    # that also route, so five layers carry signals.
     esc = [c.kind for c in board.SETUP["esc_4in1"][0].coppers]
-    assert esc[1:5] == ["power", "signal", "power", "signal"]
+    assert esc[1:5] == ["power", "signal", "signal", "signal"]
     assert board.PLANES["esc_4in1"] == [("In1.Cu", "GND"), ("In3.Cu", "+BATT"), ("In4.Cu", "GND")]
     # FC: In1 a solid ground plane, In4 a ground pour that also routes.
     assert [c.kind for c in board.SETUP["fc_h753"][0].coppers][1:5] == ["power", "signal", "signal", "signal"]
