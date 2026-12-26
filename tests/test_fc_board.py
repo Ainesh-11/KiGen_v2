@@ -156,6 +156,44 @@ def test_net_class_patterns_match_real_nets():
                 assert fnmatch.filter(names, pattern), f"{name} {net_class.name}: {pattern} matches no net"
 
 
+@pytest.mark.parametrize("name", NAMES)
+def test_net_class_tracks_fit_every_pad_they_route_to(name):
+    """A router enters a pad with its class's track: one wider than the pad
+    still keeps the clearance to its neighbours (a 0.3 mm track cannot
+    reach a 0.2 mm pin at 0.4 mm pitch; Freerouting leaves such a net
+    unrouted, even alone on the board).  The pads the fanout or the pours
+    serve are left out."""
+    from fnmatch import fnmatchcase
+    from kigen.copper import distance
+    from kigen import routing
+    clearance = routing.net_class_clearance(board.SETUP[name][2])
+    nets = board.netlist(name)
+    placements = board.LAYOUTS[name](nets).placements
+    pads = board.board_pads(nets, placements, pcb.copper_names(len(board.SETUP[name][0].coppers)))
+    classes = board.SETUP[name][2]
+    fanned = set(board.FANOUT_NETS.get(name, ()))
+    count = {}
+    for pad in pads:
+        count[pad.net] = count.get(pad.net, 0) + 1
+    by_ref = {}
+    for pad in pads:
+        by_ref.setdefault(pad.ref, []).append(pad)
+    bad = set()
+    for pad in pads:
+        if not pad.net or pad.net in fanned or count[pad.net] < 2 or pad.net.startswith("unconnected"):
+            continue
+        net_class = next((c for c in classes[1:] if any(fnmatchcase(pad.net, p) for p in c.patterns)), classes[0])
+        x0, y0, x1, y1 = pad.shape.bounds()
+        excess = (net_class.track_width - min(x1 - x0, y1 - y0)) / 2
+        if excess <= 1e-6:
+            continue
+        for other in by_ref[pad.ref]:
+            if other.net != pad.net and other.layers & pad.layers \
+                    and distance(pad.shape, other.shape) - excess < clearance(pad.net, other.net) - 1e-6:
+                bad.add((net_class.name, pad.net, f"{pad.ref}.{pad.number}"))
+    assert not bad, sorted(bad)[:12]
+
+
 def test_each_part_is_on_exactly_one_board():
     """The two boards share only the stack parts; every other reference
     designator names one part."""

@@ -179,17 +179,19 @@ FC_RULES = _rules(0.1)
 # Track widths are what the routers lay; the current itself is in the
 # pours and planes (power_copper).  What a track carries is a tap: a
 # driver's supply or switch-node pin, a bootstrap capacitor, a sense
-# divider, all at 0.4-0.5 mm pitch pins a wider track cannot reach
-# (0.3 mm on a 0.2 mm pin at 0.4 mm pitch leaves the 0.15 mm clearance).
+# divider, all at 0.4-0.5 mm pitch pins a wider track cannot reach: no
+# class is wider than the gate drivers' 0.2 mm pins (Freerouting leaves a
+# 0.25 or 0.3 mm net to them unrouted, even alone on the board).
 ESC_NET_CLASSES = [
     pcb.NetClass("Default", clearance=0.15, track_width=0.2, via_diameter=0.45, via_drill=0.2),
     # Battery and motor phases: copper pours carry the current.
-    pcb.NetClass("HighCurrent", clearance=0.2, track_width=0.3, via_diameter=0.6, via_drill=0.3,
+    pcb.NetClass("HighCurrent", clearance=0.2, track_width=0.2, via_diameter=0.6, via_drill=0.3,
                  patterns=["+BATT", "/battery/BAT_N", "/battery/ISNS_*", "/esc*/PHASE_*"]),
-    # Gate-drive and logic supplies (under 1 A peak; 0.3 mm of 2 oz copper).
-    pcb.NetClass("Power", clearance=0.15, track_width=0.3, via_diameter=0.6, via_drill=0.3,
+    # Gate-drive and logic supplies (pulses under 1 A peak; 0.2 mm of 2 oz
+    # copper carries about 1 A continuous at a 10 C rise, IPC-2221).
+    pcb.NetClass("Power", clearance=0.15, track_width=0.2, via_diameter=0.6, via_drill=0.3,
                  patterns=["/esc*/GVDD", "/esc*/VDD_ESC"]),
-    pcb.NetClass("Gate", clearance=0.15, track_width=0.25, via_diameter=0.45, via_drill=0.2,
+    pcb.NetClass("Gate", clearance=0.15, track_width=0.2, via_diameter=0.45, via_drill=0.2,
                  patterns=["/esc*/GH_*", "/esc*/GL_*", "/esc*/BST_*"]),
 ]
 FC_NET_CLASSES = [
