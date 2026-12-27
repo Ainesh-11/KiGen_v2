@@ -370,7 +370,9 @@ def fanout(pads: list[PadCopper], plane_nets: Iterable[str], layers: list[str], 
 
     for pad in todo:
         centre = _centre(pad.shape)
-        if rules.via_in_pad and _inset(centre, pad.shape) >= via_r - 1e-9 and check(pad.net, centre):
+        apart = rules.via_diameter + rules.same_net_via_gap
+        if rules.via_in_pad and _inset(centre, pad.shape) >= via_r - 1e-9 and check(pad.net, centre) \
+                and all(math.dist(centre, v) >= apart - 1e-9 for v in vias.get(pad.net, ())):
             p = (round(centre[0], 4), round(centre[1], 4))
             via = Via(pad.net, p, rules.via_diameter, rules.via_drill, (layers[0], layers[-1]))
             routes.vias.append(via)
