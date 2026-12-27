@@ -642,8 +642,11 @@ OPEN_ITEMS = [
     "+9V inductor (XGL6060-123): its 20 % saturation (5.1 A at 25 C) is only 1 % above the LMR33630's "
     "5.05 A current limit; 30 % drop at 6.7 A. Fine for overload, but check Coilcraft's Isat temperature "
     "derating against the board's hot spot.",
-    "45 A continuous per motor puts up to ~5.5 W into a conducting MOSFET when hot (45 A^2 x 1.8 mOhm x 1.5): needs "
-    "2 oz copper, both sides used for the bridges and prop-wash airflow; derate if a thermal check says so.",
+    "45 A continuous per motor puts up to ~5.5 W into a conducting MOSFET when hot (45 A^2 x 1.8 mOhm x 1.5), "
+    "spread by the bridges' copper on both sides and prop-wash airflow. The ESC's outer layers are 1 oz (the gate "
+    "drivers' 0.4 mm pitch needs 1 oz rules), so the phase and bridge pours on F.Cu and B.Cu have half the "
+    "copper of 2 oz: their resistance and heat roughly double, and they spread the MOSFETs' heat less. The "
+    "battery current runs in the 2 oz inner pours. Thermal-check the bridges and derate if needed.",
     "Shunt (WSLP3921, 0.2 mOhm): route the Kelvin sense pads (2, 3) as a pair to the INA181, and give the "
     "power pads copper and vias for 6.5 W at 180 A peak (Vishay: rating depends on the board's heat spreading).",
     "Sensor power sequencing: the sensors run from +3V3S (LP5907), the MCU from +3V3. A sensor pin held high "
@@ -662,8 +665,9 @@ OPEN_ITEMS = [
     "BMP390 and PG-TSDSON-8 FL footprints: set mask expansion and check paste against the fab's rules; the "
     "footprints leave mask expansion to the board setting (Bosch gives none, Infineon draws the mask without a "
     "dimension).",
-    "PCB stackups: dielectric thicknesses in board.py are nominal (ESC 0.20/0.24/0.28/0.24/0.20 mm with six "
-    "2 oz layers, FC 0.20/0.40/0.24/0.40/0.20 mm with 1 oz outer and 0.5 oz inner); JLCPCB fixes the build-up "
+    "PCB stackups: dielectric thicknesses in board.py are nominal (ESC 0.235/0.24/0.28/0.24/0.235 mm with 1 oz "
+    "outer and 2 oz inner (confirm JLCPCB builds this mix: their page lists the outer and inner weights "
+    "separately), FC 0.20/0.40/0.24/0.40/0.20 mm with 1 oz outer and 0.5 oz inner); JLCPCB fixes the build-up "
     "per order. Take their 6-layer stackups before ordering. USB D+/D- (90 Ohm differential) are autorouted "
     "at the default width, not impedance-matched: full-speed USB (12 Mbit/s) tolerates it over these lengths.",
     "FC board placement is area-bound (about 73 % of each side under courtyards). The MCU's capacitors are "

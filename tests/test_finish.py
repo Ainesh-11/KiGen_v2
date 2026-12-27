@@ -69,6 +69,67 @@ def test_finish_routes_round_a_wall():
     _check_clearance(pads, routing.Routes([wall] + done.tracks, done.vias), 0.1)
 
 
+def test_heavier_inner_copper_keeps_its_own_minimum():
+    """The top is walled off; the way under is a slot in another net's
+    copper on B.Cu.  A 0.1 mm track with 0.1 mm clearance fits a 0.35 mm
+    slot; with B.Cu's minimum at 0.15 mm (2 oz under 1 oz) it does not,
+    and through a 0.5 mm slot the track on B.Cu is 0.15 mm wide and keeps
+    0.15 mm."""
+    a, b = _pad("R1", "N", (0, 0), layers=("F.Cu", "B.Cu")), _pad("R2", "N", (6, 0), layers=("F.Cu", "B.Cu"))
+    top = T("W", "F.Cu", 0.2, (3.0, -3.5), (3.0, 3.5))
+
+    def slot(width):
+        edge = (width + 0.1) / 2
+        return [T("X", "B.Cu", 0.1, (3.0, -3.5), (3.0, -edge)), T("X", "B.Cu", 0.1, (3.0, edge), (3.0, 3.5))]
+
+    def run(width, least):
+        rules = finish.FinishRules(grid=0.025, rounds=1, via=RULES.via, layer_minimum=least)
+        fixed = routing.Routes([top] + slot(width), [])
+        return finish.finish([a, b], routing.Routes([], []), LAYERS, ["F.Cu", "B.Cu"], OUTLINE,
+                             lambda n, m: 0.1, lambda n: 0.1, rules=rules, fixed=fixed), fixed
+
+    (done, left), _ = run(0.35, {})
+    assert left == [] and {t.width for t in done.tracks if t.layer == "B.Cu"} == {0.1}
+    (done, left), _ = run(0.35, {"B.Cu": 0.15})
+    assert left
+    (done, left), fixed = run(0.5, {"B.Cu": 0.15})
+    under = [t for t in done.tracks if t.layer == "B.Cu"]
+    assert left == [] and under and {t.width for t in under} == {0.15}
+    for t in under:
+        for u in fixed.tracks:
+            if u.layer == "B.Cu":
+                gap = distance(Shape((t.start, t.end), t.width / 2), Shape((u.start, u.end), u.width / 2))
+                assert gap >= 0.15 - 1e-6
+
+
+def test_a_rip_up_that_costs_as_much_as_it_joins_is_undone():
+    """One routing layer, and net Y's autorouted track across the whole
+    board between N's pads: N can join only by cutting Y.  Where Y then
+    finds a way back (round N's pad) the trade stands.  With N's pads at
+    the board's edges Y has none: the trade gains nothing, so it is undone
+    and Y stays whole; without transactions the cut stands (until Y cuts
+    N back in the next round)."""
+    y1, y2 = _pad("R3", "Y", (3.0, -2.6), 0.1), _pad("R4", "Y", (3.0, 2.6), 0.1)
+    cross = T("Y", "F.Cu", 0.1, (3.0, -2.55), (3.0, 2.55))
+
+    def run(n_at, transactional=True, log=None):
+        pads = [_pad("R1", "N", n_at[0]), _pad("R2", "N", n_at[1]), y1, y2]
+        rules = finish.FinishRules(grid=0.05, rounds=1, via=RULES.via, transactional=transactional)
+        return finish.finish(pads, routing.Routes([cross], []), LAYERS, ["F.Cu"], OUTLINE,
+                             lambda n, m: 0.1, lambda n: 0.1, rules=rules, log=log)
+
+    done, left = run(((0, 0), (6, 0)))
+    assert left == [] and cross not in done.tracks
+    edges = ((-1.65, 0), (9.65, 0))
+    said: list[str] = []
+    done, left = run(edges, log=said.append)
+    assert cross in done.tracks and dict(left) == {"N": 2}
+    assert any("N: undone" in s for s in said)
+    said.clear()
+    run(edges, transactional=False, log=said.append)
+    assert any("ripped (['Y'])" in s for s in said) and not any("undone" in s for s in said)
+
+
 def test_finish_rips_up_an_autorouted_track_in_the_way():
     """Only rippable copper blocks the way: a channel of fixed copper,
     closed across, on both layers, by autorouted tracks of net Y.  The

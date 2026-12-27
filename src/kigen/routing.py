@@ -292,6 +292,14 @@ class FanoutRules:
     # end, then turn to the via: the usual QFN fan, where straight stubs
     # from neighbouring 0.4 mm pins block each other's vias.  0: no knee.
     knee: float = 0.0
+    # Least clearance per layer, mm (heavier inner copper than outer): a
+    # via has copper on every layer, so it keeps each layer's minimum.
+    layer_minimum: dict[str, float] = field(default_factory=dict)
+    # A pad may join a larger pad of its own part and net that holds a via
+    # in its middle (a QFN's ground pins and its exposed pad) by a straight
+    # stub, instead of a via of its own outside the pin ring, where it
+    # blocks the signal pins' way out.  Needs via_in_pad.
+    to_own_pad: bool = False
 
 
 def fanout(pads: list[PadCopper], plane_nets: Iterable[str], layers: list[str], outline: Outline,
@@ -347,6 +355,11 @@ def fanout(pads: list[PadCopper], plane_nets: Iterable[str], layers: list[str], 
             e += 0.1
     # Fine-pitch pins first, while there is room: smallest pad first.
     todo.sort(key=lambda pad: (_area(pad.shape), pad.ref, pad.number))
+    # Pads big enough to hold a via in their middle, by part and net.
+    holders: dict[tuple[str, str], list[PadCopper]] = {}
+    for pad in todo:
+        if _inset(_centre(pad.shape), pad.shape) >= rules.via_diameter / 2 - 1e-9:
+            holders.setdefault((pad.ref, pad.net), []).append(pad)
     routes = Routes()
     vias: dict[str, list[tuple[float, float]]] = {}
     via_r, drill_r = rules.via_diameter / 2, rules.via_drill / 2
@@ -381,6 +394,25 @@ def fanout(pads: list[PadCopper], plane_nets: Iterable[str], layers: list[str], 
                 obstacles.add_copper(layer, Shape((p,), via_r), pad.net, via)
             obstacles.add_hole(Shape((p,), drill_r), pad.net, via)
             continue
+        # A larger pad of the part's own on the net, holding a via: a stub
+        # into it is enough.
+        if rules.to_own_pad and rules.via_in_pad:
+            joined = False
+            for big in sorted(holders.get((pad.ref, pad.net), ()), key=lambda b: distance(b.shape, pad.shape)):
+                if big is pad or _area(big.shape) <= _area(pad.shape):
+                    continue
+                x0, y0, x1, y1 = big.shape.bounds()
+                m = rules.stub_width / 2 + 0.01
+                end = (round(min(max(centre[0], x0 + m), x1 - m), 4), round(min(max(centre[1], y0 + m), y1 - m), 4))
+                if _inset(end, big.shape) < 0 or not stub_ok(pad, centre, end):
+                    continue
+                track = Track(pad.net, next(iter(pad.layers)), rules.stub_width, centre, end)
+                routes.tracks.append(track)
+                obstacles.add_copper(track.layer, Shape((centre, end), rules.stub_width / 2), pad.net, track)
+                joined = True
+                break
+            if joined:
+                continue
         # A same-net via in reach: a stub to it is enough.
         near = sorted((math.dist(centre, v), v) for v in vias.get(pad.net, ()) if math.dist(centre, v) <= rules.reuse)
         joined = False
@@ -459,7 +491,8 @@ def _via_check(obstacles: Obstacles, layers: list[str], outline: Outline, cleara
         for layer in layers:
             for shape, net, owner in obstacles.near_copper(layer, copper, reach):
                 if net != net_name:
-                    if distance(copper, shape) < clearance(net_name, net) - 1e-9:
+                    if distance(copper, shape) < max(clearance(net_name, net),
+                                                     rules.layer_minimum.get(layer, 0.0)) - 1e-9:
                         return False
                     if distance(hole, shape) < rules.hole_clearance - 1e-9:
                         return False
@@ -518,6 +551,8 @@ class StitchRules:
     # reads the sliver between them as a connection narrower than its
     # minimum width.
     same_net_gap: float = 0.15
+    # Least clearance per layer, mm (as FanoutRules.layer_minimum).
+    layer_minimum: dict[str, float] = field(default_factory=dict)
 
 
 def _same_net_ok(obstacles: Obstacles, layers: list[str], net: str, p, via_r: float, gap: float) -> bool:
@@ -694,10 +729,46 @@ def prune_dangling(routes: Routes, pads: Iterable[PadCopper], fixed: Routes | No
         tracks, own_vias = keep, keep_vias
 
 
+def _close(text: str, i: int) -> int:
+    """The index just past the s-expression opening at ``text[i]``."""
+    depth = 0
+    while True:
+        c = text[i]
+        if c == '"':
+            i = text.index('"', i + 1) + 1
+            continue
+        depth += {"(": 1, ")": -1}.get(c, 0)
+        i += 1
+        if depth == 0:
+            return i
+
+
+def _edit_children(text: str, section: str, head: str, edit) -> str:
+    """Replace each child of the first ``section`` that starts with
+    ``head`` by ``edit(child)`` ("" removes it, with its line)."""
+    start = text.index(section)
+    end = _close(text, start)
+    body, out, pos = text[start:end], [], 0
+    i = len(section)
+    while (j := body.find("(", i, len(body) - 1)) >= 0:
+        k = _close(body, j)
+        child = body[j:k]
+        new = edit(child) if child.startswith(head) else child
+        if new:
+            out.append(body[pos:j] + new)
+        else:
+            line = body.rfind("\n", pos, j)
+            out.append(body[pos:line if line >= 0 and not body[line:j].strip() else j])
+        pos, i = k, k
+    out.append(body[pos:])
+    return text[:start] + "".join(out) + text[end:]
+
+
 def prepare_design(text: str, *, drop_nets: Iterable[str] = (), edge_inset: float = 0.0,
                    via_growth: dict[str, float] | None = None,
                    keepouts: Iterable[tuple[str, list[tuple[float, float]]]] = (),
-                   open_layers: Iterable[str] = ()) -> str:
+                   open_layers: Iterable[str] = (),
+                   layer_minimum: dict[str, float] | None = None) -> str:
     """Adapt a KiCad Specctra design (DSN text) to KiCad's rules where the
     format cannot say them: ``drop_nets`` leave the network (nets another
     step connects), the boundary moves in by ``edge_inset`` mm (the edge
@@ -707,8 +778,11 @@ def prepare_design(text: str, *, drop_nets: Iterable[str] = (), edge_inset: floa
     their real size).  ``keepouts`` are (layer, polygon in board mm) areas
     the router keeps all copper out of.  ``open_layers`` lose their planes
     (zones KiCad exports as solid copper): signal layers whose pour fills
-    round the routes, so the router may use them.  Units are the design's
-    own (``(unit um)``; KiCad writes y upwards)."""
+    round the routes, so the router may use them.  ``layer_minimum`` maps a
+    layer to the least track width and clearance in mm its copper allows
+    (heavier inner copper than outer): each net class keeps its own values
+    where they are larger.  Units are the design's own (``(unit um)``;
+    KiCad writes y upwards)."""
     unit = re.search(r"\(unit (\w+)\)", text)
     per_mm = 1.0 / _UNITS[unit.group(1) if unit else "um"]
     drop = set(drop_nets)
@@ -726,6 +800,22 @@ def prepare_design(text: str, *, drop_nets: Iterable[str] = (), edge_inset: floa
             out.append(lines[i])
             i += 1
         text = "\n".join(out)
+
+        def edit_class(block: str) -> str:
+            # The members run to the class's first sub-expression, over
+            # as many lines as KiCad wrapped them.
+            at = block.index("(", 1)
+            words = block[:at].split()
+            kept = [n for n in words[2:] if n.strip('"') not in drop]
+            indent = block[:at][len(block[:at].rstrip(" ")):]
+            return "" if not kept else " ".join(words[:2] + kept) + "\n" + indent + block[at:]
+
+        def edit_wire(block: str) -> str:
+            m = re.search(r"\(net (\S+?)\)", block)
+            return "" if m and m.group(1).strip('"') in drop else block
+        text = _edit_children(text, "(network", "(class ", edit_class)
+        if "(wiring" in text:
+            text = _edit_children(text, "(wiring", "(", edit_wire)
     for layer in open_layers:
         while True:
             m = re.search(r"\(plane \S+ \(polygon " + re.escape(layer) + r" ", text)
@@ -740,6 +830,14 @@ def prepare_design(text: str, *, drop_nets: Iterable[str] = (), edge_inset: floa
             end = text.index("\n", i) + 1 if text[i:].startswith("\n") or text[i:i + 1].isspace() else i
             start = text.rindex("\n", 0, m.start()) + 1
             text = text[:start] + text[end:] if not text[start:m.start()].strip() else text[:m.start()] + text[i:]
+    if layer_minimum:
+        # A class's rule; the structure's own rule (with its smd_smd line) is left as KiCad wrote it.
+        def per_layer(m):
+            width, gap = float(m.group(2)), float(m.group(3))
+            return m.group(0) + "".join(
+                f"\n{m.group(1)}(layer_rule {layer} (rule (width {max(width, least * per_mm):g})"
+                f" (clearance {max(gap, least * per_mm):g})))" for layer, least in layer_minimum.items())
+        text = re.sub(r"(?m)^( *)\(rule\s*\(width ([\d.]+)\)\s*\(clearance ([\d.]+)\)\s*\)", per_layer, text)
     for name, diameter in (via_growth or {}).items():
         size = f"{diameter * per_mm:g}"
         text = re.sub(r'(\(padstack "' + re.escape(name) + r'"[\s\S]*?\(attach off\))',
@@ -761,6 +859,36 @@ def prepare_design(text: str, *, drop_nets: Iterable[str] = (), edge_inset: floa
             return m.group(1) + " ".join(f"{cx + (x - cx) * fx:.0f} {cy + (y - cy) * fy:.0f}" for x, y in pts)
         text = re.sub(r"(\(boundary\s*\(path pcb 0\s+)([-\d\s.]+)", shrink, text, count=1)
     return text
+
+
+def merge_sessions(parts: list[tuple[str, Callable[[str], bool]]]) -> str:
+    """One Specctra session from several of the same design: from each
+    (session text, keep) the nets ``keep`` accepts (each net from one
+    session only), and every via padstack they name.  The first session
+    gives the frame (placement and resolution)."""
+    nets: dict[str, str] = {}
+    padstacks: dict[str, str] = {}
+    for text, keep in parts:
+        if "(library_out" in text:
+            _edit_children(text, "(library_out", "(padstack ",
+                           lambda b: padstacks.setdefault(b.split()[1], b))
+        def take(block: str) -> str:
+            name = block.split()[1].strip('"')
+            if keep(name):
+                if name in nets:
+                    raise ValueError(f"net {name} kept from two sessions")
+                nets[name] = block
+            return block
+        _edit_children(text, "(network_out", "(net ", take)
+    frame = parts[0][0]
+    out = _edit_children(frame, "(network_out", "(net ", lambda b: "")
+    at = _close(out, out.index("(network_out")) - 1
+    out = out[:at] + "".join(f"  {b}\n    " for b in nets.values()) + out[at:]
+    if "(library_out" in out:
+        out = _edit_children(out, "(library_out", "(padstack ", lambda b: "")
+        at = _close(out, out.index("(library_out")) - 1
+        out = out[:at] + "".join(f"  {b}\n    " for b in padstacks.values()) + out[at:]
+    return out
 
 
 def run_freerouting(design: Path, session: Path, *, passes: int = 20, jar: str | None = None,

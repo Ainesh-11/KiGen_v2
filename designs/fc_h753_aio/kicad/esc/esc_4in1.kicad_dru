@@ -5,3 +5,7 @@
 (rule "Pad hole to hole (JLCPCB)"
   (constraint hole_to_hole (min 0.45mm))
   (condition "(A.Type == 'Pad' && A.Hole_Size_X > 0.35mm) || (B.Type == 'Pad' && B.Hole_Size_X > 0.35mm)"))
+(rule "Inner layer track and space (heavier copper)"
+  (layer inner)
+  (constraint track_width (min 0.15mm))
+  (constraint clearance (min 0.15mm)))

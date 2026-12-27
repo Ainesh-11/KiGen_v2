@@ -8,15 +8,19 @@ Decisions (asked and answered):
   parts), the bulk capacitor on leads off the PCB;
 * 36 x 36 mm outline around the 30.5 x 30.5 mm stack pattern;
 * 4.0 mm holes for M3 soft-mount grommets;
-* 6 copper layers: 2 oz on every layer of the ESC board; 1 oz outer and
-  0.5 oz inner on the FC board (it draws 3.6 A at most, and 2 oz rules
+* 6 copper layers: 1 oz outer and 2 oz inner on the ESC board (2 oz
+  outer rules, 0.15/0.15 mm, could not route the gate drivers' 0.4 mm
+  pitch pins; the battery current is in the 2 oz inner pours); 1 oz outer
+  and 0.5 oz inner on the FC board (it draws 3.6 A at most, and 2 oz rules
   left it too dense to route);
 * JLCPCB's published multilayer rules (jlcpcb.com/capabilities/pcb-capabilities,
-  read 2026-12-24): track/space 0.15/0.15 mm at 2 oz outer and 0.09/0.09 mm
-  at 1 oz (0.1 here), vias 0.2 mm drill / 0.45 mm pad without the small-via
-  surcharge, via hole to track 0.2 mm, via hole to hole 0.2 mm, PTH to track
-  0.28 mm, pad hole to hole 0.45 mm, 0.2 mm copper to routed edge, 0.15 mm
-  pad-to-silkscreen, 0.1 mm solder-mask bridge.
+  read 2026-12-24): track/space 0.09/0.09 mm at 1 oz outer (0.1 here) and
+  0.15/0.15 mm at 2 oz (outer; the page gives no inner figures, so the
+  ESC's 2 oz inner layers take the 2 oz value), vias 0.2 mm drill /
+  0.45 mm pad without the small-via surcharge, via hole to track 0.2 mm,
+  via hole to hole 0.2 mm, PTH to track 0.28 mm, pad hole to hole
+  0.45 mm, 0.2 mm copper to routed edge, 0.15 mm pad-to-silkscreen,
+  0.1 mm solder-mask bridge.
 
 The nets come from the schematic through KiGen's connectivity (the same
 netlist KiCad exports); nothing here names a connection.
@@ -24,6 +28,7 @@ netlist KiCad exports); nothing here names a connection.
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import sys
 from pathlib import Path
@@ -104,21 +109,21 @@ def write_library(directory: Path = FOOTPRINT_DIR / "KiGen_Board.pretty") -> Pat
 # Stackups: six layers, 1.6 mm nominal (dielectrics to confirm with
 # JLCPCB's build-up, see parts.OPEN_ITEMS).  In1 and In4 are ground planes
 # on both boards.
-ESC_STACKUP = pcb.Stackup(  # 2 oz (0.07 mm) on every layer: battery and motor current
+ESC_STACKUP = pcb.Stackup(  # 1 oz outer (the drivers' fine pitch), 2 oz (0.07 mm) inner: battery current
     coppers=[
-        pcb.CopperLayer("F.Cu"),
+        pcb.CopperLayer("F.Cu", thickness=0.035),
         pcb.CopperLayer("In1.Cu", kind="power"),   # ground plane
         pcb.CopperLayer("In2.Cu"),                 # signals
         pcb.CopperLayer("In3.Cu"),                 # battery pour round the routes (a routing layer too)
         pcb.CopperLayer("In4.Cu"),                 # ground pour round the routes (second routing layer inside)
-        pcb.CopperLayer("B.Cu"),
+        pcb.CopperLayer("B.Cu", thickness=0.035),
     ],
     dielectrics=[
-        pcb.Dielectric("prepreg", 0.20),
+        pcb.Dielectric("prepreg", 0.235),
         pcb.Dielectric("core", 0.24),
         pcb.Dielectric("prepreg", 0.28),
         pcb.Dielectric("core", 0.24),
-        pcb.Dielectric("prepreg", 0.20),
+        pcb.Dielectric("prepreg", 0.235),
     ],
 )
 FC_STACKUP = pcb.Stackup(  # 1 oz outer, 0.5 oz inner (JLCPCB's default): 3.6 A at most, routing density
@@ -153,7 +158,14 @@ HOLE_RULES = """(version 1)
 """
 
 
-def _rules(track_space: float) -> pcb.DesignRules:
+def _rules(track_space: float, inner_space: float | None = None) -> pcb.DesignRules:
+    """``inner_space``: the inner layers' own track/space, where heavier
+    copper than the outer layers' needs more (a custom rule)."""
+    inner = "" if inner_space is None else f"""(rule "Inner layer track and space (heavier copper)"
+  (layer inner)
+  (constraint track_width (min {inner_space}mm))
+  (constraint clearance (min {inner_space}mm)))
+"""
     return pcb.DesignRules(
         min_clearance=track_space,
         min_track_width=track_space,
@@ -167,31 +179,42 @@ def _rules(track_space: float) -> pcb.DesignRules:
         min_text_height=1.0,
         min_text_thickness=0.15,
         solder_mask_min_width=0.1,
-        custom_rules=HOLE_RULES,
+        custom_rules=HOLE_RULES + inner,
     )
 
 
-# JLCPCB multilayer track/space: 0.15/0.15 mm at 2 oz outer; 0.09/0.09 mm
-# at 1 oz outer, taken as 0.1 for margin.
-ESC_RULES = _rules(0.15)
+# JLCPCB multilayer track/space: 0.09/0.09 mm at 1 oz outer, taken as 0.1
+# for margin; 0.15/0.15 mm at 2 oz, which the ESC's inner layers keep.
+ESC_INNER_SPACE = 0.15
+ESC_RULES = _rules(0.1, ESC_INNER_SPACE)
 FC_RULES = _rules(0.1)
+
+
+def layer_minimum(name: str) -> dict[str, float]:
+    """Inner layers whose track/space is above the board's (heavier copper)."""
+    if name != "esc_4in1":
+        return {}
+    return {c.name: ESC_INNER_SPACE for c in ESC_STACKUP.coppers[1:-1]}
 
 # Track widths are what the routers lay; the current itself is in the
 # pours and planes (power_copper).  What a track carries is a tap: a
 # driver's supply or switch-node pin, a bootstrap capacitor, a sense
-# divider, all at 0.4-0.5 mm pitch pins a wider track cannot reach: no
-# class is wider than the gate drivers' 0.2 mm pins (Freerouting leaves a
-# 0.25 or 0.3 mm net to them unrouted, even alone on the board).
+# divider, all at 0.4-0.5 mm pitch pins a wider track cannot reach.  Every
+# ESC class lays the 1 oz minimum: Freerouting leaves a track wider than the
+# gate drivers' 0.2 mm pins unrouted, even alone on the board, and between
+# 0.4 mm pitch pins only 0.1/0.1 leaves it room to escape them all.  On the
+# 2 oz inner layers every class is 0.15/0.15 (layer_minimum).
 ESC_NET_CLASSES = [
-    pcb.NetClass("Default", clearance=0.15, track_width=0.2, via_diameter=0.45, via_drill=0.2),
+    pcb.NetClass("Default", clearance=0.1, track_width=0.1, via_diameter=0.45, via_drill=0.2),
     # Battery and motor phases: copper pours carry the current.
-    pcb.NetClass("HighCurrent", clearance=0.2, track_width=0.2, via_diameter=0.6, via_drill=0.3,
+    pcb.NetClass("HighCurrent", clearance=0.1, track_width=0.1, via_diameter=0.6, via_drill=0.3,
                  patterns=["+BATT", "/battery/BAT_N", "/battery/ISNS_*", "/esc*/PHASE_*"]),
-    # Gate-drive and logic supplies (pulses under 1 A peak; 0.2 mm of 2 oz
-    # copper carries about 1 A continuous at a 10 C rise, IPC-2221).
-    pcb.NetClass("Power", clearance=0.15, track_width=0.2, via_diameter=0.6, via_drill=0.3,
+    # Gate-drive and logic supplies: tens of mA on average (gate charge at
+    # the PWM rate, the ESC MCU), pulses of under 1 A for tens of ns; 0.1 mm
+    # of 1 oz copper carries about 0.45 A continuous at a 10 C rise (IPC-2221).
+    pcb.NetClass("Power", clearance=0.1, track_width=0.1, via_diameter=0.6, via_drill=0.3,
                  patterns=["/esc*/GVDD", "/esc*/VDD_ESC"]),
-    pcb.NetClass("Gate", clearance=0.15, track_width=0.2, via_diameter=0.45, via_drill=0.2,
+    pcb.NetClass("Gate", clearance=0.1, track_width=0.1, via_diameter=0.45, via_drill=0.2,
                  patterns=["/esc*/GH_*", "/esc*/GL_*", "/esc*/BST_*"]),
 ]
 FC_NET_CLASSES = [
@@ -281,6 +304,20 @@ FANOUT_NETS = {"fc_h753": ("GND",), "esc_4in1": ("GND", "+BATT")}
 # pads on 6-layer boards by default); else a via beside it, stubs up to
 # 4 mm in 32 directions: the 0.5 mm-pitch parts' ground pins need room.
 FANOUT = routing.FanoutRules(max_stub=4.0, directions=32, via_in_pad=True)
+
+
+# Ground pins stubbed into their part's exposed pad, not given vias outside
+# the pin ring (FanoutRules.to_own_pad): the ESC's gate drivers need the
+# ring for their signal pins.  The FC keeps its own vias: its routed
+# session was made round them.
+OWN_PAD_FANOUT = {"esc_4in1"}
+
+
+def fanout_rules(name: str) -> routing.FanoutRules:
+    """FANOUT with the board's inner-layer minimum (its vias reach every
+    layer), and OWN_PAD_FANOUT."""
+    return dataclasses.replace(FANOUT, layer_minimum=layer_minimum(name), to_own_pad=name in OWN_PAD_FANOUT)
+
 # Signal pins escaped before the autorouter (signal_fanout), by part
 # value: e.g. the ESC's 0.4 and 0.5 mm-pitch QFNs, {"esc_4in1":
 # ("DRV8328CRUYR", "STM32G051G8U6")}.  Off until a full route shows it
@@ -462,7 +499,8 @@ def fixed_copper(name: str, nets: Netlist, placements: dict[str, pcb.Placement],
         fan = plane_fanout(name, nets, placements, pads, skip=lambda p: _poured(p, zones))
     if areas:
         outline = routing.Outline(*outline_box(name), CORNER_RADIUS)
-        stitched = routing.stitch(areas, pads, layers, outline, routing.net_class_clearance(classes), STITCH,
+        stitch_rules = dataclasses.replace(STITCH, layer_minimum=layer_minimum(name))
+        stitched = routing.stitch(areas, pads, layers, outline, routing.net_class_clearance(classes), stitch_rules,
                                   keepouts=keepouts(nets, placements, layers), fixed=fan)
         fan = routing.Routes(fan.tracks, fan.vias + stitched.vias, fan.unplaced)
     escape = signal_fanout(name, nets, placements, pads, fan, zones)
@@ -539,15 +577,16 @@ def plane_fanout(name: str, nets: Netlist, placements: dict[str, pcb.Placement],
     pads = pads if pads is not None else board_pads(nets, placements, layers)
     todo = [p for p in pads if not (skip and skip(p))]
     return routing.fanout(todo, FANOUT_NETS.get(name, ()), layers, outline,
-                          routing.net_class_clearance(classes), FANOUT,
+                          routing.net_class_clearance(classes), fanout_rules(name),
                           keepouts=keepouts(nets, placements, layers), strict=False,
                           obstacles=routing.pad_obstacles(pads))
 
 
 def copper_items(name: str, nets: Netlist, placements: dict[str, pcb.Placement], net_names: list[str],
-                 routed: bool = True) -> list[pcb.ListNode]:
+                 routed: bool | Path = True) -> list[pcb.ListNode]:
     """Zones, the locked fanout and (``routed``) the session's routes, as
-    board nodes with stable uuids."""
+    board nodes with stable uuids.  ``routed`` may name a session other
+    than the committed one."""
     codes = {net: code for code, net in enumerate(net_names, start=1)}
     x0, y0, x1, y1 = outline_box(name)
     items = []
@@ -568,7 +607,7 @@ def copper_items(name: str, nets: Netlist, placements: dict[str, pcb.Placement],
               for i, v in enumerate(fan.vias)]
     items += [routing.track_node(t, codes[t.net], pcb._uuid(name, "fanout-track", i), locked=True)
               for i, t in enumerate(fan.tracks)]
-    session = route_path(name)
+    session = routed if isinstance(routed, Path) else route_path(name)
     if routed and session.exists():
         planes: dict[str, set[str]] = {}
         for layer, net in PLANES.get(name, []):
@@ -582,7 +621,7 @@ def copper_items(name: str, nets: Netlist, placements: dict[str, pcb.Placement],
 
 
 def build(name: str, directory: Path | None = None,
-          placements: dict[str, pcb.Placement] | None = None, routed: bool = True) -> pcb.Board:
+          placements: dict[str, pcb.Placement] | None = None, routed: bool | Path = True) -> pcb.Board:
     nets = netlist(name, directory)
     board = pcb.Board(
         stackup=SETUP[name][0],
@@ -606,7 +645,7 @@ def build(name: str, directory: Path | None = None,
     return board
 
 
-def write_board(directory: Path, name: str, routed: bool = True, fill: bool = True) -> Path:
+def write_board(directory: Path, name: str, routed: bool | Path = True, fill: bool = True) -> Path:
     """Write board ``name`` into its project folder ``directory`` and merge
     its rules and net classes into the project file the schematic writer
     made.  Zones are filled by KiCad's own filler (``fill``; needs KiCad,

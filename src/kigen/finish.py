@@ -17,7 +17,7 @@ from __future__ import annotations
 import heapq
 import math
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from .copper import Keepout, Obstacles, PadCopper, Shape, distance
 from .routing import FanoutRules, Outline, Routes, Track, Via, _centre, _via_check
@@ -131,6 +131,11 @@ class FinishRules:
     # nets that want one place do not trade it for ever); None: never rip.
     rip_cost: float | None = 20.0
     rounds: int = 4
+    # A rip-up is kept only if, once the nets it cut have been joined again
+    # where they can be without more ripping, fewer connections are left
+    # open; else it is undone.  Off: the cut nets wait for the next round
+    # (and one join may cost several).
+    transactional: bool = True
     # Each rip adds this to the cost of every cell the ripped copper used
     # (and its neighbours), for every net: contested places grow dear, and
     # the net with a cheaper way round takes it (PathFinder's history).
@@ -146,6 +151,9 @@ class FinishRules:
     repair_margins: tuple[float, ...] = (0.5, 1.0, 1.5)
     repair_orders: int = 24
     via: FanoutRules = field(default_factory=FanoutRules)
+    # Least track width and clearance per layer, mm (heavier inner copper
+    # than outer); a net's own values hold where larger.
+    layer_minimum: dict[str, float] = field(default_factory=dict)
 
 
 @dataclass
@@ -217,6 +225,37 @@ def finish(pads: list[PadCopper], routes: Routes, layers: list[str], routing_lay
     def snapshot():
         return Routes([i for i in live if isinstance(i, Track)], [i for i in live if isinstance(i, Via)])
 
+    def net_pieces(net: str):
+        return clusters([p for p in pads if p.net == net],
+                        [t for t in fixed.tracks + live if isinstance(t, Track) and t.net == net],
+                        [v for v in fixed.vias + live if isinstance(v, Via) and v.net == net],
+                        layers, plane_layers).get(net, [])
+
+    no_rip = replace(rules, rip_cost=None)
+
+    def rejoin(net: str) -> list[object]:
+        """Join ``net``'s pieces where free copper allows (no ripping);
+        returns what it laid."""
+        laid: list[object] = []
+        parts = net_pieces(net)
+        while len(parts) > 1:
+            parts = sorted(parts, key=len)
+            others = [i for p in parts[1:] for i in p]
+            found = None
+            for w in [width(net)] + ([rules.neck_width] if rules.neck_width and rules.neck_width < width(net) else []):
+                found = _route(_Net(net, w), parts[0], others, hard, soft, via_ok, layers, routing_layers,
+                               outline, clearance, keepouts, no_rip, ripped_count, history=history)
+                if found is not None:
+                    break
+            if found is None:
+                break
+            for item in found[0]:
+                live.append(item)
+                add(soft, item)
+                laid.append(item)
+            parts = net_pieces(net)
+        return laid
+
     best, best_apart = snapshot(), None
     for round_ in range(rules.rounds):
         pieces = apart_now()
@@ -249,16 +288,20 @@ def finish(pads: list[PadCopper], routes: Routes, layers: list[str], routing_lay
                     break
                 items, rip = found
                 victims = {item.net for item in rip}
+                touched = {net} | victims
+                before = sum(len(net_pieces(n)) - 1 for n in touched) if rip and rules.transactional else 0
+                removed: list[object] = []
+                added: list[object] = []
                 for item in rip:
                     if item in live:
                         live.remove(item)
                         soft.remove(item)
+                        removed.append(item)
                         remember(item)
                 # What a cut leaves dangling goes too, so a broken net is
                 # routed again from its pads (and may take another way),
                 # not patched across the same place.
                 for victim in victims:
-                    ripped_count[victim] = ripped_count.get(victim, 0) + 1
                     mine = [i for i in live if i.net == victim]
                     anchors = [p for p in pads if p.net == victim] + \
                         [i for i in fixed.tracks + fixed.vias if i.net == victim]
@@ -267,9 +310,28 @@ def finish(pads: list[PadCopper], routes: Routes, layers: list[str], routing_lay
                         if id(item) not in keep:
                             live.remove(item)
                             soft.remove(item)
+                            removed.append(item)
                 for item in items:
                     live.append(item)
                     add(soft, item)
+                    added.append(item)
+                if rip and rules.transactional:
+                    for victim in sorted(victims):
+                        added += rejoin(victim)
+                    after = sum(len(net_pieces(n)) - 1 for n in touched)
+                    if after >= before:
+                        for item in added:
+                            if item in live:
+                                live.remove(item)
+                                soft.remove(item)
+                        for item in removed:
+                            live.append(item)
+                            add(soft, item)
+                        if log:
+                            log(f"  {net}: undone (ripping {sorted(victims)} left {after} apart, not {before})")
+                        break
+                for victim in victims:
+                    ripped_count[victim] = ripped_count.get(victim, 0) + 1
                 if log:
                     log(f"  {net}: {len(items)} items, {len(rip)} ripped ({sorted({r.net for r in rip})})")
                 parts = clusters([p for p in pads if p.net == net],
@@ -472,15 +534,22 @@ def _route(net: _Net, source: list[object], target: list[object], obstacles: Obs
            layers: list[str], routing_layers: list[str], outline: Outline, clearance, keepouts: list[Keepout],
            rules: FinishRules, ripped_count: dict[str, int], region: tuple[float, float, float, float] | None = None,
            history: dict[tuple[str, int, int], float] | None = None):
-    g, w = rules.grid, net.width
-    reach = rules.max_clearance + rules.margin
+    g = rules.grid
+    least = rules.layer_minimum
+    reach = max([rules.max_clearance, *least.values()]) + rules.margin
+
+    def w_on(layer: str) -> float:
+        return max(net.width, least.get(layer, 0.0))
+
+    def space(layer: str, other_net: str) -> float:
+        return max(clearance(net.name, other_net), least.get(layer, 0.0))
 
     def point(cell) -> tuple[float, float]:
         return (round(cell[0] * g, 6), round(cell[1] * g, 6))
 
     def clear(layer: str, shape: Shape, margin: float) -> bool:
         for other, other_net, _ in obstacles.near_copper(layer, shape, reach):
-            if other_net != net.name and distance(shape, other) < clearance(net.name, other_net) + margin - 1e-9:
+            if other_net != net.name and distance(shape, other) < space(layer, other_net) + margin - 1e-9:
                 return False
         x0, y0, x1, y1 = shape.bounds()
         for (kx0, ky0, kx1, ky1), k in local_keepouts.get(layer, ()):
@@ -493,7 +562,7 @@ def _route(net: _Net, source: list[object], target: list[object], obstacles: Obs
     def conflicts(layer: str, shape: Shape, margin: float) -> list:
         """The rippable items ``shape`` would be too near."""
         return [owner for other, other_net, owner in soft.near_copper(layer, shape, reach)
-                if other_net != net.name and distance(shape, other) < clearance(net.name, other_net) + margin - 1e-9]
+                if other_net != net.name and distance(shape, other) < space(layer, other_net) + margin - 1e-9]
 
     def penalty(items) -> float:
         return sum(rules.rip_cost * (1 + ripped_count.get(o.net, 0)) ** 2 for o in {id(o): o for o in items}.values())
@@ -505,6 +574,7 @@ def _route(net: _Net, source: list[object], target: list[object], obstacles: Obs
         key = (layer, cell[0], cell[1])
         if key not in free:
             p = point(cell)
+            w = w_on(layer)
             shape = Shape((p,), w / 2)
             if outline.depth(p) < rules.via.edge_clearance + w / 2 or not clear(layer, shape, rules.margin):
                 free[key] = None
@@ -521,6 +591,7 @@ def _route(net: _Net, source: list[object], target: list[object], obstacles: Obs
     vias_at: dict[tuple[int, int], float | None] = {}
 
     reuse: set[tuple[float, float]] = set()
+    widest = max(w_on(layer) for layer in routing_layers)
 
     def own_via(p) -> str:
         """"reuse": a via of the net already takes a track ending at
@@ -531,7 +602,7 @@ def _route(net: _Net, source: list[object], target: list[object], obstacles: Obs
                 if other_net != net.name or not isinstance(owner, Via):
                     continue
                 gap = math.dist(p, owner.at)
-                if gap <= owner.diameter / 2 - w / 2 - 1e-6 and owner.layers == (layers[0], layers[-1]):
+                if gap <= owner.diameter / 2 - widest / 2 - 1e-6 and owner.layers == (layers[0], layers[-1]):
                     return "reuse"
                 if gap < (owner.drill + rules.via.via_drill) / 2 + rules.via.hole_to_hole - 1e-9:
                     return "near"
@@ -561,7 +632,7 @@ def _route(net: _Net, source: list[object], target: list[object], obstacles: Obs
                     out[layer].append(("area", item.shape))
             elif isinstance(item, Via):
                 for layer in set(_via_layers(item, layers)) & set(routing_layers):
-                    out[layer].append(("area", Shape((item.at,), item.diameter / 2 - w / 2)))
+                    out[layer].append(("area", Shape((item.at,), item.diameter / 2 - w_on(layer) / 2)))
             elif item.layer in routing_layers:
                 out[item.layer] += [("point", item.start), ("point", item.end)]
         return out
@@ -617,7 +688,7 @@ def _route(net: _Net, source: list[object], target: list[object], obstacles: Obs
         return math.hypot(dx, dy) * g * rules.greed
 
     def segment_ok(layer, a, b) -> bool:
-        return clear(layer, Shape((a, b), w / 2), 0.0)   # hard copper only: soft is ripped
+        return clear(layer, Shape((a, b), w_on(layer) / 2), 0.0)   # hard copper only: soft is ripped
 
     heap, came, cost = [], {}, {}
     for layer, anchor_list in src.items():
@@ -648,7 +719,7 @@ def _route(net: _Net, source: list[object], target: list[object], obstacles: Obs
                     rip: dict[int, object] = {}
                     for t in items:
                         if isinstance(t, Track):
-                            hits = conflicts(t.layer, Shape((t.start, t.end), w / 2), 0.0)
+                            hits = conflicts(t.layer, Shape((t.start, t.end), t.width / 2), 0.0)
                         else:
                             hits = [o for layer_ in layers
                                     for o in conflicts(layer_, Shape((t.at,), t.diameter / 2), 0.0)]
@@ -716,7 +787,7 @@ def _items(net: _Net, path, layers: list[str], rules: FinishRules, reuse: set = 
             corners.append(pts[-1])
         for a, b in zip(corners, corners[1:]):
             if a != b:
-                items.append(Track(net.name, run[0][0], net.width, a, b))
+                items.append(Track(net.name, run[0][0], max(net.width, rules.layer_minimum.get(run[0][0], 0.0)), a, b))
 
     for layer, p in path[1:]:
         if layer != run[-1][0]:

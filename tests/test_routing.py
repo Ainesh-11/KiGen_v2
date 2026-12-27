@@ -163,6 +163,49 @@ def test_fanout_gives_each_plane_pad_a_via_within_the_rules():
     _check_rules(routes, pads, rules)
 
 
+def test_fanout_via_keeps_an_inner_layers_own_minimum():
+    """Another net's copper on In1.Cu round a GND pad: the via lands just
+    clear of it, at the board's 0.1 mm, or at In1's own 0.15 mm (2 oz
+    inner under 1 oz outer) when the rules give one."""
+    pads = [p for p in _two_caps() if p.ref == "C1"]
+    box = ((7.7, 9.2), (9.3, 9.2), (9.3, 10.8), (7.7, 10.8))
+    pads.append(copper.PadCopper("Z1", "1", "X", frozenset({"In1.Cu"}), Shape(box, 0.0)))
+    inner = [p for p in pads if p.net == "X"]
+
+    def closest(rules):
+        routes = routing.fanout(pads, ["GND"], LAYERS, OUTLINE, lambda a, b: 0.1, rules)
+        assert len(routes.vias) == 1 and not routes.unplaced
+        via = Shape((routes.vias[0].at,), routes.vias[0].diameter / 2)
+        return min(distance(via, p.shape) for p in inner)
+
+    assert 0.1 - 1e-9 <= closest(routing.FanoutRules(reuse=0.0)) < 0.15
+    assert closest(routing.FanoutRules(reuse=0.0, layer_minimum={"In1.Cu": 0.15})) >= 0.15 - 1e-9
+
+
+def test_fanout_joins_a_ground_pin_to_its_exposed_pad():
+    """A QFN's exposed pad (2.7 mm, GND) and a ground pin 0.2 mm off it,
+    between signal pins at 0.4 mm pitch: with to_own_pad the pin is
+    stubbed into the exposed pad, which holds the via; without, the pin
+    takes a via of its own outside the pin ring."""
+    def rect(cx, cy, w, h):
+        return Shape(((cx - w / 2, cy - h / 2), (cx + w / 2, cy - h / 2), (cx + w / 2, cy + h / 2),
+                      (cx - w / 2, cy + h / 2)), 0.0)
+    pads = [copper.PadCopper("U1", "29", "GND", frozenset({"F.Cu"}), rect(10, 10, 2.7, 2.7)),
+            copper.PadCopper("U1", "17", "GND", frozenset({"F.Cu"}), rect(11.96, 10.2, 0.82, 0.2))]
+    pads += [copper.PadCopper("U1", str(n), f"S{n}", frozenset({"F.Cu"}), rect(11.96, y, 0.82, 0.2))
+             for n, y in ((16, 10.6), (18, 9.8))]
+    joined = routing.fanout(pads, ["GND"], LAYERS, OUTLINE, lambda a, b: 0.1,
+                            routing.FanoutRules(via_in_pad=True, to_own_pad=True, stub_width=0.1))
+    assert [v.at for v in joined.vias] == [(10.0, 10.0)]
+    (stub,) = joined.tracks
+    assert stub.start == (11.96, 10.2) and 8.65 < stub.end[0] < 11.35 and stub.end[1] == 10.2
+    for pin in pads[2:]:
+        assert distance(Shape((stub.start, stub.end), 0.05), pin.shape) >= 0.1 - 1e-9
+    alone = routing.fanout(pads, ["GND"], LAYERS, OUTLINE, lambda a, b: 0.1,
+                           routing.FanoutRules(via_in_pad=True, stub_width=0.1))
+    assert len(alone.vias) == 2
+
+
 def test_fanout_shares_a_near_via_of_the_same_net():
     # C2 turned round beside C1: the GND pads 1 mm apart share one via.
     pads = [p for p in _two_caps() if p.ref == "C1"]
@@ -266,6 +309,11 @@ DESIGN = """(pcb x.dsn
     (plane GND (polygon In4.Cu 0  0 0  10000 0
             10000 -10000  0 -10000))
     (via "Via[0-5]_450:200_um")
+    (rule
+      (width 100)
+      (clearance 100)
+      (clearance 25 (type smd_smd))
+    )
   )
   (library
     (padstack "Via[0-5]_450:200_um"
@@ -281,6 +329,32 @@ DESIGN = """(pcb x.dsn
     (net B
       (pins U1-2 U2-2)
     )
+    (net C
+      (pins U1-3 U2-3)
+    )
+    (net D
+      (pins U1-4 U2-4)
+    )
+    (class kicad_default A B
+      (circuit
+        (use_via "Via[0-5]_450:200_um")
+      )
+      (rule
+        (width 100)
+        (clearance 100)
+      )
+    )
+    (class Wide C
+      D
+      (rule
+        (width 300)
+        (clearance 100)
+      )
+    )
+  )
+  (wiring
+    (wire (path F.Cu 100  0 0  1000 0)(net B)(type protect))
+    (via "Via[0-5]_450:200_um" 500 -500 (net A)(type protect))
   )
 )
 """
@@ -291,11 +365,50 @@ def test_design_preparation():
                                  via_growth={"Via[0-5]_450:200_um": 0.5}, open_layers=["In4.Cu"],
                                  keepouts=[("F.Cu", [(1, 1), (2, 1), (2, 2)])])
     assert "(net A" in out and "(net B" not in out and "U1-2" not in out
+    # Nor in a class or the wiring; a class left with no nets goes.
+    assert "(class kicad_default A\n" in out and "(class Wide C" in out
+    assert '500 -500 (net A)(type protect)' in out and "(path F.Cu 100  0 0  1000 0)" not in out
+    # KiCad wraps a long member list: every line of it counts.
+    assert "(class Wide D\n" in routing.prepare_design(DESIGN, drop_nets=["C"])
+    assert "(class Wide" not in routing.prepare_design(DESIGN, drop_nets=["C", "D"])
     assert out.count("(circle F.Cu 500 0 0)") == 1 and "450 0 0" not in out
     assert "(path pcb 0  100 -100 9900 -100 9900 -9900 100 -9900 100 -100)" in out
     assert "polygon In1.Cu" in out and "In4.Cu" not in out
     assert '(keepout "" (polygon F.Cu 0  1000 -1000  2000 -1000  2000 -2000))' in out
     parse(out)
+
+
+def test_heavier_inner_copper_raises_each_class_there():
+    """2 oz inner layers under 1 oz outer ones: every class gets the inner
+    minimum on each such layer, keeping its own value where larger; the
+    board-wide rule stays as KiCad wrote it."""
+    out = routing.prepare_design(DESIGN, layer_minimum={"In2.Cu": 0.15, "In3.Cu": 0.15})
+    assert out.count("(layer_rule In2.Cu (rule (width 150) (clearance 150)))") == 1
+    assert out.count("(layer_rule In2.Cu (rule (width 300) (clearance 150)))") == 1
+    assert out.count("layer_rule") == 4
+    assert out.split("(library")[0].count("layer_rule") == 0
+    parse(out)
+
+
+def _session(nets: dict[str, str], padstack: str) -> str:
+    body = "".join(f"      (net {n}\n        (wire (path F.Cu 1000  {p}))\n      )\n" for n, p in nets.items())
+    return ("(session s\n  (base_design s)\n  (placement\n    (resolution um 10)\n  )\n  (was_is\n  )\n"
+            "  (routes \n    (resolution um 10)\n    (parser\n    )\n    (library_out \n"
+            f'      (padstack "{padstack}"\n        (shape (circle F.Cu 4500 0 0))\n      )\n    )\n'
+            f"    (network_out \n{body}    )\n  )\n)\n")
+
+
+def test_sessions_merge_by_net():
+    """Groups routed apart join in one session: each net from the session
+    that routed it, every via padstack once."""
+    one = _session({"/a/X": "0 0 100 0", "GND": "5 5 6 6"}, "V1")
+    two = _session({"/b/X": "0 9 100 9", "GND": "7 7 8 8"}, "V2")
+    out = routing.merge_sessions([(one, lambda n: n.startswith("/a/")), (two, lambda n: n.startswith("/b/"))])
+    parse(out)
+    assert "(net /a/X" in out and "(net /b/X" in out and "(net GND" not in out
+    assert "0 9 100 9" in out and '(padstack "V1"' in out and '(padstack "V2"' in out
+    with pytest.raises(ValueError):
+        routing.merge_sessions([(one, lambda n: True), (two, lambda n: n == "GND")])
 
 
 def _square_pad(ref, number, net, centre, half=0.3, layers=("F.Cu",), hole=None):

@@ -98,8 +98,9 @@ def test_boards_share_the_centre_the_esc_is_40mm():
 
 
 def test_stackups_are_six_layers_at_1_6mm():
-    """ESC: 2 oz everywhere (battery and motor current).  FC: 1 oz outer,
-    0.5 oz inner (JLCPCB's default), for its routing density."""
+    """ESC: 1 oz outer (the gate drivers' 0.4 mm pitch) and 2 oz inner
+    (battery current).  FC: 1 oz outer, 0.5 oz inner (JLCPCB's default),
+    for its routing density."""
     for name in NAMES:
         stackup = board.SETUP[name][0]
         assert [c.name for c in stackup.coppers] == pcb.copper_names(6)
@@ -112,16 +113,18 @@ def test_stackups_are_six_layers_at_1_6mm():
     # FC: In1 a solid ground plane, In4 a ground pour that also routes.
     assert [c.kind for c in board.SETUP["fc_h753"][0].coppers][1:5] == ["power", "signal", "signal", "signal"]
     assert board.PLANES["fc_h753"] == [("In1.Cu", "GND"), ("In4.Cu", "GND")]
-    assert all(c.thickness == 0.07 for c in board.SETUP["esc_4in1"][0].coppers)
+    assert [c.thickness for c in board.SETUP["esc_4in1"][0].coppers] == [0.035] + [0.07] * 4 + [0.035]
     fc = [c.thickness for c in board.SETUP["fc_h753"][0].coppers]
     assert fc == [0.035, 0.0175, 0.0175, 0.0175, 0.0175, 0.035]
 
 
-@pytest.mark.parametrize("name, track_space", [("esc_4in1", 0.15), ("fc_h753", 0.1)])
-def test_rules_are_jlcpcb_multilayer(name, track_space):
-    """0.15/0.15 mm at 2 oz outer, 0.09 (0.1 here) at 1 oz; vias 0.2/0.45;
-    via holes 0.2 mm to track and to each other, plated pad holes 0.28 mm
-    to track and 0.45 mm to other holes (custom rules); 0.2 mm to edge."""
+@pytest.mark.parametrize("name", NAMES)
+def test_rules_are_jlcpcb_multilayer(name):
+    """0.09 (0.1 here) at 1 oz outer on both boards, 0.15/0.15 mm on the
+    ESC's 2 oz inner layers (a custom rule); vias 0.2/0.45; via holes
+    0.2 mm to track and to each other, plated pad holes 0.28 mm to track
+    and 0.45 mm to other holes (custom rules); 0.2 mm to edge."""
+    track_space = 0.1
     _, rules, classes = board.SETUP[name]
     assert (rules.min_track_width, rules.min_clearance) == (track_space, track_space)
     assert (rules.min_through_hole_diameter, rules.min_via_diameter) == (0.2, 0.45)
@@ -132,6 +135,16 @@ def test_rules_are_jlcpcb_multilayer(name, track_space):
         assert net_class.clearance >= rules.min_clearance and net_class.track_width >= rules.min_track_width
         assert net_class.via_drill >= rules.min_through_hole_diameter
         assert net_class.via_diameter >= rules.min_via_diameter
+    # Every layer over 1 oz keeps 2 oz track/space, in KiCad and in routing.
+    stackup = board.SETUP[name][0]
+    heavy = {c.name for c in stackup.coppers if c.thickness > 0.035}
+    assert set(board.layer_minimum(name)) == heavy
+    assert board.fanout_rules(name).layer_minimum == board.layer_minimum(name)
+    assert all(v == 0.15 for v in board.layer_minimum(name).values())
+    if heavy:
+        assert stackup.coppers[0].thickness == stackup.coppers[-1].thickness == 0.035
+        assert "(layer inner)" in rules.custom_rules
+        assert "track_width (min 0.15mm)" in rules.custom_rules and "clearance (min 0.15mm)" in rules.custom_rules
 
 
 @pytest.mark.parametrize("name", NAMES)

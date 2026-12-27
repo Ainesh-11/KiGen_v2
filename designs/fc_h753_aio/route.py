@@ -38,6 +38,18 @@ EDGE_INSET = 0.1
 # JLCPCB's 0.28 mm from a component hole (board.HOLE_RULES): kept by
 # keepouts round the holes of plane-net pads (the plane connects them).
 HOLE_CLEARANCE = 0.29
+# Nets routed alone first, a group at a time, by net-name prefix: a
+# repeated sheet's instances are small local problems Freerouting solves
+# far better than the whole board at once (the ESC's four channels: 16
+# connections left over all four, against 82 for the board in one run).
+# The groups' best sessions, merged, start the whole-board run.  The plane
+# nets stay in each group's design, so their locked fanout still blocks.
+GROUPS = {"esc_4in1": ("/esc1/", "/esc2/", "/esc3/", "/esc4/")}
+# Freerouting runs a group gets, by pass limit: the same design gives the
+# same result, but the pass limit changes it widely (ESC channel 1: 11, 3
+# and 6 connections open after 20, 30 and 40 passes).  The session
+# leaving the fewest open is kept.
+GROUP_PASSES = (20, 30, 40)
 
 
 def hole_keepouts(name: str):
@@ -58,27 +70,50 @@ def pour_layers(name: str) -> list[str]:
     return [layer for layer, _ in board.PLANES.get(name, []) if kinds[layer] != "power"]
 
 
+class _Copper:
+    """A board's fixed copper as the routers see it: pads (pours as pads
+    of their shape), the locked fanout, and the plane layers that join."""
+
+    def __init__(self, name: str):
+        self.name = name
+        self.nets = board.netlist(name)
+        self.placements = board.LAYOUTS[name](self.nets).placements
+        stackup, _, self.classes = board.SETUP[name]
+        self.layers = pcb.copper_names(len(stackup.coppers))
+        self.kinds = {c.name: c.kind for c in stackup.coppers}
+        pads = board.board_pads(self.nets, self.placements, self.layers)
+        self.fan, pours = board.fixed_copper(name, self.nets, self.placements, pads)
+        self.pads = pads + board.zone_pads(pours)
+        self.planes: dict[str, set[str]] = {}
+        for layer, net in board.PLANES.get(name, []):
+            self.planes.setdefault(net, set()).add(layer)
+        # Only a solid plane joins what it touches; a pour may not reach.  A
+        # net with no solid plane (the ESC's +BATT) counts its pour as one:
+        # KiCad's DRC then checks the fill reached.
+        self.solid = {net: {l for l in ls if self.kinds[l] == "power"} or set(ls)
+                      for net, ls in self.planes.items()}
+
+    def routes(self, session: Path) -> routing.Routes:
+        return routing.prune_dangling(routing.read_session(session, self.layers), self.pads, self.fan, self.planes)
+
+    def apart(self, session: Path, keep=lambda net: True) -> int:
+        """Connections ``session`` leaves open among the nets ``keep`` accepts."""
+        routes = self.routes(session)
+        pieces = finish.clusters(self.pads, routes.tracks + self.fan.tracks, routes.vias + self.fan.vias,
+                                 self.layers, self.solid)
+        return sum(len(p) - 1 for net, p in pieces.items() if keep(net))
+
+
 def finish_session(name: str, session: Path, rounds: int = 10, log=print) -> list[tuple[str, int]]:
     """Run the finishing router on ``session`` (rewritten in place) and
     return the nets still apart."""
     from fnmatch import fnmatchcase
 
-    nets = board.netlist(name)
-    placements = board.LAYOUTS[name](nets).placements
-    stackup, _, classes = board.SETUP[name]
-    layers = pcb.copper_names(len(stackup.coppers))
-    kinds = {c.name: c.kind for c in stackup.coppers}
-    pads = board.board_pads(nets, placements, layers)
-    fan, pours = board.fixed_copper(name, nets, placements, pads)
-    pads = pads + board.zone_pads(pours)
-    planes: dict[str, set[str]] = {}
-    for layer, net in board.PLANES.get(name, []):
-        planes.setdefault(net, set()).add(layer)
-    # Only a solid plane joins what it touches; a pour may not reach.  A
-    # net with no solid plane (the ESC's +BATT) counts its pour as one:
-    # KiCad's DRC then checks the fill reached.
-    solid = {net: {l for l in ls if kinds[l] == "power"} or set(ls) for net, ls in planes.items()}
-    routes = routing.prune_dangling(routing.read_session(session, layers), pads, fan, planes)
+    board_copper = _Copper(name)
+    nets, placements, classes = board_copper.nets, board_copper.placements, board_copper.classes
+    layers, kinds, pads, fan = board_copper.layers, board_copper.kinds, board_copper.pads, board_copper.fan
+    planes, solid = board_copper.planes, board_copper.solid
+    routes = board_copper.routes(session)
 
     def width(net: str) -> float:
         for net_class in classes[1:]:
@@ -89,7 +124,7 @@ def finish_session(name: str, session: Path, rounds: int = 10, log=print) -> lis
     outline = routing.Outline(*board.outline_box(name), board.CORNER_RADIUS)
     keep = board.keepouts(nets, placements, layers) + [
         routing.Keepout(Shape(tuple(polygon), 0.0), frozenset({layer})) for layer, polygon in hole_keepouts(name)]
-    rules = finish.FinishRules(rounds=rounds, via=board.FANOUT)
+    rules = finish.FinishRules(rounds=rounds, via=board.fanout_rules(name), layer_minimum=board.layer_minimum(name))
     done, left = finish.finish(pads, routes, layers, [l for l in layers if kinds[l] != "power"], outline,
                                routing.net_class_clearance(classes), width, keep, solid, rules, log, fixed=fan)
     done = routing.prune_dangling(done, pads, fan, planes)
@@ -98,22 +133,75 @@ def finish_session(name: str, session: Path, rounds: int = 10, log=print) -> lis
     return left
 
 
+def _design(name: str, work: Path, routed: bool | Path, drop_nets=()) -> str:
+    """The board (with ``routed``'s routes) as a Specctra design adapted to
+    KiCad's rules."""
+    path = board.write_board(work, name, routed=routed, fill=False)
+    design = export_dsn(path, work / f"{name}.raw.dsn")
+    return routing.prepare_design(design.read_text(encoding="utf-8"), drop_nets=drop_nets,
+                                  edge_inset=EDGE_INSET, via_growth=VIA_GROWTH, keepouts=hole_keepouts(name),
+                                  open_layers=pour_layers(name), layer_minimum=board.layer_minimum(name))
+
+
+def route_groups(name: str, design: str, work: Path, timeout: float, passes=GROUP_PASSES,
+                 log=print) -> Path:
+    """Route each of GROUPS[name] alone (a Freerouting run for each pass
+    limit in ``passes``, in parallel) and merge the best session of each
+    into one, written in ``work``."""
+    import os
+    import re
+    from concurrent.futures import ThreadPoolExecutor
+
+    groups = GROUPS[name]
+    network = design[design.index("(network"):]
+    names = [n.strip('"') for n in re.findall(r"(?m)^\s*\(net (\S+)\s*$", network)]
+    plane_nets = {net for _, net in board.PLANES.get(name, [])}
+    runs = []
+    for g, prefix in enumerate(groups):
+        drop = [n for n in names if not n.startswith(prefix) and n not in plane_nets]
+        text = routing.prepare_design(design, drop_nets=drop)
+        for limit in passes:
+            folder = work / f"group{g}-{limit}"
+            folder.mkdir()
+            (folder / f"{name}.dsn").write_text(text, encoding="utf-8")
+            runs.append((prefix, limit, folder))
+
+    def run(job):
+        _, limit, folder = job
+        return routing.run_freerouting(folder / f"{name}.dsn", folder / f"{name}.ses", passes=limit,
+                                       timeout=timeout)
+
+    with ThreadPoolExecutor(max_workers=max(1, (os.cpu_count() or 2) - 1)) as pool:
+        sessions = list(pool.map(run, runs))
+    board_copper = _Copper(name)
+    best: dict[str, tuple[int, Path]] = {}
+    for (prefix, limit, _), session in zip(runs, sessions):
+        left = board_copper.apart(session, lambda net, p=prefix: net.startswith(p))
+        log(f"{prefix} ({limit} passes): {left} apart")
+        if prefix not in best or left < best[prefix][0]:
+            best[prefix] = (left, session)
+    merged = work / f"{name}.groups.ses"
+    merged.write_text(routing.merge_sessions(
+        [(best[p][1].read_text(encoding="utf-8"), lambda net, p=p: net.startswith(p)) for p in groups]),
+        encoding="utf-8")
+    return merged
+
+
 def route(name: str, passes: int = 40, session: Path | None = None, resume: bool = False,
           timeout: float = 3600) -> Path:
     """Route ``name``; with ``resume`` the design carries the committed
-    session's routes (unlocked) and the router works on what is left."""
+    session's routes (unlocked) and the router works on what is left.
+    Without it, a board with GROUPS routes those first (route_groups) and
+    the whole-board run starts from them."""
     session = Path(session or board.route_path(name))
     with tempfile.TemporaryDirectory() as temp:
         work = Path(temp) / "work"
         shutil.copytree(board.board_path(name).parent, work)
-        path = board.write_board(work, name, routed=resume, fill=False)
-        design = export_dsn(path, work / f"{name}.raw.dsn")
+        start: bool | Path = resume
+        if not resume and GROUPS.get(name):
+            start = route_groups(name, _design(name, work, False), work, timeout)
         prepared = work / f"{name}.dsn"
-        prepared.write_text(routing.prepare_design(design.read_text(encoding="utf-8"),
-                                                   edge_inset=EDGE_INSET, via_growth=VIA_GROWTH,
-                                                   keepouts=hole_keepouts(name),
-                                                   open_layers=pour_layers(name)),
-                            encoding="utf-8")
+        prepared.write_text(_design(name, work, start), encoding="utf-8")
         routed = routing.run_freerouting(prepared, work / f"{name}.ses", passes=passes, timeout=timeout)
         session.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(routed, session)
