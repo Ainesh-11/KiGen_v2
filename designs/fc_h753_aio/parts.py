@@ -292,10 +292,10 @@ PARTS: dict[str, Part] = {
             "would need four contacts per polarity, so it crosses on a soldered 20 AWG pair instead.",
     ),
     "bridge_cap": Part(
-        role="ESC input capacitors at each half bridge: 10 uF 63 V X7R 1210 (two per half bridge, six per ESC)",
+        role="ESC input capacitors at each half bridge: 10 uF 63 V X7R 1210 (one per half bridge, three per ESC)",
         mpn="GRM32ER71J106KA12L",
         manufacturer="Murata",
-        quantity=24,
+        quantity=12,
         lib_id="Device:C",
         footprint="Capacitor_SMD:C_1210_3225Metric",
         source=Source("Murata GRM32ER71J106KA12 spec sheet (-04A) and electrical characteristics data",
@@ -633,9 +633,11 @@ PIN_TABLES: dict[str, list[tuple[str, str, str]]] = {
 # shunt resistor part, TVS on the battery input
 # and load capacitors, connectors (JST-GH for GPS, CAN, RC, VTX), LEDs, buzzer.
 OPEN_ITEMS = [
-    "ESC input ripple at the PWM frequency: the six GRM32ER71J106KA12 per ESC are about 35 uF at full charge, "
-    "0.19 Ohm at 24 kHz, against 18 mOhm for the bulk electrolytic, so the fundamental may flow to the "
-    "electrolytic (2.6 A rating) unless the battery leads and planes isolate it. Simulate or measure with the "
+    "ESC input ripple at the PWM frequency: the three GRM32ER71J106KA12 per ESC (one per half bridge, halved "
+    "to make the 40 x 40 ESC routable) are about 17 uF at full charge, 0.38 Ohm at 24 kHz, against 18 mOhm "
+    "for the bulk electrolytic, so the fundamental flows mostly to the electrolytic (2.6 A rating) unless the "
+    "battery leads and planes isolate it. Alone, each ceramic's even share at 45 A continuous is 7.5 A rms, "
+    "past its 5 A (20 C rise) rating; 45 A is safe for bursts, not continuous. Simulate or measure with the "
     "layout's inductance; a low-ESR polymer capacitor per ESC is the fallback.",
     "+9V inductor (XGL6060-123): its 20 % saturation (5.1 A at 25 C) is only 1 % above the LMR33630's "
     "5.05 A current limit; 30 % drop at 6.7 A. Fine for overload, but check Coilcraft's Isat temperature "

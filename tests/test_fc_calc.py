@@ -147,15 +147,18 @@ def test_bulk_capacitor_part():
 
 
 def test_bridge_capacitors():
-    """Six Murata GRM32ER71J106KA12 per ESC: 2x the 6S voltage, each under a
-    10 C self-heating rise at its share of the ripple, and the bank's
-    capacitance at full charge after DC bias."""
+    """Three Murata GRM32ER71J106KA12 per ESC (one per half bridge): 2x the
+    6S voltage and the bank's capacitance at full charge after DC bias.
+    Alone, each one's even share of the 45 A ripple is past its 20 C
+    self-heating rating: an open item says so (the bulk electrolytic and
+    burst duty are what make it work)."""
     cap = fc.PARTS["bridge_cap"].ratings
 
     assert cap["v"] >= 2 * calc.V_MAX
-    assert calc.bridge_cap_ripple_a() == pytest.approx(3.75)
-    assert calc.bridge_cap_ripple_a() < cap["ripple_a_10c"]
-    assert calc.bridge_bank_uf() == pytest.approx(34.8)
+    assert calc.bridge_cap_ripple_a() == pytest.approx(7.5)
+    assert calc.bridge_cap_ripple_a() > cap["ripple_a_20c"]
+    assert any("7.5 A rms" in item and "past its 5 A" in item for item in fc.OPEN_ITEMS)
+    assert calc.bridge_bank_uf() == pytest.approx(17.4)
     assert fc.PARTS["bridge_cap"].quantity == 3 * calc.BRIDGE_CAPS_PER_PHASE * fc.MOTORS
 
 

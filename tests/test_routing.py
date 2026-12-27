@@ -195,6 +195,31 @@ def test_fanout_puts_a_via_in_a_pad_that_holds_it():
     assert [t.start for t in routes.tracks] == [(10.32, 14.0)]
 
 
+def test_fanout_knee_leaves_a_fine_pitch_pin_straight_then_turns():
+    """A QFN pin (0.8 x 0.2 mm) between neighbours at 0.4 mm pitch, the
+    spot straight past its end taken: a straight stub from its centre
+    clips a neighbour, so without a knee it gets no via; with one, the
+    stub runs out along the pin, away from the part's centre, then turns."""
+    fp = parse('(footprint "U" (layer "F.Cu")'
+               ' (pad "9" smd rect (at -2 0) (size 2 2) (layers "F.Cu"))'
+               ' (pad "1" smd rect (at 0 -0.4) (size 0.8 0.2) (layers "F.Cu"))'
+               ' (pad "2" smd rect (at 0 0) (size 0.8 0.2) (layers "F.Cu"))'
+               ' (pad "3" smd rect (at 0 0.4) (size 0.8 0.2) (layers "F.Cu"))'
+               ' (pad "4" smd rect (at 1.25 0) (size 0.3 0.3) (layers "F.Cu")))')
+    pads = copper.footprint_copper("U1", fp, pcb.Placement("U1", 10, 10, 0, False),
+                                   {"9": "GND", "1": "A", "2": "B", "3": "C", "4": "D"}, LAYERS)
+    straight = routing.fanout(pads, ["B"], LAYERS, OUTLINE, lambda a, b: 0.15,
+                              routing.FanoutRules(stub_width=0.2, reuse=0.0), strict=False)
+    assert [p.number for p in straight.unplaced] == ["2"]
+    rules = routing.FanoutRules(stub_width=0.2, reuse=0.0, knee=1.0)
+    routes = routing.fanout(pads, ["B"], LAYERS, OUTLINE, lambda a, b: 0.15, rules)
+    assert len(routes.vias) == 1 and len(routes.tracks) == 2
+    first, second = routes.tracks
+    assert first.start == (10.0, 10.0) and first.end[1] == 10.0 and first.end[0] >= 10.4
+    assert second.start == first.end and second.end == routes.vias[0].at
+    _check_rules(routes, pads, rules)
+
+
 def test_fanout_skips_pads_on_a_plated_hole_and_respects_keepouts():
     fp = parse('(footprint "Q" (layer "F.Cu")'
                ' (pad "9" smd rect (at 0 0) (size 2 2) (layers "F.Cu"))'

@@ -37,7 +37,7 @@ Bosch and (via a verbatim copy) TDK, plus the PX4 and AM32 source code.
 | USB | GCT USB4105-GF-A (USB-C, 16 pin) + ST USBLC6-2SC6 | `Connector:USB_C_Receptacle_USB2.0_16P`, `Power_Protection:USBLC6-2SC6` | |
 | microSD | Hirose DM3AT-SF-PEJM5 | `Connector:Micro_SD_Card_Det_Hirose_DM3AT` | PX4 keeps parameters and logs on the SD card. Pinout and detect switch (closes with a card) checked against Hirose's drawing. |
 | Crystal | Abracon ABM8AIG-8.000MHZ-10-2Z-T (8 MHz, CL 10 pF, 3225) | `Device:Crystal_GND24` | AEC-Q200; ordered at 10 pF so the H753 starts it (0.73 mA/V against 1.5 mA/V max). |
-| ESC input capacitors | Murata GRM32ER71J106KA12L (10 uF 63 V X7R 1210), two per half bridge | `Device:C` | About 5.8 uF each at 25.2 V; 3.75 A rms each, under a 10 C rise (Murata's characteristics data). |
+| ESC input capacitors | Murata GRM32ER71J106KA12L (10 uF 63 V X7R 1210), one per half bridge (halved so the 40 x 40 ESC routes) | `Device:C` | About 5.8 uF each at 25.2 V. An even share of 45 A continuous ripple is 7.5 A rms each, past the 5 A (20 C rise) rating: the bulk electrolytic carries most of the fundamental; 45 A is a burst rating (open item). |
 | Connectors | JST SM04B-GHS-TB (CAN, RC, VTX) and SM06B-GHS-TB (GPS) | `Connector_Generic:Conn_01x04`, `Conn_01x06` | Pixhawk standard GH, 1.0 A per contact, 50 V (JST GH catalogue). |
 | Debug port | JST SM06B-SRSS-TB (Pixhawk Debug Mini) | `Connector_Generic:Conn_01x06` | SWD and the PX4 console on the standard cable. |
 | Battery, motor leads | KiGen SMD solder pads, 12 AWG (4.1 x 8.2 mm) and 16 AWG (2.6 x 5.2 mm) | `Connector_Generic:Conn_01x02`, `Conn_01x03` | Pads 2 x 4 conductor diameters, no paste. |

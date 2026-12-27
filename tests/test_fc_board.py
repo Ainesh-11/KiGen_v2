@@ -26,6 +26,7 @@ def _load(name, file):
 
 board = _load("fc_board", "board.py")
 footprints = _load("fc_footprints", "footprints.py")
+calc = _load("fc_calc", "calc.py")
 
 from kigen import pcb  # noqa: E402
 from kigen.sexpr import parse  # noqa: E402
@@ -192,6 +193,28 @@ def test_net_class_tracks_fit_every_pad_they_route_to(name):
                     and distance(pad.shape, other.shape) - excess < clearance(pad.net, other.net) - 1e-6:
                 bad.add((net_class.name, pad.net, f"{pad.ref}.{pad.number}"))
     assert not bad, sorted(bad)[:12]
+
+
+@pytest.mark.parametrize("name", NAMES)
+def test_fixed_vias_of_a_net_never_nearly_touch(name):
+    """The fanout and stitching vias: two of one net either coincide or
+    keep 0.15 mm of copper between them (nearly touching, they leave a
+    sliver KiCad reports as too narrow a connection; seen on the ESC)."""
+    import math
+    nets = board.netlist(name)
+    placements = board.LAYOUTS[name](nets).placements
+    fan, _ = board.fixed_copper(name, nets, placements)
+    by_net = {}
+    for via in fan.vias:
+        by_net.setdefault(via.net, []).append(via)
+    close = []
+    for net, vias in by_net.items():
+        for i, a in enumerate(vias):
+            for b in vias[i + 1:]:
+                d = math.dist(a.at, b.at)
+                if 1e-6 < d < (a.diameter + b.diameter) / 2 + 0.15 - 1e-6:
+                    close.append((net, a.at, b.at, round(d, 3)))
+    assert not close, close[:5]
 
 
 def test_each_part_is_on_exactly_one_board():
@@ -382,11 +405,11 @@ def test_esc_bridge_capacitors_sit_by_their_high_sides(layouts):
     for cap, pin in served.items():
         if pin[0] in fets:
             costs.append(placer.pin_cost(cap, pin, "+BATT"))
-    assert len(costs) == 4 * 3 * 2
+    assert len(costs) == 4 * 3 * calc.BRIDGE_CAPS_PER_PHASE
     costs.sort()
-    # Regression bounds for the greedy placement on this board (24 bulk
-    # 1210s for 12 half-bridges, kept out of the via strips beside the
-    # MOSFETs: not all fit within 4 mm).
+    # Regression bounds for the greedy placement on this board (a 1210 per
+    # half bridge, kept out of the via strips beside the MOSFETs: not all
+    # fit within 4 mm).
     assert costs[len(costs) // 2] < 6.5 and costs[-1] < 10, costs
 
 

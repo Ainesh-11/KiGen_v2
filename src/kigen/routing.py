@@ -278,11 +278,20 @@ class FanoutRules:
     pad_gap: float = 0.1             # via copper to its own net's pads: no via in a pad
     max_stub: float = 2.5            # pad centre to via centre
     reuse: float = 1.2               # join a same-net via this near instead of adding one
+    # A new via keeps this much copper between itself and its own net's
+    # vias (two nearly touching leave a sliver KiCad reports as too narrow
+    # a connection).
+    same_net_via_gap: float = 0.15
     step: float = 0.05
     directions: int = 16
     # A via in the pad, where the pad holds it whole (the board house
     # fills and caps it: JLCPCB's default on 6-layer boards).
     via_in_pad: bool = False
+    # Fine-pitch pins: the stub may first leave the pin straight outward
+    # (away from its part's centre) to a knee up to this far past the pin's
+    # end, then turn to the via: the usual QFN fan, where straight stubs
+    # from neighbouring 0.4 mm pins block each other's vias.  0: no knee.
+    knee: float = 0.0
 
 
 def fanout(pads: list[PadCopper], plane_nets: Iterable[str], layers: list[str], outline: Outline,
@@ -309,6 +318,33 @@ def fanout(pads: list[PadCopper], plane_nets: Iterable[str], layers: list[str], 
         return any(h.ref == pad.ref and h.net == pad.net and distance(h.shape, pad.shape) <= 0 for h in plated)
 
     todo = [pad for pad in pads if pad.smd and pad.net in planes and not on_plane(pad)]
+    # Each part's centre (its pads' mean), for the knee's outward direction.
+    sums: dict[str, list[float]] = {}
+    for pad in pads:
+        c = _centre(pad.shape)
+        acc = sums.setdefault(pad.ref, [0.0, 0.0, 0.0])
+        acc[0] += c[0]; acc[1] += c[1]; acc[2] += 1
+    part_centre = {ref: (x / n, y / n) for ref, (x, y, n) in sums.items()}
+
+    def knees(pad: PadCopper, centre):
+        """Bend points to try, nearest first: the centre itself (a straight
+        stub), then along the pin's long axis, outward, past its end."""
+        yield centre, 0.0
+        if rules.knee <= 0:
+            return
+        x0, y0, x1, y1 = pad.shape.bounds()
+        pc = part_centre.get(pad.ref, centre)
+        if x1 - x0 >= y1 - y0:
+            sign = 1.0 if centre[0] >= pc[0] else -1.0
+            axis, half = (sign, 0.0), (x1 - x0) / 2
+        else:
+            sign = 1.0 if centre[1] >= pc[1] else -1.0
+            axis, half = (0.0, sign), (y1 - y0) / 2
+        e = 0.0
+        while e <= rules.knee + 1e-9:
+            d = half + e
+            yield (round(centre[0] + axis[0] * d, 4), round(centre[1] + axis[1] * d, 4)), d
+            e += 0.1
     # Fine-pitch pins first, while there is room: smallest pad first.
     todo.sort(key=lambda pad: (_area(pad.shape), pad.ref, pad.number))
     routes = Routes()
@@ -327,6 +363,9 @@ def fanout(pads: list[PadCopper], plane_nets: Iterable[str], layers: list[str], 
     check = _via_check(obstacles, layers, outline, clearance, rules, keepouts)
 
     def via_ok(pad: PadCopper, p) -> bool:
+        apart = rules.via_diameter + rules.same_net_via_gap
+        if any(math.dist(p, v) < apart - 1e-9 for v in vias.get(pad.net, ())):
+            return False
         return check(pad.net, p, same_net_pad_gap=rules.pad_gap)
 
     for pad in todo:
@@ -353,33 +392,38 @@ def fanout(pads: list[PadCopper], plane_nets: Iterable[str], layers: list[str], 
         if joined:
             continue
         best = None
-        for k in range(rules.directions):
-            angle = 2 * math.pi * k / rules.directions
-            u = (math.cos(angle), math.sin(angle))
-            t = rules.step
-            while t <= rules.max_stub + 1e-9:
-                p = (round(centre[0] + u[0] * t, 4), round(centre[1] + u[1] * t, 4))
-                if distance(Shape((p,), via_r), pad.shape) >= rules.pad_gap - 1e-9:
-                    if via_ok(pad, p) and stub_ok(pad, centre, p):
-                        if best is None or t < best[0]:
-                            best = (t, p)
-                        break
-                t += rules.step
+        for knee, run in knees(pad, centre):
+            if best is not None and run >= best[0]:
+                break
+            if knee != centre and not stub_ok(pad, centre, knee):
+                continue
+            for k in range(rules.directions):
+                angle = 2 * math.pi * k / rules.directions
+                u = (math.cos(angle), math.sin(angle))
+                t = rules.step
+                while run + t <= rules.max_stub + 1e-9 and (best is None or run + t < best[0]):
+                    p = (round(knee[0] + u[0] * t, 4), round(knee[1] + u[1] * t, 4))
+                    if distance(Shape((p,), via_r), pad.shape) >= rules.pad_gap - 1e-9:
+                        if via_ok(pad, p) and stub_ok(pad, knee, p):
+                            best = (run + t, p, knee)
+                            break
+                    t += rules.step
         if best is None:
             if strict:
                 raise ValueError(f"no room for a {pad.net} via by {pad.ref} pad {pad.number}")
             routes.unplaced.append(pad)
             continue
-        _, p = best
+        _, p, knee = best
         via = Via(pad.net, p, rules.via_diameter, rules.via_drill, (layers[0], layers[-1]))
-        track = Track(pad.net, next(iter(pad.layers)), rules.stub_width, centre, p)
         routes.vias.append(via)
-        routes.tracks.append(track)
         vias.setdefault(pad.net, []).append(p)
         for layer in layers:
             obstacles.add_copper(layer, Shape((p,), via_r), pad.net, via)
         obstacles.add_hole(Shape((p,), drill_r), pad.net, via)
-        obstacles.add_copper(track.layer, Shape((centre, p), rules.stub_width / 2), pad.net, track)
+        for a, b in ((centre, knee), (knee, p)) if knee != centre else ((centre, p),):
+            track = Track(pad.net, next(iter(pad.layers)), rules.stub_width, a, b)
+            routes.tracks.append(track)
+            obstacles.add_copper(track.layer, Shape((a, b), rules.stub_width / 2), pad.net, track)
     return routes
 
 

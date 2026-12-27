@@ -272,11 +272,24 @@ POUR_MIN_THICKNESS = 0.2
 # Boards whose solid planes also keep that width: the ESC's, full of vias,
 # would leave fingers under its 0.15 mm minimum between them.
 WIDE_PLANES = {"esc_4in1"}
+# Their minimum fill width: at 0.2 mm KiCad still left a 0.12 mm neck to a
+# patch of the In3 pour boxed in by ground vias; at 0.3 mm the patch is cut
+# off and removed as an island.
+WIDE_PLANE_THICKNESS = 0.3
 FANOUT_NETS = {"fc_h753": ("GND",), "esc_4in1": ("GND", "+BATT")}
 # A via in each pad that holds one whole (JLCPCB fills and caps vias in
 # pads on 6-layer boards by default); else a via beside it, stubs up to
 # 4 mm in 32 directions: the 0.5 mm-pitch parts' ground pins need room.
 FANOUT = routing.FanoutRules(max_stub=4.0, directions=32, via_in_pad=True)
+# Signal pins escaped before the autorouter (signal_fanout), by part
+# value: e.g. the ESC's 0.4 and 0.5 mm-pitch QFNs, {"esc_4in1":
+# ("DRV8328CRUYR", "STM32G051G8U6")}.  Off until a full route shows it
+# helps: on channel 1 alone it cut Freerouting's gaps from 18 to 12, but
+# about half the driver pins find no room for a via, and an escape the
+# router leaves unused is a dangling via KiCad reports.  Stubs as wide as
+# the pins; no via in a pin.
+SIGNAL_FANOUT: dict[str, tuple[str, ...]] = {}
+SIGNAL_FANOUT_RULES = routing.FanoutRules(stub_width=0.2, max_stub=2.5, directions=32, reuse=0.0, knee=1.0)
 
 
 # The ESC's power copper (power_copper): pours that carry the motor and
@@ -452,7 +465,40 @@ def fixed_copper(name: str, nets: Netlist, placements: dict[str, pcb.Placement],
         stitched = routing.stitch(areas, pads, layers, outline, routing.net_class_clearance(classes), STITCH,
                                   keepouts=keepouts(nets, placements, layers), fixed=fan)
         fan = routing.Routes(fan.tracks, fan.vias + stitched.vias, fan.unplaced)
+    escape = signal_fanout(name, nets, placements, pads, fan, zones)
+    fan = routing.Routes(fan.tracks + escape.tracks, fan.vias + escape.vias, fan.unplaced + escape.unplaced)
     return fan, zones
+
+
+def signal_fanout(name: str, nets: Netlist, placements: dict[str, pcb.Placement], pads, fixed: routing.Routes,
+                  zones) -> routing.Routes:
+    """A stub and a via by each routed signal pin of the parts
+    SIGNAL_FANOUT names, clear of the pads, pours and ``fixed`` copper:
+    the autorouter then starts from a via on any layer.  Freerouting
+    otherwise seals 0.4 mm-pitch pins in behind its own first tracks and
+    leaves them open."""
+    values = SIGNAL_FANOUT.get(name)
+    if not values:
+        return routing.Routes()
+    stackup, _, classes = SETUP[name]
+    layers = pcb.copper_names(len(stackup.coppers))
+    refs = {c.ref for c in nets.components if c.value in values}
+    count: dict[str, int] = {}
+    for pad in pads:
+        count[pad.net] = count.get(pad.net, 0) + 1
+    skip = PLANE_NETS | set(FANOUT_NETS.get(name, ()))
+    todo = [p for p in pads if p.ref in refs and p.net and p.net not in skip and count[p.net] > 1
+            and not p.net.startswith("unconnected") and not _poured(p, zones)]
+    obstacles = routing.pad_obstacles(pads + zone_pads(zones))
+    for via in fixed.vias:
+        for layer in layers:
+            obstacles.add_copper(layer, routing.Shape((via.at,), via.diameter / 2), via.net, via)
+        obstacles.add_hole(routing.Shape((via.at,), via.drill / 2), via.net, via)
+    for track in fixed.tracks:
+        obstacles.add_copper(track.layer, routing.Shape((track.start, track.end), track.width / 2), track.net, track)
+    return routing.fanout(todo, {p.net for p in todo}, layers, routing.Outline(*outline_box(name), CORNER_RADIUS),
+                          routing.net_class_clearance(classes), SIGNAL_FANOUT_RULES,
+                          keepouts=keepouts(nets, placements, layers), strict=False, obstacles=obstacles)
 
 
 def route_path(name: str) -> Path:
@@ -509,7 +555,8 @@ def copper_items(name: str, nets: Netlist, placements: dict[str, pcb.Placement],
     for layer, net in PLANES.get(name, []):
         # A pour among routes: fingers narrower than JLCPCB's 0.09 mm
         # between tracks must go, so its fill keeps 0.2 mm or more.
-        thickness = POUR_MIN_THICKNESS if kinds[layer] != "power" or name in WIDE_PLANES else routing.Zone.min_thickness
+        thickness = WIDE_PLANE_THICKNESS if name in WIDE_PLANES else \
+            POUR_MIN_THICKNESS if kinds[layer] != "power" else routing.Zone.min_thickness
         zone = routing.Zone(net, layer, [(x0, y0), (x1, y0), (x1, y1), (x0, y1)], name=f"{net} plane {layer}",
                             min_thickness=thickness)
         items.append(routing.zone_node(zone, codes[net], pcb._uuid(name, "zone", layer, net)))
@@ -632,11 +679,12 @@ PLANE_NETS = {"GND", "+BATT"}  # inner planes: say nothing about where a part be
 # pair stacked on both sides inboard of the pad, the pad's area a via
 # field; needs the 40 x 40 ESC.
 ESC_STACKED = True
+DRIVER_BACK = 1.0   # mm round a gate driver's courtyard its MCU stays out of, on the back
 VIA_STRIP = 2.4     # ESC_STACKED: kept free inboard of each MOSFET stack for its GND and +BATT vias, mm
 # Escape room round leadless fine-pitch parts (Placer.escape): courtyards
 # alone leave 0.465 mm pad to pad, one 0.1/0.1 track; 0.15 more gives two.
 # The FC's IMU had a pad column whose capacitors left one track's room
-# for three connections.  (ESC: with its placement rework, OPEN_ITEMS.)
+# for three connections.  (ESC: 0.8 mm fits and routes no better.)
 ESCAPE = {"fc_h753": 0.15, "esc_4in1": 0.15}
 
 
@@ -760,8 +808,15 @@ def esc_layout(nets: Netlist) -> Placer:
             # either side (the top's centre holds only six of the eight).
             driver = _refs(nets, sheet, "DRV8328CRUYR")[0]
             placer.place_near(driver, (inner + inward * 2.7, cy), sides=(False,))
+            # Not back to back with the driver: two QFNs there leave neither
+            # room for an escape via (Freerouting then leaves a channel's
+            # driver nets open even with the board to themselves).
+            dx0, dy0, dx1, dy1 = placer.box_of(driver)
+            back = ((dx0 - DRIVER_BACK, dy0 - DRIVER_BACK, dx1 + DRIVER_BACK, dy1 + DRIVER_BACK), "B")
+            placer.keepouts.append(back)
             mcu = _refs(nets, sheet, "STM32G051G8U6")[0]
             placer.place_connected(mcu, ignore=PLANE_NETS, sides=(False, True), rotations=(0, 90, 180, 270))
+            placer.keepouts.remove(back)
         else:
             # MOSFETs on the bottom under the pads: one row per phase at its
             # pad, low side at the edge, high side inboard with its drain

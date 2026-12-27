@@ -273,7 +273,8 @@ def esc_input_ripple_a(duty: float = 0.5) -> float:
     return parts.MOTOR_CURRENT_A * math.sqrt(duty * (1 - duty))
 
 
-BRIDGE_CAPS_PER_PHASE = 2   # GRM32ER71J106KA12 (parts.py) at each half bridge
+BRIDGE_CAPS_PER_PHASE = 1   # GRM32ER71J106KA12 (parts.py) at each half bridge (two did not leave
+                            # the 40 x 40 ESC room to route; owner's decision)
 
 
 def bridge_cap_ripple_a() -> float:
