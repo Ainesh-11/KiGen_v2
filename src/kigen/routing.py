@@ -39,6 +39,7 @@ __all__ = [
     "stitch",
     "prune_dangling",
     "without_loops",
+    "join_deeper",
     "run_freerouting",
     "FreeroutingStopped",
 ]
@@ -653,6 +654,71 @@ def hole_keepouts(pads: Iterable[PadCopper], nets: Iterable[str], clearance: flo
         polygon = hull(ring)
         out += [(layer, polygon) for layer in sorted(pad.layers)]
     return out
+
+
+def join_deeper(routes: Routes, pads: Iterable[PadCopper], depth: float = 0.25) -> Routes:
+    """``routes`` with each track end that meets a pad or pour of its net
+    only by its round cap (the end point outside the copper or less than
+    half the track's width inside a pad's edge, or within ``depth`` of a
+    pour's edge) carried on into it: to a pad's centre, or
+    into a pour (a ``~pour`` pad: a convex polygon) to ``depth`` inside its
+    edge.  KiCad measures the copper joining them, and a cap grazing an
+    edge is under its minimum connection width.  The new piece lies in
+    copper of its own net."""
+    from .copper import inset_polygon
+
+    def inside(point, polygon) -> bool:
+        n, sign = len(polygon), 0
+        for i in range(n):
+            (ax, ay), (bx, by) = polygon[i], polygon[(i + 1) % n]
+            c = (bx - ax) * (point[1] - ay) - (by - ay) * (point[0] - ax)
+            if abs(c) < 1e-12:
+                continue
+            if sign == 0:
+                sign = 1 if c > 0 else -1
+            elif (c > 0) != (sign > 0):
+                return False
+        return True
+
+    def nearest(point, polygon):
+        best, at = math.inf, point
+        for i in range(len(polygon)):
+            (ax, ay), (bx, by) = polygon[i], polygon[(i + 1) % len(polygon)]
+            dx, dy = bx - ax, by - ay
+            t = max(0.0, min(1.0, ((point[0] - ax) * dx + (point[1] - ay) * dy) / (dx * dx + dy * dy or 1)))
+            q = (ax + t * dx, ay + t * dy)
+            if math.dist(point, q) < best:
+                best, at = math.dist(point, q), q
+        return at
+
+    by_net: dict[str, list[PadCopper]] = {}
+    for pad in pads:
+        if pad.net:
+            by_net.setdefault(pad.net, []).append(pad)
+    added = []
+    for t in routes.tracks:
+        for end in (t.start, t.end):
+            cap = Shape((end,), t.width / 2)
+            for pad in by_net.get(t.net, ()):
+                if t.layer not in pad.layers or distance(cap, pad.shape) > 0:
+                    continue
+                if pad.ref == "~pour" and len(pad.shape.points) >= 3:
+                    core = inset_polygon(pad.shape.points, depth)
+                    if not inside(end, core):
+                        target = nearest(end, core)
+                        added.append(Track(t.net, t.layer, t.width, end, (round(target[0], 6), round(target[1], 6))))
+                elif pad.ref != "~pour" and (distance(Shape((end,), 0.0), pad.shape) > 0 or (
+                        len(pad.shape.points) >= 3 and
+                        min(math.dist(end, nearest(end, [q, r])) for q, r in zip(
+                            pad.shape.points, pad.shape.points[1:] + pad.shape.points[:1]))
+                        + pad.shape.radius < t.width / 2 - 1e-9)):
+                    xs = [p[0] for p in pad.shape.points]
+                    ys = [p[1] for p in pad.shape.points]
+                    centre = (round(sum(xs) / len(xs), 6), round(sum(ys) / len(ys), 6))
+                    added.append(Track(t.net, t.layer, t.width, end, centre))
+                break
+    added = [t for t in added if math.dist(t.start, t.end) > 1e-6]
+    return Routes(list(routes.tracks) + added, list(routes.vias), list(routes.unplaced))
 
 
 def without_loops(routes: Routes, shortest: float = 1e-3) -> Routes:

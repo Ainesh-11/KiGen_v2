@@ -634,6 +634,8 @@ def copper_items(name: str, nets: Netlist, placements: dict[str, pcb.Placement],
             planes.setdefault(net, set()).add(layer)
         # The router's clean-up can leave pieces that lead nowhere.
         routes = routing.prune_dangling(routing.read_session(session, layers), pads + zone_pads(pours), fan, planes)
+        # Ends grazing a pad or pour reach into it (KiCad's connection width).
+        routes = routing.join_deeper(routes, pads + zone_pads(pours))
         items += [routing.via_node(v, codes[v.net], pcb._uuid(name, "via", i)) for i, v in enumerate(routes.vias)]
         items += [routing.track_node(t, codes[t.net], pcb._uuid(name, "track", i))
                   for i, t in enumerate(routes.tracks)]

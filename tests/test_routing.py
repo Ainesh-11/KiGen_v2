@@ -696,3 +696,27 @@ def test_areas_are_pins_of_their_net():
     net_a = out[out.index("(net A"):]
     assert net_a[:net_a.index(")")].split("(pins ")[1].startswith("KIGEN_AREAS-0 ")
     parse(out)
+
+
+def test_ends_that_graze_their_pad_or_pour_reach_into_it():
+    """A track whose round end only grazes its pad goes on to the pad's
+    centre; one meeting a pour at its edge goes on to ``depth`` inside;
+    an end well inside, or another net's copper, is left alone."""
+    from kigen.copper import PadCopper
+    T = routing.Track
+    pad = PadCopper("R1", "1", "N", frozenset({"F.Cu"}), Shape(((0.0, 0.0), (0.5, 0.0), (0.5, 0.5), (0.0, 0.5)), 0.0))
+    pour = PadCopper("~pour", "P", "N", frozenset({"F.Cu"}), Shape(((2.0, 0.0), (4.0, 0.0), (4.0, 2.0), (2.0, 2.0)), 0.0))
+    other = PadCopper("R2", "1", "M", frozenset({"F.Cu"}), Shape(((5.0, 0.0), (5.5, 0.0), (5.5, 0.5), (5.0, 0.5)), 0.0))
+    graze = T("N", "F.Cu", 0.1, (-1.0, 0.25), (-0.04, 0.25))
+    edge = T("N", "F.Cu", 0.1, (1.0, 1.0), (2.0, 1.0))
+    deep = T("N", "F.Cu", 0.1, (1.0, 1.5), (3.0, 1.5))
+    foreign = T("N", "F.Cu", 0.1, (6.0, 0.25), (5.54, 0.25))
+    corner = T("N", "F.Cu", 0.1, (0.5, -1.0), (0.5, 0.0))
+    centred = T("N", "F.Cu", 0.1, (0.25, -1.0), (0.25, 0.25))
+    out = routing.join_deeper(routing.Routes([graze, edge, deep, foreign, corner, centred], []), [pad, pour, other],
+                              depth=0.25)
+    added = out.tracks[6:]
+    assert T("N", "F.Cu", 0.1, (-0.04, 0.25), (0.25, 0.25)) in added
+    assert T("N", "F.Cu", 0.1, (2.0, 1.0), (2.25, 1.0)) in added
+    assert T("N", "F.Cu", 0.1, (0.5, 0.0), (0.25, 0.25)) in added
+    assert len(added) == 3

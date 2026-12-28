@@ -26,7 +26,7 @@ from dataclasses import dataclass, field
 from . import pcb
 from .sexpr import ListNode
 
-__all__ = ["Shape", "PadCopper", "Keepout", "distance", "footprint_copper", "footprint_keepouts", "Obstacles"]
+__all__ = ["Shape", "PadCopper", "Keepout", "distance", "inset_polygon", "footprint_copper", "footprint_keepouts", "Obstacles"]
 
 Point = tuple[float, float]
 
@@ -41,6 +41,27 @@ class Shape:
         ys = [p[1] for p in self.points]
         r = self.radius
         return (min(xs) - r, min(ys) - r, max(xs) + r, max(ys) + r)
+
+
+def inset_polygon(points, d: float) -> list[Point]:
+    """A convex polygon moved in by ``d`` on every side (each edge's line
+    offset inwards, neighbours meeting where their lines cross)."""
+    n = len(points)
+    area = sum(points[i][0] * points[(i + 1) % n][1] - points[(i + 1) % n][0] * points[i][1] for i in range(n))
+    sign = 1.0 if area > 0 else -1.0  # inwards is to the left of a counter-clockwise edge
+    lines = []
+    for i in range(n):
+        (ax, ay), (bx, by) = points[i], points[(i + 1) % n]
+        length = math.hypot(bx - ax, by - ay)
+        nx, ny = -(by - ay) / length * sign, (bx - ax) / length * sign
+        lines.append(((ax + nx * d, ay + ny * d), (bx - ax, by - ay)))
+    out = []
+    for i in range(n):
+        (p, r), (q, s_) = lines[i - 1], lines[i]
+        cross = r[0] * s_[1] - r[1] * s_[0]
+        t = ((q[0] - p[0]) * s_[1] - (q[1] - p[1]) * s_[0]) / cross
+        out.append((p[0] + t * r[0], p[1] + t * r[1]))
+    return out
 
 
 def _segment_distance(p: Point, q: Point, a: Point, b: Point) -> float:

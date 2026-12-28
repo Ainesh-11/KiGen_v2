@@ -251,6 +251,47 @@ def _design(name: str, work: Path, routed: bool | Path, drop_nets=()) -> str:
                                   areas=whole_pours(name))
 
 
+def best_run(name: str, text: str, work: Path, label: str, passes, timeout: float, keep=lambda net: True,
+             log=print) -> Path:
+    """Freerouting on design ``text`` once per pass limit in ``passes``, in
+    parallel (folders ``work``/``label``-<limit>); the session leaving the
+    fewest connections open among the nets ``keep`` accepts.  A run that
+    stops on Freerouting's warnings is passed over."""
+    import os
+    from concurrent.futures import ThreadPoolExecutor
+
+    runs = []
+    for limit in passes:
+        folder = work / f"{label}-{limit}"
+        folder.mkdir()
+        (folder / f"{name}.dsn").write_text(text, encoding="utf-8")
+        runs.append((limit, folder))
+
+    def run(job):
+        limit, folder = job
+        try:
+            return routing.run_freerouting(folder / f"{name}.dsn", folder / f"{name}.ses", passes=limit,
+                                           timeout=timeout)
+        except routing.FreeroutingStopped as stop:
+            log(f"{label} ({limit} passes): {stop}")
+            return None
+
+    with ThreadPoolExecutor(max_workers=max(1, (os.cpu_count() or 2) - 1)) as pool:
+        sessions = list(pool.map(run, runs))
+    board_copper = _Copper(name)
+    best = None
+    for (limit, _), session in zip(runs, sessions):
+        if session is None:
+            continue
+        left = board_copper.apart(session, keep)
+        log(f"{label} ({limit} passes): {left} apart")
+        if best is None or left < best[0]:
+            best = (left, session)
+    if best is None:
+        raise RuntimeError(f"no Freerouting run of {label} finished")
+    return best[1]
+
+
 def route_groups(name: str, work: Path, timeout: float, passes=GROUP_PASSES, log=print) -> Path | bool:
     """Route GROUPS[name] one after another, each starting from the routes
     of those before it, whose nets it keeps (so it routes round them,
@@ -259,13 +300,10 @@ def route_groups(name: str, work: Path, timeout: float, passes=GROUP_PASSES, log
     Freerouting run for each pass limit in ``passes``, in parallel, and the
     run leaving the fewest connections open over the groups so far is kept.
     Returns the last group's session (False with no groups)."""
-    import os
     import re
-    from concurrent.futures import ThreadPoolExecutor
 
     groups = GROUPS[name]
     plane_nets = {net for _, net in board.PLANES.get(name, [])}
-    board_copper = _Copper(name)
     start: Path | bool = False
     for g, prefix in enumerate(groups):
         done = groups[:g + 1]
@@ -278,35 +316,8 @@ def route_groups(name: str, work: Path, timeout: float, passes=GROUP_PASSES, log
         locked = set(re.findall(r'\(net "?([^")\s]+)"?\)\s*\(type (?:protect|fix)\)', wiring))
         drop = [n for n in names if not n.startswith(done) and n not in plane_nets and n not in locked]
         text = routing.prepare_design(design, drop_nets=drop)
-        runs = []
-        for limit in passes:
-            folder = work / f"group{g}-{limit}"
-            folder.mkdir()
-            (folder / f"{name}.dsn").write_text(text, encoding="utf-8")
-            runs.append((limit, folder))
-
-        def run(job):
-            limit, folder = job
-            try:
-                return routing.run_freerouting(folder / f"{name}.dsn", folder / f"{name}.ses", passes=limit,
-                                               timeout=timeout)
-            except routing.FreeroutingStopped as stop:
-                log(f"{prefix} ({limit} passes): {stop}")
-                return None
-
-        with ThreadPoolExecutor(max_workers=max(1, (os.cpu_count() or 2) - 1)) as pool:
-            sessions = list(pool.map(run, runs))
-        if not any(sessions):
-            raise RuntimeError(f"no Freerouting run of {prefix} finished")
-        best = None
-        for (limit, _), session in zip(runs, sessions):
-            if session is None:
-                continue
-            left = board_copper.apart(session, lambda net: net.startswith(done))
-            log(f"{prefix} ({limit} passes): {left} apart over {', '.join(done)}")
-            if best is None or left < best[0]:
-                best = (left, session)
-        start = best[1]
+        start = best_run(name, text, work, f"group{g}", passes, timeout, lambda net: net.startswith(done),
+                         lambda line: log(line.replace(f"group{g}", f"{prefix} over {len(done)} groups")))
     return start
 
 
@@ -325,7 +336,8 @@ def route(name: str, passes: int = 40, session: Path | None = None, resume: bool
             start = route_groups(name, work, timeout)
         prepared = work / f"{name}.dsn"
         prepared.write_text(_design(name, work, start), encoding="utf-8")
-        routed = routing.run_freerouting(prepared, work / f"{name}.ses", passes=passes, timeout=timeout)
+        routed = best_run(name, prepared.read_text(encoding="utf-8"), work, "board",
+                          (passes, passes + 10, passes + 20), timeout)
         session.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(routed, session)
     finish_session(name, session, rounds=rounds)
