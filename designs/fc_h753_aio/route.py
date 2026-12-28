@@ -104,7 +104,8 @@ class _Copper:
         return sum(len(p) - 1 for net, p in pieces.items() if keep(net))
 
 
-def finish_session(name: str, session: Path, rounds: int = 10, log=print) -> list[tuple[str, int]]:
+def finish_session(name: str, session: Path, rounds: int = 10, log=print, sideways: bool = False,
+                   repair_seconds: float | None = 1800) -> list[tuple[str, int]]:
     """Run the finishing router on ``session`` (rewritten in place) and
     return the nets still apart."""
     from fnmatch import fnmatchcase
@@ -124,7 +125,8 @@ def finish_session(name: str, session: Path, rounds: int = 10, log=print) -> lis
     outline = routing.Outline(*board.outline_box(name), board.CORNER_RADIUS)
     keep = board.keepouts(nets, placements, layers) + [
         routing.Keepout(Shape(tuple(polygon), 0.0), frozenset({layer})) for layer, polygon in hole_keepouts(name)]
-    rules = finish.FinishRules(rounds=rounds, via=board.fanout_rules(name), layer_minimum=board.layer_minimum(name))
+    rules = finish.FinishRules(rounds=rounds, via=board.fanout_rules(name), layer_minimum=board.layer_minimum(name),
+                               sideways=sideways, repair_seconds=repair_seconds)
     done, left = finish.finish(pads, routes, layers, [l for l in layers if kinds[l] != "power"], outline,
                                routing.net_class_clearance(classes), width, keep, solid, rules, log, fixed=fan)
     done = routing.prune_dangling(done, pads, fan, planes)
@@ -217,12 +219,14 @@ if __name__ == "__main__":
     parser.add_argument("--resume", action="store_true", help="start from the committed session's routes")
     parser.add_argument("--finish", action="store_true", help="only the finishing router, on the session")
     parser.add_argument("--rounds", type=int, default=10, help="finishing router's rip-up rounds")
+    parser.add_argument("--sideways", action="store_true",
+                        help="finishing router: keep trades that leave as many connections open")
     parser.add_argument("--timeout", type=float, default=3600, help="Freerouting's time limit, seconds")
     args = parser.parse_args()
     if args.finish:
         session = Path(args.session or board.route_path(args.name))
         if args.session and not session.exists():
             shutil.copy(board.route_path(args.name), session)
-        print("still apart:", finish_session(args.name, session, args.rounds))
+        print("still apart:", finish_session(args.name, session, args.rounds, sideways=args.sideways))
     else:
         print(route(args.name, args.passes, args.session, args.resume, args.timeout))

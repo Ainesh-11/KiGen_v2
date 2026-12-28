@@ -136,6 +136,10 @@ class FinishRules:
     # open; else it is undone.  Off: the cut nets wait for the next round
     # (and one join may cost several).
     transactional: bool = True
+    # With transactional: a trade that leaves as many open stands too (it
+    # may clear the way for another net; the ripping history keeps it from
+    # cycling, and the best round is what is kept).
+    sideways: bool = False
     # Each rip adds this to the cost of every cell the ripped copper used
     # (and its neighbours), for every net: contested places grow dear, and
     # the net with a cheaper way round takes it (PathFinder's history).
@@ -150,6 +154,9 @@ class FinishRules:
     # joins them all.
     repair_margins: tuple[float, ...] = (0.5, 1.0, 1.5)
     repair_orders: int = 24
+    # Seconds the local repair may take in all (each try in a dense area
+    # can take minutes); None: no limit.
+    repair_seconds: float | None = None
     via: FanoutRules = field(default_factory=FanoutRules)
     # Least track width and clearance per layer, mm (heavier inner copper
     # than outer); a net's own values hold where larger.
@@ -319,7 +326,7 @@ def finish(pads: list[PadCopper], routes: Routes, layers: list[str], routing_lay
                     for victim in sorted(victims):
                         added += rejoin(victim)
                     after = sum(len(net_pieces(n)) - 1 for n in touched)
-                    if after >= before:
+                    if after > before or (after == before and not rules.sideways):
                         for item in added:
                             if item in live:
                                 live.remove(item)
@@ -368,7 +375,13 @@ def finish(pads: list[PadCopper], routes: Routes, layers: list[str], routing_lay
             add(soft, item)
 
     no_rip = FinishRules(**{**rules.__dict__, "rip_cost": None})
+    import time
+    deadline = None if rules.repair_seconds is None else time.monotonic() + rules.repair_seconds
     for net in sorted(n for n, p in apart_now().items() if len(p) > 1):
+        if deadline is not None and time.monotonic() > deadline:
+            if log:
+                log("repair: out of time")
+            break
         parts = sorted(net_parts(net), key=len)
         if len(parts) < 2:
             continue
