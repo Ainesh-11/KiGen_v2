@@ -78,6 +78,93 @@ def hole_keepouts(name: str):
                                  min_drill=0.35)
 
 
+# Corridors kept for a plane on a routing layer (pour_layers), by board
+# and layer: (trunk width, spur width) in mm.  The routes on that layer
+# cut its fill (the ESC's +BATT on In3 fell in two halves and islands), so
+# a tree through its net's fixed vias stays free of every route: wide
+# between the via clusters (the battery input, the strips' rows), narrow
+# out to each lone via.  The rest of the plane fills round the routes.
+CORRIDORS = {"esc_4in1": {"In3.Cu": (2.0, 0.8)}}
+# Vias closer than this are one cluster; a cluster of MAJOR_CLUSTER vias
+# or more is on the trunk.
+CLUSTER_LINK = 1.5
+MAJOR_CLUSTER = 3
+
+
+def corridor_tree(points: list[tuple[float, float]], link: float = CLUSTER_LINK,
+                  major: int = MAJOR_CLUSTER) -> list[tuple[tuple[float, float], tuple[float, float], bool]]:
+    """Segments joining ``points``: (a, b, trunk).  The trunk is a minimum
+    spanning tree within and over the clusters (points within ``link`` of
+    each other, single linkage) of ``major`` points or more, by their
+    nearest points;
+    every other point then joins the tree at its nearest point, nearest
+    first (a minimum spanning tree grown from the trunk)."""
+    import math
+
+    clusters: list[list[tuple[float, float]]] = []
+    for p in points:
+        hit = [c for c in clusters if any(math.dist(p, q) <= link for q in c)]
+        clusters = [c for c in clusters if c not in hit] + [[p] + [q for c in hit for q in c]]
+    big = [c for c in clusters if len(c) >= major] or clusters[:1]
+    segments: list = []
+    for c in big:  # within a cluster: its own spanning tree, on the trunk
+        inside, left = [c[0]], c[1:]
+        while left:
+            a, b = min(((a, b) for a in inside for b in left), key=lambda t: math.dist(t[0], t[1]))
+            segments.append((a, b, True))
+            inside.append(b)
+            left.remove(b)
+    tree = list(big[0]) if big else []
+    joined = [big[0]] if big else []
+    rest = big[1:]
+    while rest:
+        a, b, c = min(((a, b, c) for c in rest for a in (q for j in joined for q in j) for b in c),
+                      key=lambda t: math.dist(t[0], t[1]))
+        segments.append((a, b, True))
+        joined.append(c)
+        rest.remove(c)
+        tree += c
+    loose = [p for p in points if p not in tree]
+    while loose:
+        a, b = min(((a, b) for a in tree for b in loose), key=lambda t: math.dist(t[0], t[1]))
+        segments.append((a, b, False))
+        tree.append(b)
+        loose.remove(b)
+    return segments
+
+
+def plane_corridors(name: str) -> list[tuple[str, "Shape"]]:
+    """(layer, capsule) corridors of CORRIDORS[name]: corridor_tree through
+    each plane net's fixed vias on that layer."""
+    from kigen.copper import Shape
+
+    board_copper = _Copper(name)
+    out = []
+    for layer, (trunk, spur) in CORRIDORS.get(name, {}).items():
+        net = next(n for l, n in board.PLANES[name] if l == layer)
+        points = sorted({v.at for v in board_copper.fan.vias if v.net == net})
+        for a, b, wide in corridor_tree(points):
+            out.append((layer, Shape((a, b), (trunk if wide else spur) / 2)))
+    return out
+
+
+def _capsule_polygon(shape, sides: int = 8) -> list[tuple[float, float]]:
+    """A capsule (a segment and a radius) as a polygon round it."""
+    import math
+
+    (ax, ay), (bx, by) = shape.points[0], shape.points[-1]
+    r = shape.radius / math.cos(math.pi / (2 * sides))  # the polygon holds the capsule
+    angle = math.atan2(by - ay, bx - ax)
+    half = [angle + math.pi / 2 + math.pi * i / sides for i in range(sides + 1)]
+    return ([(bx + r * math.cos(t - math.pi), by + r * math.sin(t - math.pi)) for t in half] +
+            [(ax + r * math.cos(t), ay + r * math.sin(t)) for t in half])
+
+
+def whole_pours(name: str) -> list[tuple[str, str, list[tuple[float, float]]]]:
+    """(net, layer, polygon) of the pours the routers keep other nets out of."""
+    return [(z.net, z.layer, z.polygon) for z in _Copper(name).pours if z.whole]
+
+
 def pour_layers(name: str) -> list[str]:
     """Signal layers that also carry a plane zone: the zone fills round
     the routes, so the router may use the layer."""
@@ -97,8 +184,8 @@ class _Copper:
         self.layers = pcb.copper_names(len(stackup.coppers))
         self.kinds = {c.name: c.kind for c in stackup.coppers}
         pads = board.board_pads(self.nets, self.placements, self.layers)
-        self.fan, pours = board.fixed_copper(name, self.nets, self.placements, pads)
-        self.pads = pads + board.zone_pads(pours)
+        self.fan, self.pours = board.fixed_copper(name, self.nets, self.placements, pads)
+        self.pads = pads + board.zone_pads(self.pours)
         self.planes: dict[str, set[str]] = {}
         for layer, net in board.PLANES.get(name, []):
             self.planes.setdefault(net, set()).add(layer)
@@ -139,7 +226,8 @@ def finish_session(name: str, session: Path, rounds: int = 10, log=print, sidewa
 
     outline = routing.Outline(*board.outline_box(name), board.CORNER_RADIUS)
     keep = board.keepouts(nets, placements, layers) + [
-        routing.Keepout(Shape(tuple(polygon), 0.0), frozenset({layer})) for layer, polygon in hole_keepouts(name)]
+        routing.Keepout(Shape(tuple(polygon), 0.0), frozenset({layer})) for layer, polygon in hole_keepouts(name)] + [
+        routing.Keepout(shape, frozenset({layer})) for layer, shape in plane_corridors(name)]
     rules = finish.FinishRules(rounds=rounds, via=board.route_via_rules(name), layer_minimum=board.layer_minimum(name),
                                sideways=sideways, repair_seconds=repair_seconds)
     done, left = finish.finish(pads, routes, layers, [l for l in layers if kinds[l] != "power"], outline,
@@ -156,8 +244,11 @@ def _design(name: str, work: Path, routed: bool | Path, drop_nets=()) -> str:
     path = board.write_board(work, name, routed=routed, fill=False)
     design = export_dsn(path, work / f"{name}.raw.dsn")
     return routing.prepare_design(design.read_text(encoding="utf-8"), drop_nets=drop_nets,
-                                  edge_inset=EDGE_INSET, via_growth=via_growth(name), keepouts=hole_keepouts(name),
-                                  open_layers=pour_layers(name), layer_minimum=board.layer_minimum(name))
+                                  edge_inset=EDGE_INSET, via_growth=via_growth(name),
+                                  keepouts=hole_keepouts(name) + [(layer, _capsule_polygon(shape))
+                                                                  for layer, shape in plane_corridors(name)],
+                                  open_layers=pour_layers(name), layer_minimum=board.layer_minimum(name),
+                                  areas=whole_pours(name))
 
 
 def route_groups(name: str, work: Path, timeout: float, passes=GROUP_PASSES, log=print) -> Path | bool:

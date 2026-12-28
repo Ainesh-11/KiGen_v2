@@ -385,10 +385,14 @@ def power_copper(name: str, nets: Netlist, placements: dict[str, pcb.Placement],
     zones: list[routing.Zone] = []
     areas: list[tuple[str, Shape]] = []
 
-    def pour(net, layer, box, label, priority=0):
+    def pour(net, layer, box, label, priority=0, whole=False):
         # Overlapping pours of a net on a layer need distinct priorities (KiCad).
+        # ``whole``: the routers keep other nets out: a track across would
+        # cut the pour from its vias (a strip's tracks cut two MOSFETs' GND
+        # pours off; the gate tracks cross the strips between the via rows
+        # on In2).
         zones.append(routing.Zone(net, layer, _rect(box), clearance=POUR_CLEARANCE, min_thickness=POUR_MIN_THICKNESS,
-                                  connect="solid", name=label, priority=priority))
+                                  connect="solid", name=label, priority=priority, whole=whole))
 
     def area(net, box):
         areas.append((net, Shape(tuple(_rect(box)))))
@@ -424,9 +428,10 @@ def power_copper(name: str, nets: Netlist, placements: dict[str, pcb.Placement],
             hg = bounds(high, lambda p: p.number == "4")
             row = placer.box_of(low)
             inner = mp[0] if right else mp[2]
-            pour(net, "F.Cu", _box([Shape(tuple(_rect(ld))), Shape(tuple(_rect(mp)))]), f"{net} F")
-            pour(net, "B.Cu", mp, f"{net} B pad")
-            pour(net, "B.Cu", (min(hs[0], inner), hs[1], max(hs[2], inner), hs[3]), f"{net} B", priority=1)
+            pour(net, "F.Cu", _box([Shape(tuple(_rect(ld))), Shape(tuple(_rect(mp)))]), f"{net} F", whole=True)
+            pour(net, "B.Cu", mp, f"{net} B pad", whole=True)
+            pour(net, "B.Cu", (min(hs[0], inner), hs[1], max(hs[2], inner), hs[3]), f"{net} B", priority=1,
+                 whole=True)
             area(net, mp)
             # Strip rows, clear of the gates' side of the row.
             if (lg[1] + lg[3]) / 2 > (row[1] + row[3]) / 2:
@@ -438,10 +443,10 @@ def power_copper(name: str, nets: Netlist, placements: dict[str, pcb.Placement],
             ys = [y_mid + (i - (n - 1) / 2) * STRIP_PITCH for i in range(n)]
             band = (strip[0], ys[0] - STITCH.via_diameter / 2, strip[1], ys[-1] + STITCH.via_diameter / 2)
             for kind, side, pads_box in (("GND", "F.Cu", ls), ("+BATT", "B.Cu", hd)):
-                pour(kind, side, pads_box, f"{kind} {low if kind == 'GND' else high}")
+                pour(kind, side, pads_box, f"{kind} {low if kind == 'GND' else high}", whole=True)
                 join = (band[0], band[1], max(band[2], pads_box[0] + 0.01), band[3]) if right else \
                     (min(band[0], pads_box[2] - 0.01), band[1], band[2], band[3])
-                pour(kind, side, join, f"{kind} strip {sheet}{phase}", priority=1)
+                pour(kind, side, join, f"{kind} strip {sheet}{phase}", priority=1, whole=True)
             for y in ys:
                 kind = ("GND", "+BATT")[k % 2]
                 k += 1

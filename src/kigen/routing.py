@@ -76,6 +76,9 @@ class Zone:
     priority: int = 0
     connect: str = "thermal"  # thermal | solid | none
     name: str = ""
+    # The routers keep other nets out of it (prepare_design's ``areas``):
+    # copper whose fill a track across would cut in two.
+    whole: bool = False
 
 
 @dataclass
@@ -816,11 +819,18 @@ def _edit_children(text: str, section: str, head: str, edit) -> str:
     return text[:start] + "".join(out) + text[end:]
 
 
+def _dsn_name(net: str) -> str:
+    """A net's name as KiCad writes it in a design: quoted when it holds
+    a character Specctra would split on."""
+    return f'"{net}"' if re.search(r'[\s()"]', net) else net
+
+
 def prepare_design(text: str, *, drop_nets: Iterable[str] = (), edge_inset: float = 0.0,
                    via_growth: dict[str, float | dict[str, float]] | None = None,
                    keepouts: Iterable[tuple[str, list[tuple[float, float]]]] = (),
                    open_layers: Iterable[str] = (),
-                   layer_minimum: dict[str, float] | None = None) -> str:
+                   layer_minimum: dict[str, float] | None = None,
+                   areas: Iterable[tuple[str, str, list[tuple[float, float]]]] = ()) -> str:
     """Adapt a KiCad Specctra design (DSN text) to KiCad's rules where the
     format cannot say them: ``drop_nets`` leave the network (nets another
     step connects), the boundary moves in by ``edge_inset`` mm (the edge
@@ -835,8 +845,11 @@ def prepare_design(text: str, *, drop_nets: Iterable[str] = (), edge_inset: floa
     round the routes, so the router may use them.  ``layer_minimum`` maps a
     layer to the least track width and clearance in mm its copper allows
     (heavier inner copper than outer): each net class keeps its own values
-    where they are larger.  Units are the design's own (``(unit um)``;
-    KiCad writes y upwards)."""
+    where they are larger.  ``areas`` are (net, layer, convex polygon in
+    board mm) copper the router keeps other nets out of and its own net may
+    join: pins of a placed component of their own (KiCad writes a zone as a
+    plane, which Freerouting routes across).  Units are the design's own
+    (``(unit um)``; KiCad writes y upwards)."""
     unit = re.search(r"\(unit (\w+)\)", text)
     per_mm = 1.0 / _UNITS[unit.group(1) if unit else "um"]
     drop = set(drop_nets)
@@ -919,6 +932,29 @@ def prepare_design(text: str, *, drop_nets: Iterable[str] = (), edge_inset: floa
             return c.group(0) if d is None else f"{c.group(1)}{c.group(2)} {d * per_mm:g}"
         text = re.sub(r'(\(padstack "' + re.escape(name) + r'"[\s\S]*?\(attach off\))',
                       lambda m: re.sub(r"(\(circle )(\S+) [\d.]+", grow, m.group(1)), text)
+    areas = list(areas)
+    if areas:
+        def um(p):
+            return f"{round(p[0] * per_mm) + 0} {round(-p[1] * per_mm) + 0}"
+        image = "    (image KIGEN_AREAS\n" + "".join(
+            f"      (pin KIGEN_AREA_{i} {i} 0 0)\n" for i in range(len(areas))) + "    )\n"
+        stacks = "".join(f"    (padstack KIGEN_AREA_{i}\n      (shape (polygon {layer} 0  "
+                         + "  ".join(um(p) for p in polygon) + f"  {um(polygon[0])}))\n      (attach off)\n    )\n"
+                         for i, (_, layer, polygon) in enumerate(areas))
+        at = text.index("(library") + len("(library")
+        at = text.index("\n", at) + 1
+        text = text[:at] + image + stacks + text[at:]
+        component = "    (component KIGEN_AREAS\n      (place KIGEN_AREAS 0 0 front 0)\n    )\n"
+        if "(placement" in text:
+            at = text.index("\n", text.index("(placement")) + 1
+            text = text[:at] + component + text[at:]
+        else:
+            at = text.rindex("\n", 0, text.index("(library")) + 1
+            text = text[:at] + "  (placement\n" + component + "  )\n" + text[at:]
+        for i, (net, _, _) in enumerate(areas):
+            m = re.search(r"\(net " + re.escape(_dsn_name(net)) + r"\s*\n\s*\(pins ", text)
+            if m:
+                text = text[:m.end()] + f"KIGEN_AREAS-{i} " + text[m.end():]
     areas = [f'    (keepout "" (polygon {layer} 0  '
              + "  ".join(f"{x * per_mm:.0f} {-y * per_mm:.0f}" for x, y in polygon) + "))\n"
              for layer, polygon in keepouts]

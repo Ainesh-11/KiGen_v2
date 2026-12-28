@@ -683,3 +683,16 @@ def test_freerouting_warnings_while_routing_are_not_a_stop(tmp_path, monkeypatch
     design = tmp_path / "b.dsn"
     design.write_text("(pcb)")
     assert routing.run_freerouting(design, tmp_path / "b.ses", jar="fr.jar", timeout=300).read_text() == "(session)\n"
+
+
+def test_areas_are_pins_of_their_net():
+    """A pour the routers must not cut: a pin of its net on a component of
+    its own (its polygon closed, y up), so other nets keep clear and its
+    own may join it."""
+    out = routing.prepare_design(DESIGN, areas=[("A", "F.Cu", [(0.0, 0.0), (1.0, 0.0), (1.0, 2.0)])])
+    assert "(pin KIGEN_AREA_0 0 0 0)" in out
+    assert "(shape (polygon F.Cu 0  0 0  1000 0  1000 -2000  0 0))" in out
+    assert "(place KIGEN_AREAS 0 0 front 0)" in out
+    net_a = out[out.index("(net A"):]
+    assert net_a[:net_a.index(")")].split("(pins ")[1].startswith("KIGEN_AREAS-0 ")
+    parse(out)

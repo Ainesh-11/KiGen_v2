@@ -614,3 +614,68 @@ def test_zone_pads_are_their_pours():
     pads = board.zone_pads([a, b])
     assert [p.shape.points for p in pads] == [tuple(a.polygon), tuple(b.polygon)]
     assert len(finish.clusters(pads, [], [], ["F.Cu", "B.Cu"])["N"]) == 1
+
+
+def _route():
+    """route.py, whose ``import board`` gets this module's board."""
+    sys.modules.setdefault("board", board)
+    return _load("fc_route", "route.py")
+
+
+def test_corridor_tree_joins_every_point():
+    """A tree (one segment fewer than points, all joined), wide within and
+    between the clusters of three or more, narrow to the lone points."""
+    route = _route()
+    row = [(0.0, 0.0), (0.8, 0.0), (1.6, 0.0)]
+    other = [(10.0, 0.0), (10.8, 0.0), (11.6, 0.0)]
+    lone = [(5.0, 4.0), (5.5, 6.0)]
+    segments = route.corridor_tree(row + other + lone)
+    assert len(segments) == 7
+    parent = {p: p for p in row + other + lone}
+
+    def find(p):
+        while parent[p] != p:
+            p = parent[p]
+        return p
+
+    for a, b, _ in segments:
+        parent[find(a)] = find(b)
+    assert len({find(p) for p in parent}) == 1
+    assert sum(trunk for _, _, trunk in segments) == 5
+    assert ((1.6, 0.0), (10.0, 0.0), True) in segments
+    assert ((5.0, 4.0), (5.5, 6.0), False) in segments
+
+
+def test_capsule_polygon_holds_the_capsule():
+    from kigen.copper import Shape, distance
+    route = _route()
+    capsule = Shape(((0.0, 0.0), (3.0, 1.0)), 0.5)
+    polygon = route._capsule_polygon(capsule)
+    for x in [i * 0.25 - 1 for i in range(21)]:
+        for y in [i * 0.25 - 1 for i in range(13)]:
+            if distance(Shape(((x, y),), 0.0), capsule) == 0:
+                inside = sum(1 for (ax, ay), (bx, by) in zip(polygon, polygon[1:] + polygon[:1])
+                             if (ay > y) != (by > y) and x < ax + (y - ay) * (bx - ax) / (by - ay))
+                assert inside % 2 == 1, (x, y)
+
+
+def test_the_esc_pours_are_kept_whole_but_the_shunts():
+    """Every ESC pour but the shunt's is whole (the routers keep other nets
+    out), and none of those holds another net's pad, which could then not
+    be reached; the +BATT plane on In3 gets a corridor through each of its
+    fixed vias."""
+    from kigen.copper import distance
+    route = _route()
+    copper = route._Copper("esc_4in1")
+    pads = [p for p in copper.pads if p.ref != "~pour"]
+    open_ = [z.name for z in copper.pours if not z.whole]
+    assert open_ == ["GND shunt"]
+    for net, layer, polygon in route.whole_pours("esc_4in1"):
+        area = board.zone_pads([type(copper.pours[0])(net, layer, polygon)])[0].shape
+        assert not [p for p in pads if p.net != net and layer in p.layers and distance(p.shape, area) < 0.1]
+    corridors = route.plane_corridors("esc_4in1")
+    vias = {v.at for v in copper.fan.vias if v.net == "+BATT"}
+    ends = {p for _, shape in corridors for p in shape.points}
+    assert vias <= ends and len(corridors) == len(vias) - 1
+    assert {layer for layer, _ in corridors} == {"In3.Cu"}
+    assert route.plane_corridors("fc_h753") == []
