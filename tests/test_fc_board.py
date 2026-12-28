@@ -121,13 +121,17 @@ def test_stackups_are_six_layers_at_1_6mm():
 @pytest.mark.parametrize("name", NAMES)
 def test_rules_are_jlcpcb_multilayer(name):
     """0.09 (0.1 here) at 1 oz outer on both boards, 0.15/0.15 mm on the
-    ESC's 2 oz inner layers (a custom rule); vias 0.2/0.45; via holes
+    ESC's 2 oz inner layers (a custom rule); vias 0.2/0.45 (the ESC's
+    routed nets 0.15/0.3, JLCPCB's preferred ring over its minimum hole); via holes
     0.2 mm to track and to each other, plated pad holes 0.28 mm to track
     and 0.45 mm to other holes (custom rules); 0.2 mm to edge."""
     track_space = 0.1
     _, rules, classes = board.SETUP[name]
     assert (rules.min_track_width, rules.min_clearance) == (track_space, track_space)
-    assert (rules.min_through_hole_diameter, rules.min_via_diameter) == (0.2, 0.45)
+    via = (0.15, 0.3) if name == "esc_4in1" else (0.2, 0.45)
+    assert (rules.min_through_hole_diameter, rules.min_via_diameter) == via
+    assert rules.min_via_annular_width == pytest.approx((via[1] - via[0]) / 2 if name == "esc_4in1" else 0.125)
+    assert (board.route_via_rules(name).via_drill, board.route_via_rules(name).via_diameter) == via
     assert rules.min_hole_to_hole == 0.2 and rules.min_hole_clearance == 0.2
     assert rules.min_copper_edge_clearance == 0.2
     assert "hole_clearance (min 0.28mm)" in rules.custom_rules and "hole_to_hole (min 0.45mm)" in rules.custom_rules

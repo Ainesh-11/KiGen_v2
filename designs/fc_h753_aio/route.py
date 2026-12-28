@@ -33,17 +33,32 @@ from kigen.kicad_cli import export_dsn
 # 0.45 mm pad-hole to via-hole spacing beside a plated pad (0.2 mm ring +
 # 0.1 mm clearance + 0.15 mm); KiCad's 0.2 mm edge clearance is the
 # router's 0.1 mm and an outline 0.1 mm in.
-VIA_GROWTH = {"Via[0-5]_450:200_um": 0.5}
+VIA_GROWTH = {"Via[0-5]_450:200_um": 0.5,
+              # The ESC's small via: 0.3 mm grown to 0.35 keeps KiCad's
+              # 0.2 mm from its 0.15 mm hole to other copper (0.025 + 0.1
+              # clearance + 0.075 ring).
+              "Via[0-5]_300:150_um": 0.35,
+              "Via[0-5]_600:300_um": 0.6}
+
+
+def via_growth(name: str) -> dict[str, dict[str, float]]:
+    """VIA_GROWTH, and more on each layer whose own minimum clearance is
+    above the board's (board.layer_minimum): the router keeps a via's class
+    clearance on every layer, its layer rules hold only for tracks."""
+    base = board.SETUP[name][1].min_clearance
+    extra = {layer: 2 * (least - base) for layer, least in board.layer_minimum(name).items()}
+    return {via: {"*": d, **{layer: round(d + e, 4) for layer, e in extra.items()}} for via, d in VIA_GROWTH.items()}
 EDGE_INSET = 0.1
 # JLCPCB's 0.28 mm from a component hole (board.HOLE_RULES): kept by
 # keepouts round the holes of plane-net pads (the plane connects them).
 HOLE_CLEARANCE = 0.29
-# Nets routed alone first, a group at a time, by net-name prefix: a
-# repeated sheet's instances are small local problems Freerouting solves
-# far better than the whole board at once (the ESC's four channels: 16
-# connections left over all four, against 82 for the board in one run).
-# The groups' best sessions, merged, start the whole-board run.  The plane
-# nets stay in each group's design, so their locked fanout still blocks.
+# Nets routed first, a group at a time, by net-name prefix: a repeated
+# sheet's instances are small local problems Freerouting solves far better
+# than the whole board at once (the ESC's four channels: 16 connections
+# left over all four, against 82 for the board in one run).  Each group
+# starts from the routes of those before it (route_groups); the last one's
+# session starts the whole-board run.  The plane nets stay in each group's
+# design, so their locked fanout still blocks.
 GROUPS = {"esc_4in1": ("/esc1/", "/esc2/", "/esc3/", "/esc4/")}
 # Freerouting runs a group gets, by pass limit: the same design gives the
 # same result, but the pass limit changes it widely (ESC channel 1: 11, 3
@@ -104,7 +119,7 @@ class _Copper:
         return sum(len(p) - 1 for net, p in pieces.items() if keep(net))
 
 
-def finish_session(name: str, session: Path, rounds: int = 10, log=print, sideways: bool = False,
+def finish_session(name: str, session: Path, rounds: int = 10, log=print, sideways: bool = True,
                    repair_seconds: float | None = 1800) -> list[tuple[str, int]]:
     """Run the finishing router on ``session`` (rewritten in place) and
     return the nets still apart."""
@@ -125,7 +140,7 @@ def finish_session(name: str, session: Path, rounds: int = 10, log=print, sidewa
     outline = routing.Outline(*board.outline_box(name), board.CORNER_RADIUS)
     keep = board.keepouts(nets, placements, layers) + [
         routing.Keepout(Shape(tuple(polygon), 0.0), frozenset({layer})) for layer, polygon in hole_keepouts(name)]
-    rules = finish.FinishRules(rounds=rounds, via=board.fanout_rules(name), layer_minimum=board.layer_minimum(name),
+    rules = finish.FinishRules(rounds=rounds, via=board.route_via_rules(name), layer_minimum=board.layer_minimum(name),
                                sideways=sideways, repair_seconds=repair_seconds)
     done, left = finish.finish(pads, routes, layers, [l for l in layers if kinds[l] != "power"], outline,
                                routing.net_class_clearance(classes), width, keep, solid, rules, log, fixed=fan)
@@ -141,56 +156,67 @@ def _design(name: str, work: Path, routed: bool | Path, drop_nets=()) -> str:
     path = board.write_board(work, name, routed=routed, fill=False)
     design = export_dsn(path, work / f"{name}.raw.dsn")
     return routing.prepare_design(design.read_text(encoding="utf-8"), drop_nets=drop_nets,
-                                  edge_inset=EDGE_INSET, via_growth=VIA_GROWTH, keepouts=hole_keepouts(name),
+                                  edge_inset=EDGE_INSET, via_growth=via_growth(name), keepouts=hole_keepouts(name),
                                   open_layers=pour_layers(name), layer_minimum=board.layer_minimum(name))
 
 
-def route_groups(name: str, design: str, work: Path, timeout: float, passes=GROUP_PASSES,
-                 log=print) -> Path:
-    """Route each of GROUPS[name] alone (a Freerouting run for each pass
-    limit in ``passes``, in parallel) and merge the best session of each
-    into one, written in ``work``."""
+def route_groups(name: str, work: Path, timeout: float, passes=GROUP_PASSES, log=print) -> Path | bool:
+    """Route GROUPS[name] one after another, each starting from the routes
+    of those before it, whose nets it keeps (so it routes round them,
+    where routing each alone then merging left the channels crossing);
+    later groups' nets and the rest are left out.  Each group gets a
+    Freerouting run for each pass limit in ``passes``, in parallel, and the
+    run leaving the fewest connections open over the groups so far is kept.
+    Returns the last group's session (False with no groups)."""
     import os
     import re
     from concurrent.futures import ThreadPoolExecutor
 
     groups = GROUPS[name]
-    network = design[design.index("(network"):]
-    names = [n.strip('"') for n in re.findall(r"(?m)^\s*\(net (\S+)\s*$", network)]
     plane_nets = {net for _, net in board.PLANES.get(name, [])}
-    runs = []
+    board_copper = _Copper(name)
+    start: Path | bool = False
     for g, prefix in enumerate(groups):
-        drop = [n for n in names if not n.startswith(prefix) and n not in plane_nets]
+        done = groups[:g + 1]
+        design = _design(name, work, start)
+        network = design[design.index("(network"):]
+        names = [n.strip('"') for n in re.findall(r"(?m)^\s*\(net (\S+)\s*$", network)]
+        drop = [n for n in names if not n.startswith(done) and n not in plane_nets]
         text = routing.prepare_design(design, drop_nets=drop)
+        runs = []
         for limit in passes:
             folder = work / f"group{g}-{limit}"
             folder.mkdir()
             (folder / f"{name}.dsn").write_text(text, encoding="utf-8")
-            runs.append((prefix, limit, folder))
+            runs.append((limit, folder))
 
-    def run(job):
-        _, limit, folder = job
-        return routing.run_freerouting(folder / f"{name}.dsn", folder / f"{name}.ses", passes=limit,
-                                       timeout=timeout)
+        def run(job):
+            limit, folder = job
+            try:
+                return routing.run_freerouting(folder / f"{name}.dsn", folder / f"{name}.ses", passes=limit,
+                                               timeout=timeout)
+            except routing.FreeroutingStopped as stop:
+                log(f"{prefix} ({limit} passes): {stop}")
+                return None
 
-    with ThreadPoolExecutor(max_workers=max(1, (os.cpu_count() or 2) - 1)) as pool:
-        sessions = list(pool.map(run, runs))
-    board_copper = _Copper(name)
-    best: dict[str, tuple[int, Path]] = {}
-    for (prefix, limit, _), session in zip(runs, sessions):
-        left = board_copper.apart(session, lambda net, p=prefix: net.startswith(p))
-        log(f"{prefix} ({limit} passes): {left} apart")
-        if prefix not in best or left < best[prefix][0]:
-            best[prefix] = (left, session)
-    merged = work / f"{name}.groups.ses"
-    merged.write_text(routing.merge_sessions(
-        [(best[p][1].read_text(encoding="utf-8"), lambda net, p=p: net.startswith(p)) for p in groups]),
-        encoding="utf-8")
-    return merged
+        with ThreadPoolExecutor(max_workers=max(1, (os.cpu_count() or 2) - 1)) as pool:
+            sessions = list(pool.map(run, runs))
+        if not any(sessions):
+            raise RuntimeError(f"no Freerouting run of {prefix} finished")
+        best = None
+        for (limit, _), session in zip(runs, sessions):
+            if session is None:
+                continue
+            left = board_copper.apart(session, lambda net: net.startswith(done))
+            log(f"{prefix} ({limit} passes): {left} apart over {', '.join(done)}")
+            if best is None or left < best[0]:
+                best = (left, session)
+        start = best[1]
+    return start
 
 
 def route(name: str, passes: int = 40, session: Path | None = None, resume: bool = False,
-          timeout: float = 3600) -> Path:
+          timeout: float = 3600, rounds: int = 10) -> Path:
     """Route ``name``; with ``resume`` the design carries the committed
     session's routes (unlocked) and the router works on what is left.
     Without it, a board with GROUPS routes those first (route_groups) and
@@ -201,13 +227,13 @@ def route(name: str, passes: int = 40, session: Path | None = None, resume: bool
         shutil.copytree(board.board_path(name).parent, work)
         start: bool | Path = resume
         if not resume and GROUPS.get(name):
-            start = route_groups(name, _design(name, work, False), work, timeout)
+            start = route_groups(name, work, timeout)
         prepared = work / f"{name}.dsn"
         prepared.write_text(_design(name, work, start), encoding="utf-8")
         routed = routing.run_freerouting(prepared, work / f"{name}.ses", passes=passes, timeout=timeout)
         session.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(routed, session)
-    finish_session(name, session)
+    finish_session(name, session, rounds=rounds)
     return session
 
 
@@ -219,8 +245,8 @@ if __name__ == "__main__":
     parser.add_argument("--resume", action="store_true", help="start from the committed session's routes")
     parser.add_argument("--finish", action="store_true", help="only the finishing router, on the session")
     parser.add_argument("--rounds", type=int, default=10, help="finishing router's rip-up rounds")
-    parser.add_argument("--sideways", action="store_true",
-                        help="finishing router: keep trades that leave as many connections open")
+    parser.add_argument("--no-sideways", dest="sideways", action="store_false",
+                        help="finishing router: undo trades that leave as many connections open")
     parser.add_argument("--timeout", type=float, default=3600, help="Freerouting's time limit, seconds")
     args = parser.parse_args()
     if args.finish:
@@ -229,4 +255,4 @@ if __name__ == "__main__":
             shutil.copy(board.route_path(args.name), session)
         print("still apart:", finish_session(args.name, session, args.rounds, sideways=args.sideways))
     else:
-        print(route(args.name, args.passes, args.session, args.resume, args.timeout))
+        print(route(args.name, args.passes, args.session, args.resume, args.timeout, args.rounds))

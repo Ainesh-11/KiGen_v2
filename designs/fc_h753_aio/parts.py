@@ -665,6 +665,11 @@ OPEN_ITEMS = [
     "BMP390 and PG-TSDSON-8 FL footprints: set mask expansion and check paste against the fab's rules; the "
     "footprints leave mask expansion to the board setting (Bosch gives none, Infineon draws the mask without a "
     "dimension).",
+    "ESC small vias: the routed nets' vias are 0.15 mm holes in 0.3 mm pads (0.075 mm ring), JLCPCB's "
+    "minimum hole with their preferred 0.15 mm of pad over it. Their page lists this size as costing more "
+    "(a hole under 0.2 mm), and gives a 0.15 mm minimum annular ring for 1 oz PTH, which a 0.3 / 0.15 via "
+    "does not meet if read per side: run JLCPCB's DFM check on the ESC Gerbers and select the via option "
+    "when ordering. The plane fanout and stitching vias stay 0.45 / 0.2 and 0.6 / 0.3.",
     "PCB stackups: dielectric thicknesses in board.py are nominal (ESC 0.235/0.24/0.28/0.24/0.235 mm with 1 oz "
     "outer and 2 oz inner (confirm JLCPCB builds this mix: their page lists the outer and inner weights "
     "separately), FC 0.20/0.40/0.24/0.40/0.20 mm with 1 oz outer and 0.5 oz inner); JLCPCB fixes the build-up "

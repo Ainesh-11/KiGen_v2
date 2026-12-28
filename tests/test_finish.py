@@ -102,6 +102,20 @@ def test_heavier_inner_copper_keeps_its_own_minimum():
                 assert gap >= 0.15 - 1e-6
 
 
+def test_tracks_keep_the_hole_clearance_of_a_small_via():
+    """A 0.3 / 0.15 mm via of another net on the way: 0.1 mm from its
+    copper is 0.175 mm from its hole, under KiCad's 0.2 mm hole clearance;
+    the route keeps 0.2 from the hole."""
+    a, b = _pad("R1", "N", (0, 0)), _pad("R2", "N", (6, 0))
+    via = V("X", (3.0, 0.0), 0.3, 0.15)
+    done, left = finish.finish([a, b], routing.Routes([], []), LAYERS, ["F.Cu"], OUTLINE,
+                               lambda n, m: 0.1, lambda n: 0.1, rules=RULES, fixed=routing.Routes([], [via]))
+    assert left == []
+    hole = Shape((via.at,), via.drill / 2)
+    gaps = [distance(Shape((t.start, t.end), t.width / 2), hole) for t in done.tracks]
+    assert min(gaps) >= 0.2 - 1e-6 and min(gaps) < 0.25
+
+
 def test_a_rip_up_that_costs_as_much_as_it_joins_is_undone():
     """One routing layer, and net Y's autorouted track across the whole
     board between N's pads: N can join only by cutting Y.  Where Y then

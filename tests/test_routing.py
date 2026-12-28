@@ -378,6 +378,15 @@ def test_design_preparation():
     parse(out)
 
 
+def test_via_growth_per_layer():
+    """The router keeps a via's class clearance on every layer: a layer
+    whose own minimum is larger gets the via grown more there."""
+    out = routing.prepare_design(DESIGN, via_growth={"Via[0-5]_450:200_um": {"B.Cu": 0.6, "*": 0.5}})
+    assert "(circle F.Cu 500 0 0)" in out and "(circle B.Cu 600 0 0)" in out
+    out = routing.prepare_design(DESIGN, via_growth={"Via[0-5]_450:200_um": {"B.Cu": 0.6}})
+    assert "(circle F.Cu 450 0 0)" in out and "(circle B.Cu 600 0 0)" in out
+
+
 def test_heavier_inner_copper_raises_each_class_there():
     """2 oz inner layers under 1 oz outer ones: every class gets the inner
     minimum on each such layer, keeping its own value where larger; the
@@ -604,3 +613,67 @@ def test_run_freerouting_timeout_ends_the_router_too(tmp_path, monkeypatch):
         routing.run_freerouting(design, tmp_path / "d.ses", jar="x.jar", timeout=0.5)
     left = subprocess.run(["pgrep", "-f", "sleep 317"], capture_output=True, text=True).stdout.split()
     assert left == []
+
+
+def test_a_track_that_closes_a_loop_is_dropped():
+    """Two ways between the same two points: the track closing the loop
+    goes, longer tracks first.  A loop through a via counts too; other
+    nets and layers apart do not."""
+    T, V = routing.Track, routing.Via
+    a, m, b = (0.0, 0.0), (0.5, 0.2), (1.0, 0.0)
+    routes = routing.Routes([T("N", "F.Cu", 0.1, a, b), T("N", "F.Cu", 0.1, a, m), T("N", "F.Cu", 0.1, m, b)], [])
+    kept = routing.without_loops(routes).tracks
+    assert kept == [T("N", "F.Cu", 0.1, a, m), T("N", "F.Cu", 0.1, m, b)]
+    through = routing.Routes([T("N", "F.Cu", 0.1, a, b), T("N", "B.Cu", 0.1, a, b)], [V("N", a, 0.3, 0.15), V("N", b, 0.3, 0.15)])
+    assert len(routing.without_loops(through).tracks) == 1
+    apart = routing.Routes([T("N", "F.Cu", 0.1, a, b), T("M", "F.Cu", 0.1, a, b), T("N", "B.Cu", 0.1, a, b)], [])
+    assert len(routing.without_loops(apart).tracks) == 3
+
+
+def test_a_track_under_a_micron_is_dropped_and_its_neighbours_meet():
+    T = routing.Track
+    routes = routing.Routes([T("N", "F.Cu", 0.1, (0.0, 0.0), (1.0, 0.0)),
+                             T("N", "F.Cu", 0.1, (1.0, 0.0), (1.0, 0.0004)),
+                             T("N", "F.Cu", 0.1, (1.0, 0.0004), (2.0, 0.0))], [])
+    kept = routing.without_loops(routes).tracks
+    assert kept == [T("N", "F.Cu", 0.1, (0.0, 0.0), (1.0, 0.0)), T("N", "F.Cu", 0.1, (1.0, 0.0), (2.0, 0.0))]
+
+
+def _fake_java(folder, script):
+    """A ``java`` on PATH that runs ``script`` (sh) in Freerouting's place."""
+    bin_ = folder / "bin"
+    bin_.mkdir()
+    (bin_ / "java").write_text("#!/bin/sh\n" + script)
+    (bin_ / "java").chmod(0o755)
+    return str(bin_)
+
+
+def test_freerouting_that_warns_as_it_reads_is_stopped(tmp_path, monkeypatch):
+    """Freerouting shows its import warnings in a message box and waits:
+    the run stops at once with them, not at the timeout."""
+    import time
+    path = _fake_java(tmp_path, 'mkdir -p logs\n'
+                      'echo "x [main] INFO  Opening design" >> logs/freerouting.log\n'
+                      'echo "x [main] WARN  The normalization of net \'N\' failed." >> logs/freerouting.log\n'
+                      'sleep 600\n')
+    monkeypatch.setenv("PATH", path + ":" + os.environ["PATH"])
+    monkeypatch.setenv("DISPLAY", ":0")
+    design = tmp_path / "b.dsn"
+    design.write_text("(pcb)")
+    began = time.monotonic()
+    with pytest.raises(routing.FreeroutingStopped, match="normalization of net 'N'"):
+        routing.run_freerouting(design, tmp_path / "b.ses", jar="fr.jar", timeout=300)
+    assert time.monotonic() - began < 60
+
+
+def test_freerouting_warnings_while_routing_are_not_a_stop(tmp_path, monkeypatch):
+    path = _fake_java(tmp_path, 'mkdir -p logs\n'
+                      'echo "x [main] INFO  Starting auto-routing..." >> logs/freerouting.log\n'
+                      'echo "x [t] WARN  FloatLine: Parameter is null" >> logs/freerouting.log\n'
+                      'sleep 12\n'
+                      'while [ "$1" != "-do" ]; do shift; done; echo "(session)" > "$2"\n')
+    monkeypatch.setenv("PATH", path + ":" + os.environ["PATH"])
+    monkeypatch.setenv("DISPLAY", ":0")
+    design = tmp_path / "b.dsn"
+    design.write_text("(pcb)")
+    assert routing.run_freerouting(design, tmp_path / "b.ses", jar="fr.jar", timeout=300).read_text() == "(session)\n"

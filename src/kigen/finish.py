@@ -560,9 +560,16 @@ def _route(net: _Net, source: list[object], target: list[object], obstacles: Obs
     def point(cell) -> tuple[float, float]:
         return (round(cell[0] * g, 6), round(cell[1] * g, 6))
 
+    hole_gap = rules.via.hole_clearance
+
     def clear(layer: str, shape: Shape, margin: float) -> bool:
         for other, other_net, _ in obstacles.near_copper(layer, shape, reach):
             if other_net != net.name and distance(shape, other) < space(layer, other_net) + margin - 1e-9:
+                return False
+        # A small via's hole lies near its copper's edge: KiCad's hole
+        # clearance can be the tighter rule.
+        for other, other_net, _ in obstacles.near_holes(shape, reach):
+            if other_net != net.name and distance(shape, other) < hole_gap + margin - 1e-9:
                 return False
         x0, y0, x1, y1 = shape.bounds()
         for (kx0, ky0, kx1, ky1), k in local_keepouts.get(layer, ()):
@@ -575,7 +582,19 @@ def _route(net: _Net, source: list[object], target: list[object], obstacles: Obs
     def conflicts(layer: str, shape: Shape, margin: float) -> list:
         """The rippable items ``shape`` would be too near."""
         return [owner for other, other_net, owner in soft.near_copper(layer, shape, reach)
-                if other_net != net.name and distance(shape, other) < space(layer, other_net) + margin - 1e-9]
+                if other_net != net.name and distance(shape, other) < space(layer, other_net) + margin - 1e-9] + \
+            [owner for other, other_net, owner in soft.near_holes(shape, reach)
+             if other_net != net.name and distance(shape, other) < hole_gap + margin - 1e-9]
+
+    def via_conflicts(at, diameter: float, drill: float) -> list:
+        """The rippable items a via at ``at`` would be too near: by its
+        copper on every layer, and by its hole (hole clearance)."""
+        copper_, hole = Shape((at,), diameter / 2), Shape((at,), drill / 2)
+        out = [o for layer in layers for o in conflicts(layer, copper_, 0.0)]
+        for layer in layers:
+            out += [owner for other, other_net, owner in soft.near_copper(layer, hole, reach)
+                    if other_net != net.name and distance(hole, other) < hole_gap - 1e-9]
+        return out
 
     def penalty(items) -> float:
         return sum(rules.rip_cost * (1 + ripped_count.get(o.net, 0)) ** 2 for o in {id(o): o for o in items}.values())
@@ -632,7 +651,7 @@ def _route(net: _Net, source: list[object], target: list[object], obstacles: Obs
                 vias_at[cell] = None
             else:
                 shape = Shape((p,), rules.via.via_diameter / 2)
-                hits = [o for layer in layers for o in conflicts(layer, shape, 0.0)]
+                hits = via_conflicts(p, rules.via.via_diameter, rules.via.via_drill)
                 vias_at[cell] = penalty(hits) if rules.rip_cost is not None else (None if hits else 0.0)
         return vias_at[cell]
 
@@ -734,8 +753,7 @@ def _route(net: _Net, source: list[object], target: list[object], obstacles: Obs
                         if isinstance(t, Track):
                             hits = conflicts(t.layer, Shape((t.start, t.end), t.width / 2), 0.0)
                         else:
-                            hits = [o for layer_ in layers
-                                    for o in conflicts(layer_, Shape((t.at,), t.diameter / 2), 0.0)]
+                            hits = via_conflicts(t.at, t.diameter, t.drill)
                         rip.update({id(o): o for o in hits})
                     return items, list(rip.values())
         expanded += 1

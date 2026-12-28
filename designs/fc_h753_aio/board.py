@@ -158,7 +158,8 @@ HOLE_RULES = """(version 1)
 """
 
 
-def _rules(track_space: float, inner_space: float | None = None) -> pcb.DesignRules:
+def _rules(track_space: float, inner_space: float | None = None, via: tuple[float, float] = (0.45, 0.2),
+           annular: float = 0.125) -> pcb.DesignRules:
     """``inner_space``: the inner layers' own track/space, where heavier
     copper than the outer layers' needs more (a custom rule)."""
     inner = "" if inner_space is None else f"""(rule "Inner layer track and space (heavier copper)"
@@ -169,9 +170,9 @@ def _rules(track_space: float, inner_space: float | None = None) -> pcb.DesignRu
     return pcb.DesignRules(
         min_clearance=track_space,
         min_track_width=track_space,
-        min_via_diameter=0.45,
-        min_through_hole_diameter=0.2,
-        min_via_annular_width=0.125,
+        min_via_diameter=via[0],
+        min_through_hole_diameter=via[1],
+        min_via_annular_width=annular,
         min_hole_clearance=0.2,
         min_hole_to_hole=0.2,
         min_copper_edge_clearance=0.2,
@@ -186,7 +187,14 @@ def _rules(track_space: float, inner_space: float | None = None) -> pcb.DesignRu
 # JLCPCB multilayer track/space: 0.09/0.09 mm at 1 oz outer, taken as 0.1
 # for margin; 0.15/0.15 mm at 2 oz, which the ESC's inner layers keep.
 ESC_INNER_SPACE = 0.15
-ESC_RULES = _rules(0.1, ESC_INNER_SPACE)
+# The ESC's routed nets take small vias: a 0.45 mm via does not fit beside
+# the gate drivers' 0.4 mm pitch pins (channel 4 alone: 11-15 connections
+# left with 0.45 mm vias, 3-6 with 0.3 mm).  JLCPCB's multilayer minimum
+# is a 0.15 mm hole in a 0.25 mm pad, the pad preferably 0.15 mm over the
+# hole: 0.3 / 0.15 mm.  Under a 0.2 mm hole or 0.45 mm pad it costs more
+# (parts.OPEN_ITEMS).  The plane fanout and stitching keep their vias.
+ESC_VIA = (0.3, 0.15)
+ESC_RULES = _rules(0.1, ESC_INNER_SPACE, via=ESC_VIA, annular=(ESC_VIA[0] - ESC_VIA[1]) / 2)
 FC_RULES = _rules(0.1)
 
 
@@ -204,17 +212,17 @@ def layer_minimum(name: str) -> dict[str, float]:
 # gate drivers' 0.2 mm pins unrouted, even alone on the board, and between
 # 0.4 mm pitch pins only 0.1/0.1 leaves it room to escape them all.  On the
 # 2 oz inner layers every class is 0.15/0.15 (layer_minimum).
-ESC_NET_CLASSES = [
-    pcb.NetClass("Default", clearance=0.1, track_width=0.1, via_diameter=0.45, via_drill=0.2),
+ESC_NET_CLASSES = [  # every class's vias small (ESC_VIA): their pins are fine-pitch, the current in pours
+    pcb.NetClass("Default", clearance=0.1, track_width=0.1, via_diameter=ESC_VIA[0], via_drill=ESC_VIA[1]),
     # Battery and motor phases: copper pours carry the current.
-    pcb.NetClass("HighCurrent", clearance=0.1, track_width=0.1, via_diameter=0.6, via_drill=0.3,
+    pcb.NetClass("HighCurrent", clearance=0.1, track_width=0.1, via_diameter=ESC_VIA[0], via_drill=ESC_VIA[1],
                  patterns=["+BATT", "/battery/BAT_N", "/battery/ISNS_*", "/esc*/PHASE_*"]),
     # Gate-drive and logic supplies: tens of mA on average (gate charge at
     # the PWM rate, the ESC MCU), pulses of under 1 A for tens of ns; 0.1 mm
     # of 1 oz copper carries about 0.45 A continuous at a 10 C rise (IPC-2221).
-    pcb.NetClass("Power", clearance=0.1, track_width=0.1, via_diameter=0.6, via_drill=0.3,
+    pcb.NetClass("Power", clearance=0.1, track_width=0.1, via_diameter=ESC_VIA[0], via_drill=ESC_VIA[1],
                  patterns=["/esc*/GVDD", "/esc*/VDD_ESC"]),
-    pcb.NetClass("Gate", clearance=0.1, track_width=0.1, via_diameter=0.45, via_drill=0.2,
+    pcb.NetClass("Gate", clearance=0.1, track_width=0.1, via_diameter=ESC_VIA[0], via_drill=ESC_VIA[1],
                  patterns=["/esc*/GH_*", "/esc*/GL_*", "/esc*/BST_*"]),
 ]
 FC_NET_CLASSES = [
@@ -317,6 +325,13 @@ def fanout_rules(name: str) -> routing.FanoutRules:
     """FANOUT with the board's inner-layer minimum (its vias reach every
     layer), and OWN_PAD_FANOUT."""
     return dataclasses.replace(FANOUT, layer_minimum=layer_minimum(name), to_own_pad=name in OWN_PAD_FANOUT)
+
+
+def route_via_rules(name: str) -> routing.FanoutRules:
+    """fanout_rules with the routed nets' via (the default class's): what
+    the finishing router lays."""
+    default = SETUP[name][2][0]
+    return dataclasses.replace(fanout_rules(name), via_diameter=default.via_diameter, via_drill=default.via_drill)
 
 # Signal pins escaped before the autorouter (signal_fanout), by part
 # value: e.g. the ESC's 0.4 and 0.5 mm-pitch QFNs, {"esc_4in1":

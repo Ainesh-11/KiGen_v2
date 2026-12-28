@@ -38,7 +38,9 @@ __all__ = [
     "StitchRules",
     "stitch",
     "prune_dangling",
+    "without_loops",
     "run_freerouting",
+    "FreeroutingStopped",
 ]
 
 
@@ -650,6 +652,54 @@ def hole_keepouts(pads: Iterable[PadCopper], nets: Iterable[str], clearance: flo
     return out
 
 
+def without_loops(routes: Routes, shortest: float = 1e-3) -> Routes:
+    """``routes`` without the tracks shorter than ``shortest`` mm (their
+    neighbours' ends moved onto one point: written to a design at 1 um
+    they become zero-length wires) and without each track that closes a
+    loop of its net (both ends already joined by tracks meeting end to end
+    and vias at their centres), as an autorouter's session can hold.
+    Freerouting warns of either when it reads a design, and a warning
+    stops it on a dialog.  Longer tracks go first; a stub a loop leaves is
+    prune_dangling's."""
+    tracks = list(routes.tracks)
+    while True:
+        tiny = next((t for t in tracks if math.dist(t.start, t.end) < shortest), None)
+        if tiny is None:
+            break
+        tracks.remove(tiny)
+        moved = []
+        for t in tracks:
+            if t.net == tiny.net and t.layer == tiny.layer:
+                t = Track(t.net, t.layer, t.width, tiny.start if math.dist(t.start, tiny.end) <= 1e-4 else t.start,
+                          tiny.start if math.dist(t.end, tiny.end) <= 1e-4 else t.end)
+            moved.append(t)
+        tracks = [t for t in moved if t.start != t.end]
+    parent: dict = {}
+
+    def find(node):
+        while parent.setdefault(node, node) != node:
+            parent[node] = parent[parent[node]]
+            node = parent[node]
+        return node
+
+    def key(net, layer, point):
+        return (net, layer, round(point[0], 4), round(point[1], 4))
+
+    for v in routes.vias:
+        joined = [key(v.net, layer, v.at) for layer in {t.layer for t in tracks if t.net == v.net}]
+        for node in joined[1:]:
+            parent[find(node)] = find(joined[0])
+    kept = []
+    for t in sorted(tracks, key=lambda t: math.dist(t.start, t.end)):
+        a, b = find(key(t.net, t.layer, t.start)), find(key(t.net, t.layer, t.end))
+        if a != b:
+            parent[a] = b
+            kept.append(t)
+    order = {id(t): i for i, t in enumerate(tracks)}
+    kept.sort(key=lambda t: order[id(t)])
+    return Routes(kept, list(routes.vias), list(routes.unplaced))
+
+
 def prune_dangling(routes: Routes, pads: Iterable[PadCopper], fixed: Routes | None = None,
                    plane_layers: dict[str, set[str]] | None = None) -> Routes:
     """``routes`` without the track pieces that lead nowhere (an end that
@@ -659,7 +709,9 @@ def prune_dangling(routes: Routes, pads: Iterable[PadCopper], fixed: Routes | No
     via).
     ``fixed`` copper (a locked fanout) and the pads count as connections,
     and so does a net's plane on that layer (``plane_layers``: net to
-    layers).  Repeats until every end is connected."""
+    layers).  Repeats until every end is connected.  Runs without_loops
+    first."""
+    routes = without_loops(routes)
     pads = [p for p in pads if p.net]
     planes = plane_layers or {}
     fixed = fixed or Routes([], [], [])
@@ -765,7 +817,7 @@ def _edit_children(text: str, section: str, head: str, edit) -> str:
 
 
 def prepare_design(text: str, *, drop_nets: Iterable[str] = (), edge_inset: float = 0.0,
-                   via_growth: dict[str, float] | None = None,
+                   via_growth: dict[str, float | dict[str, float]] | None = None,
                    keepouts: Iterable[tuple[str, list[tuple[float, float]]]] = (),
                    open_layers: Iterable[str] = (),
                    layer_minimum: dict[str, float] | None = None) -> str:
@@ -773,7 +825,9 @@ def prepare_design(text: str, *, drop_nets: Iterable[str] = (), edge_inset: floa
     format cannot say them: ``drop_nets`` leave the network (nets another
     step connects), the boundary moves in by ``edge_inset`` mm (the edge
     clearance beyond the router's own), and each via padstack named in
-    ``via_growth`` grows to that diameter in mm (so the router's via
+    ``via_growth`` grows to that diameter in mm, or per layer (a dict of
+    layer to diameter, ``"*"`` for the rest: the router keeps a via's
+    class clearance on every layer, not a layer's own) (so the router's via
     spacing holds KiCad's hole rules; the session's vias are read back at
     their real size).  ``keepouts`` are (layer, polygon in board mm) areas
     the router keeps all copper out of.  ``open_layers`` lose their planes
@@ -839,9 +893,11 @@ def prepare_design(text: str, *, drop_nets: Iterable[str] = (), edge_inset: floa
                 f" (clearance {max(gap, least * per_mm):g})))" for layer, least in layer_minimum.items())
         text = re.sub(r"(?m)^( *)\(rule\s*\(width ([\d.]+)\)\s*\(clearance ([\d.]+)\)\s*\)", per_layer, text)
     for name, diameter in (via_growth or {}).items():
-        size = f"{diameter * per_mm:g}"
+        def grow(c, diameter=diameter):
+            d = diameter.get(c.group(2), diameter.get("*")) if isinstance(diameter, dict) else diameter
+            return c.group(0) if d is None else f"{c.group(1)}{c.group(2)} {d * per_mm:g}"
         text = re.sub(r'(\(padstack "' + re.escape(name) + r'"[\s\S]*?\(attach off\))',
-                      lambda m: re.sub(r"(\(circle \S+ )[\d.]+", lambda c: c.group(1) + size, m.group(1)), text)
+                      lambda m: re.sub(r"(\(circle )(\S+) [\d.]+", grow, m.group(1)), text)
     areas = [f'    (keepout "" (polygon {layer} 0  '
              + "  ".join(f"{x * per_mm:.0f} {-y * per_mm:.0f}" for x, y in polygon) + "))\n"
              for layer, polygon in keepouts]
@@ -891,15 +947,25 @@ def merge_sessions(parts: list[tuple[str, Callable[[str], bool]]]) -> str:
     return out
 
 
+class FreeroutingStopped(RuntimeError):
+    """Freerouting stopped on a design it warned of (run_freerouting)."""
+
+
 def run_freerouting(design: Path, session: Path, *, passes: int = 20, jar: str | None = None,
                     timeout: float = 3600) -> Path:
     """Route ``design`` with Freerouting (``KIGEN_FREEROUTING``: the path
     of its jar; 1.9 is the release whose command line honours the pass
     limit), writing ``session``.  Without a display it runs under
-    ``xvfb-run``.  Returns ``session``."""
+    ``xvfb-run``.  Returns ``session``.
+    A design Freerouting warns of as it reads it (its log, before routing
+    starts) stops it on a message box no one will close: that raises
+    FreeroutingStopped with the warnings, at once."""
     import os
     import shutil
+    import signal
     import subprocess
+    import tempfile
+    import time
 
     jar = jar or os.environ.get("KIGEN_FREEROUTING")
     if not jar:
@@ -909,17 +975,32 @@ def run_freerouting(design: Path, session: Path, *, passes: int = 20, jar: str |
     if not os.environ.get("DISPLAY") and shutil.which("xvfb-run"):
         command = ["xvfb-run", "-a", "-s", "-screen 0 1280x1024x24", *command]
     # Freerouting writes its log folder in the working directory: the design's.
-    # Its own process group, so a timeout ends java too, not only xvfb-run.
-    process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-                               cwd=Path(design).resolve().parent, start_new_session=True)
-    try:
-        stdout, stderr = process.communicate(timeout=timeout)
-    except subprocess.TimeoutExpired:
-        import signal
-
-        os.killpg(process.pid, signal.SIGKILL)
-        process.communicate()
-        raise
+    folder = Path(design).resolve().parent
+    log = folder / "logs" / "freerouting.log"
+    start = log.stat().st_size if log.exists() else 0
+    with tempfile.TemporaryFile("w+") as out:
+        # Its own process group, so a stop ends java too, not only xvfb-run.
+        process = subprocess.Popen(command, stdout=out, stderr=subprocess.STDOUT, text=True, cwd=folder,
+                                   start_new_session=True)
+        deadline = time.monotonic() + timeout
+        quiet_since, size = time.monotonic(), -1
+        try:
+            while process.poll() is None:
+                if time.monotonic() > deadline:
+                    raise subprocess.TimeoutExpired(command, timeout)
+                time.sleep(1)
+                text = log.read_text(encoding="utf-8", errors="replace")[start:] if log.exists() else ""
+                if len(text) != size:
+                    quiet_since, size = time.monotonic(), len(text)
+                warnings = [line for line in text.splitlines() if " WARN " in line or " ERROR " in line]
+                if warnings and "Starting auto-routing" not in text and time.monotonic() - quiet_since > 10:
+                    raise FreeroutingStopped(f"Freerouting warned of {design} as it read it:\n" + "\n".join(warnings))
+        finally:
+            if process.poll() is None:
+                os.killpg(process.pid, signal.SIGKILL)
+                process.wait()
+        out.seek(0)
+        stdout, stderr = out.read(), ""
     if not Path(session).exists():
         raise RuntimeError(f"Freerouting wrote no session:\n{stdout[-2000:]}\n{stderr[-2000:]}")
     return Path(session)
