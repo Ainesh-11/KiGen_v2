@@ -2,6 +2,7 @@
 
 import math
 import os
+import re
 
 import pytest
 
@@ -389,12 +390,17 @@ def test_via_growth_per_layer():
 
 def test_heavier_inner_copper_raises_each_class_there():
     """2 oz inner layers under 1 oz outer ones: every class gets the inner
-    minimum on each such layer, keeping its own value where larger; the
-    board-wide rule stays as KiCad wrote it."""
+    minimum on each such layer, keeping its own value where larger, and
+    so does each pair of classes (Freerouting keeps a class's layer rule
+    only within the class); the board-wide rule stays as KiCad wrote it."""
     out = routing.prepare_design(DESIGN, layer_minimum={"In2.Cu": 0.15, "In3.Cu": 0.15})
     assert out.count("(layer_rule In2.Cu (rule (width 150) (clearance 150)))") == 1
     assert out.count("(layer_rule In2.Cu (rule (width 300) (clearance 150)))") == 1
-    assert out.count("layer_rule") == 4
+    classes = re.findall(r"\(class (\S+)", out)
+    pairs = re.findall(r"\(class_class \(classes (\S+) (\S+)\)", out)
+    assert len(pairs) == len(classes) * (len(classes) - 1) // 2 and len(classes) >= 2
+    assert out.count("(rule (clearance 150))") == 2 * len(pairs)
+    assert out.count("layer_rule") == 4 + 2 * len(pairs)
     assert out.split("(library")[0].count("layer_rule") == 0
     parse(out)
 

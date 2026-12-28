@@ -57,8 +57,8 @@ HOLE_CLEARANCE = 0.29
 # than the whole board at once (the ESC's four channels: 16 connections
 # left over all four, against 82 for the board in one run).  Each group
 # starts from the routes of those before it (route_groups); the last one's
-# session starts the whole-board run.  The plane nets stay in each group's
-# design, so their locked fanout still blocks.
+# session starts the whole-board run.  The plane nets and every net with
+# locked copper stay in each group's design, so their fanout still blocks.
 GROUPS = {"esc_4in1": ("/esc1/", "/esc2/", "/esc3/", "/esc4/")}
 # Freerouting runs a group gets, by pass limit: the same design gives the
 # same result, but the pass limit changes it widely (ESC channel 1: 11, 3
@@ -181,7 +181,11 @@ def route_groups(name: str, work: Path, timeout: float, passes=GROUP_PASSES, log
         design = _design(name, work, start)
         network = design[design.index("(network"):]
         names = [n.strip('"') for n in re.findall(r"(?m)^\s*\(net (\S+)\s*$", network)]
-        drop = [n for n in names if not n.startswith(done) and n not in plane_nets]
+        # Nets with locked copper (the fanout) stay too: left out, their
+        # vias would be gone and the groups' routes run across them.
+        wiring = design[design.index("(wiring"):] if "(wiring" in design else ""
+        locked = set(re.findall(r'\(net "?([^")\s]+)"?\)\s*\(type (?:protect|fix)\)', wiring))
+        drop = [n for n in names if not n.startswith(done) and n not in plane_nets and n not in locked]
         text = routing.prepare_design(design, drop_nets=drop)
         runs = []
         for limit in passes:

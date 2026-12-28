@@ -892,6 +892,27 @@ def prepare_design(text: str, *, drop_nets: Iterable[str] = (), edge_inset: floa
                 f"\n{m.group(1)}(layer_rule {layer} (rule (width {max(width, least * per_mm):g})"
                 f" (clearance {max(gap, least * per_mm):g})))" for layer, least in layer_minimum.items())
         text = re.sub(r"(?m)^( *)\(rule\s*\(width ([\d.]+)\)\s*\(clearance ([\d.]+)\)\s*\)", per_layer, text)
+        # Freerouting holds a class's layer rule against its own class and
+        # the default only: between two classes it keeps their board-wide
+        # clearance.  A class_class pair per two classes carries the layers'.
+        network = text.index("(network")
+        depth, end = 0, network
+        for end in range(network, len(text)):
+            depth += {"(": 1, ")": -1}.get(text[end], 0)
+            if depth == 0:
+                break
+        classes = []
+        for m in re.finditer(r"\(class (\S+)", text[network:end]):
+            body = text[network + m.end():end]
+            gap = re.search(r"\(rule\s*\(width [\d.]+\)\s*\(clearance ([\d.]+)\)", body)
+            classes.append((m.group(1), float(gap.group(1)) if gap else 0.0))
+        pairs = "".join(
+            f"    (class_class (classes {a} {b})\n" + "".join(
+                f"      (layer_rule {layer} (rule (clearance {max(ga, gb, least * per_mm):g})))\n"
+                for layer, least in layer_minimum.items()) + "    )\n"
+            for i, (a, ga) in enumerate(classes) for b, gb in classes[i + 1:])
+        line = text.rindex("\n", 0, end) + 1
+        text = text[:line] + pairs + text[line:]
     for name, diameter in (via_growth or {}).items():
         def grow(c, diameter=diameter):
             d = diameter.get(c.group(2), diameter.get("*")) if isinstance(diameter, dict) else diameter
