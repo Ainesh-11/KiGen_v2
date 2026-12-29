@@ -426,6 +426,17 @@ def test_heavier_inner_copper_raises_each_class_there():
     parse(out)
 
 
+def test_dropping_a_class_drops_its_pairs():
+    """A design prepared twice (pairs written, then nets dropped): when
+    every net of a class goes, so does the class and each pair naming it
+    (Freerouting warns of a pair whose class is missing)."""
+    out = routing.prepare_design(DESIGN, layer_minimum={"In2.Cu": 0.15})
+    assert "(class_class (classes kicad_default Wide)" in out
+    out = routing.prepare_design(out, drop_nets=["C", "D"])
+    assert "(class Wide" not in out and "class_class" not in out and "(class kicad_default" in out
+    parse(out)
+
+
 def _session(nets: dict[str, str], padstack: str) -> str:
     body = "".join(f"      (net {n}\n        (wire (path F.Cu 1000  {p}))\n      )\n" for n, p in nets.items())
     return ("(session s\n  (base_design s)\n  (placement\n    (resolution um 10)\n  )\n  (was_is\n  )\n"

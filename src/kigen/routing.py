@@ -997,6 +997,14 @@ def prepare_design(text: str, *, drop_nets: Iterable[str] = (), edge_inset: floa
             m = re.search(r"\(net (\S+?)\)", block)
             return "" if m and m.group(1).strip('"') in drop else block
         text = _edit_children(text, "(network", "(class ", edit_class)
+        # Pairs (a design prepared before) naming a class now gone go too:
+        # Freerouting warns of them.
+        present = set(re.findall(r"\(class (\S+)", text))
+
+        def edit_pair(block: str) -> str:
+            m = re.search(r"\(classes (\S+) (\S+?)\)", block)
+            return block if not m or {m.group(1), m.group(2)} <= present else ""
+        text = _edit_children(text, "(network", "(class_class ", edit_pair)
         if "(wiring" in text:
             text = _edit_children(text, "(wiring", "(", edit_wire)
     for layer in open_layers:

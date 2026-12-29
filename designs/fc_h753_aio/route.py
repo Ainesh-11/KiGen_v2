@@ -59,6 +59,7 @@ HOLE_CLEARANCE = 0.29
 # starts from the routes of those before it (route_groups); the last one's
 # session starts the whole-board run.  The plane nets and every net with
 # locked copper stay in each group's design, so their fanout still blocks.
+# A group is a prefix or a tuple of them.
 GROUPS = {"esc_4in1": ("/esc1/", "/esc2/", "/esc3/", "/esc4/")}
 # Freerouting runs a group gets, by pass limit: the same design gives the
 # same result, but the pass limit changes it widely (ESC channel 1: 11, 3
@@ -302,11 +303,12 @@ def route_groups(name: str, work: Path, timeout: float, passes=GROUP_PASSES, log
     Returns the last group's session (False with no groups)."""
     import re
 
-    groups = GROUPS[name]
+    groups = [(group,) if isinstance(group, str) else tuple(group) for group in GROUPS[name]]
     plane_nets = {net for _, net in board.PLANES.get(name, [])}
     start: Path | bool = False
-    for g, prefix in enumerate(groups):
-        done = groups[:g + 1]
+    for g, group in enumerate(groups):
+        done = tuple(p for earlier in groups[:g + 1] for p in earlier)
+        prefix = "+".join(group)
         design = _design(name, work, start)
         network = design[design.index("(network"):]
         names = [n.strip('"') for n in re.findall(r"(?m)^\s*\(net (\S+)\s*$", network)]
@@ -317,7 +319,7 @@ def route_groups(name: str, work: Path, timeout: float, passes=GROUP_PASSES, log
         drop = [n for n in names if not n.startswith(done) and n not in plane_nets and n not in locked]
         text = routing.prepare_design(design, drop_nets=drop)
         start = best_run(name, text, work, f"group{g}", passes, timeout, lambda net: net.startswith(done),
-                         lambda line: log(line.replace(f"group{g}", f"{prefix} over {len(done)} groups")))
+                         lambda line: log(line.replace(f"group{g}", f"{prefix} over {g + 1} groups")))
     return start
 
 
