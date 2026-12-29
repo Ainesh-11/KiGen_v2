@@ -691,6 +691,12 @@ def join_deeper(routes: Routes, pads: Iterable[PadCopper], depth: float = 0.25) 
                 best, at = math.dist(point, q), q
         return at
 
+    def pad_depth(point, pad) -> float:
+        """How far ``point`` lies inside the (rounded) polygon pad."""
+        pts = list(pad.shape.points)
+        edge = min(math.dist(point, nearest(point, [q, r])) for q, r in zip(pts, pts[1:] + pts[:1]))
+        return pad.shape.radius + (edge if inside(point, pts) else -edge)
+
     by_net: dict[str, list[PadCopper]] = {}
     for pad in pads:
         if pad.net:
@@ -708,10 +714,7 @@ def join_deeper(routes: Routes, pads: Iterable[PadCopper], depth: float = 0.25) 
                         target = nearest(end, core)
                         added.append(Track(t.net, t.layer, t.width, end, (round(target[0], 6), round(target[1], 6))))
                 elif pad.ref != "~pour" and (distance(Shape((end,), 0.0), pad.shape) > 0 or (
-                        len(pad.shape.points) >= 3 and
-                        min(math.dist(end, nearest(end, [q, r])) for q, r in zip(
-                            pad.shape.points, pad.shape.points[1:] + pad.shape.points[:1]))
-                        + pad.shape.radius < t.width / 2 - 1e-9)):
+                        len(pad.shape.points) >= 3 and pad_depth(end, pad) < t.width / 2 - 1e-9)):
                     xs = [p[0] for p in pad.shape.points]
                     ys = [p[1] for p in pad.shape.points]
                     centre = (round(sum(xs) / len(xs), 6), round(sum(ys) / len(ys), 6))
@@ -823,6 +826,26 @@ def prune_dangling(routes: Routes, pads: Iterable[PadCopper], fixed: Routes | No
                all(distance(Shape((end,), 0.0), p.shape) <= cap for end in (track.start, track.end))]
         return len(hit) == 1
 
+    def on_one_via(track: Track, others: list[Track]) -> bool:
+        """Both ends on one via (the outer one only by the round end), the
+        outer end on nothing else: a stub KiCad calls unconnected."""
+        cap = track.width / 2 + 1e-6
+        for v in vias:
+            if v.net != track.net or max(math.dist(v.at, track.start), math.dist(v.at, track.end)) > \
+                    v.diameter / 2 + cap:
+                continue
+            outer = max((track.start, track.end), key=lambda e: math.dist(v.at, e))
+            if any(o is not track and o.net == track.net and o.layer == track.layer and
+                   min(math.dist(outer, o.start), math.dist(outer, o.end)) <= 1e-4 for o in others):
+                return False
+            if any(w is not v and w.net == track.net and math.dist(w.at, outer) <= w.diameter / 2 + cap for w in vias):
+                return False
+            if any(p.net == track.net and track.layer in p.layers and
+                   distance(Shape((outer,), 0.0), p.shape) <= cap for p in pads):
+                return False
+            return True
+        return False
+
     def via_layers(via: Via, everything: list[Track]) -> set[str]:
         """The layers on which something of its net meets ``via``."""
         out = set()
@@ -842,12 +865,26 @@ def prune_dangling(routes: Routes, pads: Iterable[PadCopper], fixed: Routes | No
         vias = list(fixed.vias) + own_vias
         everything = tracks + list(fixed.tracks)
         keep = [t for t in tracks if touches(t, t.start, everything) and touches(t, t.end, everything)
-                and not on_one_pad(t, everything)]
-        # KiCad: a via must be met on two layers or more.
-        keep_vias = [v for v in own_vias if len(via_layers(v, everything)) >= 2]
-        if len(keep) == len(tracks) and len(keep_vias) == len(own_vias):
+                and not on_one_pad(t, everything) and not on_one_via(t, everything)]
+        # KiCad: a via must be met on two layers or more.  One met on a
+        # single layer that joins tracks there gives way to short tracks
+        # to its centre (where their ends then meet).
+        keep_vias, joins = [], []
+        for v in own_vias:
+            met = via_layers(v, keep + list(fixed.tracks))
+            if len(met) >= 2:
+                keep_vias.append(v)
+                continue
+            near = [t for t in keep if t.net == v.net and t.layer in met and
+                    min(math.dist(v.at, t.start), math.dist(v.at, t.end)) <= v.diameter / 2 + t.width / 2 + 1e-6]
+            if len(near) >= 2:
+                for t in near:
+                    end = min((t.start, t.end), key=lambda e: math.dist(v.at, e))
+                    if math.dist(end, v.at) > 1e-4:
+                        joins.append(Track(t.net, t.layer, t.width, end, v.at))
+        if not joins and len(keep) == len(tracks) and len(keep_vias) == len(own_vias):
             return Routes(keep, keep_vias, list(routes.unplaced))
-        tracks, own_vias = keep, keep_vias
+        tracks, own_vias = keep + joins, keep_vias
 
 
 def _close(text: str, i: int) -> int:

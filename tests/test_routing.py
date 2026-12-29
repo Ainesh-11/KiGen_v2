@@ -713,10 +713,51 @@ def test_ends_that_graze_their_pad_or_pour_reach_into_it():
     foreign = T("N", "F.Cu", 0.1, (6.0, 0.25), (5.54, 0.25))
     corner = T("N", "F.Cu", 0.1, (0.5, -1.0), (0.5, 0.0))
     centred = T("N", "F.Cu", 0.1, (0.25, -1.0), (0.25, 0.25))
-    out = routing.join_deeper(routing.Routes([graze, edge, deep, foreign, corner, centred], []), [pad, pour, other],
-                              depth=0.25)
-    added = out.tracks[6:]
+    # just outside the rounded corner of a pad with rounded corners
+    rounded = PadCopper("R3", "1", "N", frozenset({"F.Cu"}), Shape(((0.0, 3.0), (0.5, 3.0), (0.5, 3.5), (0.0, 3.5)), 0.07))
+    outside = T("N", "F.Cu", 0.1, (-1.0, 2.9), (-0.06, 2.95))
+    out = routing.join_deeper(routing.Routes([graze, edge, deep, foreign, corner, centred, outside], []),
+                              [pad, pour, other, rounded], depth=0.25)
+    added = out.tracks[7:]
     assert T("N", "F.Cu", 0.1, (-0.04, 0.25), (0.25, 0.25)) in added
     assert T("N", "F.Cu", 0.1, (2.0, 1.0), (2.25, 1.0)) in added
     assert T("N", "F.Cu", 0.1, (0.5, 0.0), (0.25, 0.25)) in added
-    assert len(added) == 3
+    assert T("N", "F.Cu", 0.1, (-0.06, 2.95), (0.25, 3.25)) in added
+    assert len(added) == 4
+
+
+def test_a_stub_reaching_only_the_rim_of_its_via_goes():
+    """A track from a via's centre to just its rim (its round end on the
+    via and on nothing else) carries nothing: KiCad calls the end
+    unconnected.  One whose outer end meets another track stays."""
+    T = routing.Track
+    via = routing.Via("N", (0.0, 0.0), 0.3, 0.15)
+    stub = T("N", "F.Cu", 0.1, (0.0, 0.0), (0.2, 0.0))
+    first = T("N", "B.Cu", 0.1, (0.0, 0.0), (0.2, 0.0))
+    onward = T("N", "B.Cu", 0.1, (0.2, 0.0), (3.0, 0.0))
+    end = Shape(((2.9, -0.1), (3.1, -0.1), (3.1, 0.1), (2.9, 0.1)), 0.0)
+    from kigen.copper import PadCopper
+    pads = [PadCopper("R1", "1", "N", frozenset({"B.Cu"}), end),
+            PadCopper("R2", "1", "N", frozenset({"F.Cu", "B.Cu"}), Shape(((-3.0, 0.0),), 0.3), hole=0.3)]
+    tie = T("N", "F.Cu", 0.1, (-3.0, 0.0), (0.0, 0.0))
+    out = routing.prune_dangling(routing.Routes([stub, first, onward, tie], [via]), pads)
+    assert stub not in out.tracks
+    assert first in out.tracks and onward in out.tracks and via in out.vias
+
+
+def test_a_via_met_on_one_layer_gives_way_to_tracks_meeting_at_its_centre():
+    """Two tracks of one layer whose ends meet only through a via (and a
+    stub that leads nowhere, its other layer): the stub and the via go and
+    the tracks are carried to the via's centre, where they meet."""
+    from kigen.copper import PadCopper
+    T = routing.Track
+    via = routing.Via("N", (0.0, 0.0), 0.3, 0.15)
+    a = T("N", "In2.Cu", 0.15, (-3.0, 0.0), (-0.05, 0.05))
+    b = T("N", "In2.Cu", 0.15, (0.0, 0.0), (3.0, 0.0))
+    stub = T("N", "F.Cu", 0.1, (0.0, 0.0), (0.1, 0.17))
+    pads = [PadCopper("R1", "1", "N", frozenset({"In2.Cu"}), Shape(((-3.0, 0.0),), 0.2)),
+            PadCopper("R2", "1", "N", frozenset({"In2.Cu"}), Shape(((3.0, 0.0),), 0.2))]
+    out = routing.prune_dangling(routing.Routes([a, b, stub], [via]), pads)
+    assert out.vias == [] and stub not in out.tracks
+    assert a in out.tracks and b in out.tracks
+    assert T("N", "In2.Cu", 0.15, (-0.05, 0.05), (0.0, 0.0)) in out.tracks

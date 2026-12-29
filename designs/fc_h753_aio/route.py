@@ -344,6 +344,38 @@ def route(name: str, passes: int = 40, session: Path | None = None, resume: bool
     return session
 
 
+def polish(name: str, session: Path, iterations: int = 3, passes: int = 20, timeout: float = 3600,
+           rounds: int = 7, log=print) -> int:
+    """Hand ``session``'s routes back to Freerouting (unlocked: it rips up
+    and reroutes round what is left open), finish again, and keep the
+    result only when it leaves fewer connections open; ``iterations``
+    times or until one leaves none.  Returns the connections left open.
+    The finishing router alone stalls at a few dozen on the ESC: its local
+    repair rips up a crowd of nets it cannot put back."""
+    session = Path(session)
+    board_copper = _Copper(name)
+    best = board_copper.apart(session)
+    log(f"polish: {best} apart")
+    for k in range(iterations):
+        if best == 0:
+            break
+        with tempfile.TemporaryDirectory() as temp:
+            work = Path(temp) / "work"
+            shutil.copytree(board.board_path(name).parent, work)
+            text = _design(name, work, session)
+            routed = best_run(name, text, work, f"polish{k}", (passes, passes + 10, passes + 20), timeout, log=log)
+            trial = session.with_suffix(f".polish{k}.ses")
+            shutil.copy(routed, trial)
+        finish_session(name, trial, rounds=rounds, log=log, repair_seconds=600)
+        left = board_copper.apart(trial)
+        log(f"polish {k}: {left} apart (best {best})")
+        if left < best:
+            best = left
+            shutil.copy(trial, session)
+        trial.unlink()
+    return best
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("name", choices=sorted(board.PLANES))
@@ -351,12 +383,17 @@ if __name__ == "__main__":
     parser.add_argument("--session", type=Path, help="write here instead of routes/<name>.ses")
     parser.add_argument("--resume", action="store_true", help="start from the committed session's routes")
     parser.add_argument("--finish", action="store_true", help="only the finishing router, on the session")
+    parser.add_argument("--polish", type=int, default=0, metavar="N",
+                        help="only polish the session: N rounds of Freerouting from it and the finisher")
     parser.add_argument("--rounds", type=int, default=10, help="finishing router's rip-up rounds")
     parser.add_argument("--no-sideways", dest="sideways", action="store_false",
                         help="finishing router: undo trades that leave as many connections open")
     parser.add_argument("--timeout", type=float, default=3600, help="Freerouting's time limit, seconds")
     args = parser.parse_args()
-    if args.finish:
+    if args.polish:
+        print("apart:", polish(args.name, Path(args.session or board.route_path(args.name)), args.polish,
+                               args.passes, args.timeout, args.rounds))
+    elif args.finish:
         session = Path(args.session or board.route_path(args.name))
         if args.session and not session.exists():
             shutil.copy(board.route_path(args.name), session)
