@@ -793,3 +793,60 @@ def test_a_via_met_on_one_layer_gives_way_to_tracks_meeting_at_its_centre():
     assert out.vias == [] and stub not in out.tracks
     assert a in out.tracks and b in out.tracks
     assert T("N", "In2.Cu", 0.15, (-0.05, 0.05), (0.0, 0.0)) in out.tracks
+
+
+def _filled(points, net="GND", layer="In1.Cu"):
+    pts = " ".join(f"(xy {x} {y})" for x, y in points)
+    return parse(f'(zone (net 1) (net_name "{net}") (layer "{layer}") (uuid "u") '
+                 f'(filled_polygon (layer "{layer}") (pts {pts})))')
+
+
+def _fractured(outline, holes):
+    """KiCad's way: one ring, each hole reached by a slit from the
+    outline's first point and back."""
+    points = list(outline)
+    for hole in holes:
+        points += [hole[0], *hole[1:], hole[0], outline[0]]
+    return points
+
+
+OUTER = [(0, 0), (10, 0), (10, 10), (0, 10)]
+
+
+def test_a_web_between_two_knockouts_is_found():
+    """A knockout pointing at another, 0.03 mm short of it: the fill
+    between is a web narrower than 0.1 mm, found once, at its narrowest;
+    KiCad's slits between the rings are no web."""
+    left = [(2, 4), (2, 6), (4.985, 6), (4.985, 4)]
+    right = [(5.015, 5), (6, 6), (8, 6), (8, 4), (6, 4)]
+    webs = routing.fill_webs(_filled(_fractured(OUTER, [left, right])), 0.1)
+    assert len(webs) == 1
+    layer, p, q, width = webs[0]
+    assert layer == "In1.Cu" and width == pytest.approx(0.03)
+    assert {round(p[0], 3), round(q[0], 3)} == {4.985, 5.015}
+
+
+def test_knockouts_far_enough_apart_leave_no_web():
+    left = [(2, 4), (2, 6), (4.9, 6), (4.9, 4)]
+    right = [(5.1, 4), (5.1, 6), (8, 6), (8, 4)]
+    assert routing.fill_webs(_filled(_fractured(OUTER, [left, right])), 0.1) == []
+
+
+def test_a_web_on_the_zones_own_pad_is_none():
+    """Between the gaps of a thermal relief lies the zone's own pad:
+    KiCad measures the net's copper together, so it is no web."""
+    left = [(2, 4), (2, 6), (4.985, 6), (4.985, 4)]
+    right = [(5.015, 4), (5.015, 6), (8, 6), (8, 4)]
+    zone = _filled(_fractured(OUTER, [left, right]))
+    on_pad = lambda net, layer, p: net == "GND" and abs(p[0] - 5) < 0.5  # noqa: E731
+    assert routing.fill_webs(zone, 0.1, covered=on_pad) == []
+
+
+def test_a_web_cut_spans_the_web_into_both_knockouts():
+    cut = routing.web_cut((4.985, 5.0), (5.015, 5.0), 0.1)
+    xs, ys = [x for x, _ in cut], [y for _, y in cut]
+    assert min(xs) == pytest.approx(4.685) and max(xs) == pytest.approx(5.315)
+    assert min(ys) == pytest.approx(4.9) and max(ys) == pytest.approx(5.1)
+    node = routing.fill_keepout_node("In3.Cu", cut, "u1", "web 0")
+    text = dumps(node)
+    assert "(copperpour not_allowed)" in text and "(tracks allowed)" in text and '(layer "In3.Cu")' in text

@@ -33,6 +33,9 @@ __all__ = [
     "zone_node",
     "net_class_clearance",
     "apply_fills",
+    "fill_webs",
+    "web_cut",
+    "fill_keepout_node",
     "prepare_design",
     "hole_keepouts",
     "StitchRules",
@@ -230,6 +233,142 @@ def apply_fills(zones: list[ListNode], filled_board: ListNode) -> int:
                                   and _value(item.items[0]) == "filled_polygon")] + polygons
             done += 1
     return done
+
+
+def _seg_closest(a, b, c, d):
+    """The nearest points of segments ab and cd, and their distance."""
+    def onto(p, s0, s1):
+        dx, dy = s1[0] - s0[0], s1[1] - s0[1]
+        n = dx * dx + dy * dy
+        t = 0.0 if n == 0 else max(0.0, min(1.0, ((p[0] - s0[0]) * dx + (p[1] - s0[1]) * dy) / n))
+        return (s0[0] + t * dx, s0[1] + t * dy)
+
+    def crosses():
+        def side(p, q, r):
+            return (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])
+        return side(a, b, c) * side(a, b, d) < 0 and side(c, d, a) * side(c, d, b) < 0
+
+    if crosses():
+        return a, a, 0.0
+    best = None
+    for p, q in ((a, onto(a, c, d)), (b, onto(b, c, d)), (onto(c, a, b), c), (onto(d, a, b), d)):
+        gap = math.dist(p, q)
+        if best is None or gap < best[2]:
+            best = (p, q, gap)
+    return best
+
+
+def _fill_rings(points: list[tuple[float, float]]) -> list[list[tuple[float, float]]]:
+    """The rings of a KiCad fill polygon: KiCad stores an outline and its
+    holes as one ring, each hole reached by a slit (an edge there and
+    back); the slits are dropped and the rest walked into rings."""
+    key = lambda p: (round(p[0], 6), round(p[1], 6))  # noqa: E731
+    edges = [(key(points[i]), key(points[(i + 1) % len(points)])) for i in range(len(points))]
+    edges = [e for e in edges if e[0] != e[1]]
+    count: dict = {}
+    for e in edges:
+        count[e] = count.get(e, 0) + 1
+    kept = [e for e in edges if (e[1], e[0]) not in count]
+    out: dict = {}
+    for e in kept:
+        out.setdefault(e[0], []).append(e)
+    rings = []
+    while out:
+        start = next(iter(out))
+        ring, at = [], start
+        while at in out:
+            e = out[at].pop()
+            if not out[at]:
+                del out[at]
+            ring.append(e[0])
+            at = e[1]
+        if len(ring) >= 3:
+            rings.append(ring)
+    return rings
+
+
+def fill_webs(zone: ListNode, min_width: float, slack: float = 1e-3,
+              covered: Callable[[str, str, tuple[float, float]], bool] | None = None) -> list[tuple[str, tuple, tuple, float]]:
+    """Webs of a filled ``zone`` (a board node KiCad filled) narrower than
+    ``min_width``: KiCad's fill keeps its clearance round each other net's
+    via and track but leaves the copper between two such knockouts however
+    thin it comes (KiCad's DRC: connection width).  Returns (layer, p, q,
+    width): the web's narrowest place, p and q on its two edges, which lie
+    on two different rings of the fill (holes, or a hole and the outline).
+    ``covered(net, layer, point)`` says the zone's own net has copper there
+    (a pad in a thermal relief, whose spokes part its knockout in four):
+    KiCad measures the net's copper all together, so no web there."""
+    net_name = _child(zone, "net_name")
+    net = _value(net_name.items[1]) if net_name is not None else ""
+    found = []
+    for polygon in _children(zone, "filled_polygon"):
+        layer = _value(_child(polygon, "layer").items[1])
+        pts = [(float(_value(xy.items[1])), float(_value(xy.items[2])))
+               for xy in _children(_child(polygon, "pts"), "xy")]
+        rings = _fill_rings(pts)
+        segments = [(r, a, b) for r, ring in enumerate(rings) for a, b in zip(ring, ring[1:] + ring[:1])]
+        cell = max(min_width, 0.05)
+        grid: dict = {}
+        for i, (_, a, b) in enumerate(segments):
+            for gx in range(math.floor((min(a[0], b[0]) - min_width) / cell), math.floor((max(a[0], b[0]) + min_width) / cell) + 1):
+                for gy in range(math.floor((min(a[1], b[1]) - min_width) / cell), math.floor((max(a[1], b[1]) + min_width) / cell) + 1):
+                    grid.setdefault((gx, gy), []).append(i)
+        seen = set()
+        for bucket in grid.values():
+            for x in range(len(bucket)):
+                for y in range(x + 1, len(bucket)):
+                    i, j = bucket[x], bucket[y]
+                    if (i, j) in seen:
+                        continue
+                    seen.add((i, j))
+                    (ri, a, b), (rj, c, d) = segments[i], segments[j]
+                    if ri == rj:
+                        continue    # a ring's own narrows: KiCad's min_thickness takes those
+                    p, q, gap = _seg_closest(a, b, c, d)
+                    if slack < gap < min_width - slack and not (
+                            covered and covered(net, layer, ((p[0] + q[0]) / 2, (p[1] + q[1]) / 2))):
+                        found.append((layer, p, q, gap))
+    # One per web: the narrowest of those near each other.
+    found.sort(key=lambda w: w[3])
+    webs: list = []
+    for w in found:
+        mid = ((w[1][0] + w[2][0]) / 2, (w[1][1] + w[2][1]) / 2)
+        if not any(v[0] == w[0] and math.dist(mid, ((v[1][0] + v[2][0]) / 2, (v[1][1] + v[2][1]) / 2)) < 2 * min_width
+                   for v in webs):
+            webs.append(w)
+    return webs
+
+
+def web_cut(p, q, min_width: float, reach: float = 0.3) -> list[tuple[float, float]]:
+    """A rectangle across the web from ``p`` to ``q``: ``reach`` past each
+    edge (into the knockouts, where there is no copper) and twice
+    ``min_width`` along the web."""
+    gap = math.dist(p, q)
+    ux, uy = ((q[0] - p[0]) / gap, (q[1] - p[1]) / gap) if gap > 0 else (1.0, 0.0)
+    nx, ny = -uy, ux
+    mx, my = (p[0] + q[0]) / 2, (p[1] + q[1]) / 2
+    half_long, half_wide = gap / 2 + reach, min_width
+    return [(mx + sx * half_long * ux + sy * half_wide * nx, my + sx * half_long * uy + sy * half_wide * ny)
+            for sx, sy in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+
+
+def fill_keepout_node(layer: str, polygon: list[tuple[float, float]], uuid: str, name: str = "") -> ListNode:
+    """A rule area on ``layer`` that keeps zone fill out (tracks, vias and
+    pads allowed)."""
+    node = _list("zone", _list("net", 0), _list("net_name", _q("")), _list("layer", _q(layer)), _list("uuid", _q(uuid)))
+    if name:
+        node.items.append(_list("name", _q(name)))
+    node.items += [
+        _list("hatch", "edge", "0.5"),
+        _list("connect_pads", _list("clearance", "0")),
+        _list("min_thickness", "0.25"),
+        _list("filled_areas_thickness", "no"),
+        _list("keepout", _list("tracks", "allowed"), _list("vias", "allowed"), _list("pads", "allowed"),
+              _list("copperpour", "not_allowed"), _list("footprints", "allowed")),
+        _list("fill", _list("thermal_gap", "0.5"), _list("thermal_bridge_width", "0.5")),
+        _list("polygon", _list("pts", *(_list("xy", _n(x), _n(y)) for x, y in polygon))),
+    ]
+    return node
 
 
 def net_class_clearance(classes) -> Callable[[str, str], float]:

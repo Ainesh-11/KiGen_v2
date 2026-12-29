@@ -674,6 +674,7 @@ def build(name: str, directory: Path | None = None,
     for index, (x, y) in enumerate(hole_positions(), start=1):
         board.footprints.append(pcb.place_board_item(hole, f"KiGen_Board:{HOLE_FOOTPRINT}", f"H{index}", x, y))
     board.copper = copper_items(name, nets, placements, board.nets, routed)
+    board.kigen_pads = board_pads(nets, placements, pcb.copper_names(len(SETUP[name][0].coppers)))
     return board
 
 
@@ -699,11 +700,15 @@ def write_board(directory: Path, name: str, routed: bool | Path = True, fill: bo
     # The filler reads the clearances from the project: fill after it is written.
     zones = [n for n in board.copper if n.items and getattr(n.items[0], "value", None) == "zone"]
     if zones and fill:
-        _fill(path, board, zones)
+        _fill(path, board, zones, rules.min_track_width, getattr(board, "kigen_pads", []))
     return path
 
 
-def _fill(path: Path, board: pcb.Board, zones: list) -> None:
+def _fill(path: Path, board: pcb.Board, zones: list, min_width: float, pads=(), rounds: int = 3) -> None:
+    """Fill the zones with KiCad's filler.  KiCad leaves a web of fill
+    between two knockouts however thin it comes: each web narrower than
+    ``min_width`` (KiCad's minimum connection width) gets a rule area
+    keeping fill out across it, and the zones are filled again."""
     import tempfile
 
     from kigen.kicad_cli import fill_zones, find_kicad_cli
@@ -712,10 +717,28 @@ def _fill(path: Path, board: pcb.Board, zones: list) -> None:
     if find_kicad_cli() is None:
         print(f"warning: {path.name}: zones left unfilled (no KiCad; set KIGEN_KICAD_CLI)", file=sys.stderr)
         return
-    with tempfile.TemporaryDirectory() as temp:
-        filled = fill_zones(path, Path(temp) / "filled.kicad_pcb")
-        done = routing.apply_fills(zones, parse(filled.read_text(encoding="utf-8")))
-    path.write_text(pcb.board_text(board), encoding="utf-8")
+    from kigen.copper import Shape, distance
+
+    def covered(net, layer, point):
+        spot = Shape((point,), 0.0)
+        return any(p.net == net and layer in p.layers and distance(spot, p.shape) <= 1e-6 for p in pads)
+
+    cuts = 0
+    for round_ in range(rounds + 1):
+        with tempfile.TemporaryDirectory() as temp:
+            filled = fill_zones(path, Path(temp) / "filled.kicad_pcb")
+            done = routing.apply_fills(zones, parse(filled.read_text(encoding="utf-8")))
+        webs = [w for zone in zones for w in routing.fill_webs(zone, min_width, covered=covered)]
+        if webs and round_ < rounds:
+            for layer, p, q, _ in webs:
+                board.copper.append(routing.fill_keepout_node(
+                    layer, routing.web_cut(p, q, min_width), pcb._uuid(path.stem, "web", cuts), f"web {cuts}"))
+                cuts += 1
+        path.write_text(pcb.board_text(board), encoding="utf-8")
+        if not webs:
+            break
+    else:
+        print(f"warning: {path.name}: {len(webs)} fill web(s) under {min_width} mm left", file=sys.stderr)
     if done < len(zones):
         print(f"warning: {path.name}: {len(zones) - done} zone(s) have no fill", file=sys.stderr)
 
