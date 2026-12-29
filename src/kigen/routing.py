@@ -282,6 +282,7 @@ class FanoutRules:
     pad_hole_to_hole: float = 0.45   # via drill edge to a pad's drill
     edge_clearance: float = 0.2      # copper to board edge
     pad_gap: float = 0.1             # via copper to its own net's pads: no via in a pad
+    joint_width: float = 0.1         # KiCad's minimum connection width: a via never just touches a pad
     max_stub: float = 2.5            # pad centre to via centre
     reuse: float = 1.2               # join a same-net via this near instead of adding one
     # A new via keeps this much copper between itself and its own net's
@@ -390,7 +391,8 @@ def fanout(pads: list[PadCopper], plane_nets: Iterable[str], layers: list[str], 
     for pad in todo:
         centre = _centre(pad.shape)
         apart = rules.via_diameter + rules.same_net_via_gap
-        if rules.via_in_pad and _inset(centre, pad.shape) >= via_r - 1e-9 and check(pad.net, centre) \
+        if rules.via_in_pad and _inset(centre, pad.shape) >= via_r - 1e-9 \
+                and check(pad.net, centre, own=pad) \
                 and all(math.dist(centre, v) >= apart - 1e-9 for v in vias.get(pad.net, ())):
             p = (round(centre[0], 4), round(centre[1], 4))
             via = Via(pad.net, p, rules.via_diameter, rules.via_drill, (layers[0], layers[-1]))
@@ -473,7 +475,9 @@ def _via_check(obstacles: Obstacles, layers: list[str], outline: Outline, cleara
     copper on every layer (clearance, and hole clearance from its drill)
     and the hole-to-hole spacing (``pad_hole_to_hole`` from a pad's hole).
     With ``same_net_pad_gap`` it also keeps that far from the net's own
-    surface pads (a via beside a pad, not in it)."""
+    surface pads (a via beside a pad, not in it).  It never just touches a
+    pad of its net other than ``own`` (the pad a via in a pad stands in):
+    KiCad sees a joint there narrower than ``joint_width``."""
     via_r, drill_r = rules.via_diameter / 2, rules.via_drill / 2
     reach = max(rules.hole_to_hole, rules.pad_hole_to_hole, rules.hole_clearance, 0.5) + via_r
     # The via keepouts in 1 mm buckets, so a check looks only at its own.
@@ -485,7 +489,13 @@ def _via_check(obstacles: Obstacles, layers: list[str], outline: Outline, cleara
                 for j in range(math.floor(y0), math.floor(y1) + 1):
                     buckets.setdefault((i, j), []).append(k)
 
-    def ok(net_name: str, p, same_net_pad_gap: float | None = None) -> bool:
+    # A via touching or just overlapping another pad of its net joins it
+    # by a sliver: overlaps up to this depth leave a joint under the
+    # connection width.
+    joint = getattr(rules, "joint_width", 0.1)
+    sliver = via_r - math.sqrt(max(via_r ** 2 - (joint / 2) ** 2, 0.0))
+
+    def ok(net_name: str, p, same_net_pad_gap: float | None = None, own=None) -> bool:
         if outline.depth(p) < rules.edge_clearance + via_r - 1e-9:
             return False
         copper = Shape((p,), via_r)
@@ -502,9 +512,12 @@ def _via_check(obstacles: Obstacles, layers: list[str], outline: Outline, cleara
                         return False
                     if distance(hole, shape) < rules.hole_clearance - 1e-9:
                         return False
-                elif same_net_pad_gap is not None and isinstance(owner, PadCopper) and owner.smd \
-                        and distance(copper, shape) < same_net_pad_gap - 1e-9:
-                    return False
+                elif isinstance(owner, PadCopper) and owner is not own:
+                    gap = distance(copper, shape)
+                    if same_net_pad_gap is not None and owner.smd and gap < same_net_pad_gap - 1e-9:
+                        return False
+                    if -sliver - 1e-9 < gap <= 1e-6:
+                        return False
         for shape, _, owner in obstacles.near_holes(hole, reach):
             need = rules.pad_hole_to_hole if isinstance(owner, PadCopper) else rules.hole_to_hole
             if distance(hole, shape) < need - 1e-9:

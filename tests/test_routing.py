@@ -239,6 +239,27 @@ def test_fanout_puts_a_via_in_a_pad_that_holds_it():
     assert [t.start for t in routes.tracks] == [(10.32, 14.0)]
 
 
+def test_a_via_in_a_pad_keeps_off_the_nets_other_pads():
+    """A via that would stand in a pad just touching another pad of its
+    net on the far side (KiCad then sees a joint narrower than its
+    connection width) goes beside its pad instead."""
+    top = parse('(footprint "R" (layer "F.Cu")'
+                ' (pad "1" smd rect (at 0 0) (size 0.64 0.54) (layers "F.Cu")))')
+    bottom = parse('(footprint "C" (layer "F.Cu")'
+                   ' (pad "1" smd rect (at 0 0) (size 1.15 1.8) (layers "F.Cu")))')
+    pads = copper.footprint_copper("R1", top, pcb.Placement("R1", 10, 10, 0, False), {"1": "GND"}, LAYERS)
+    pads += copper.footprint_copper("C1", bottom, pcb.Placement("C1", 10.725, 10, 0, True), {"1": "GND"}, LAYERS)
+    rules = routing.FanoutRules(via_in_pad=True, reuse=0.0, via_diameter=0.3, via_drill=0.15)
+    routes = routing.fanout(pads[:1], ["GND"], LAYERS, OUTLINE, lambda a, b: 0.15, rules,
+                            obstacles=routing.pad_obstacles(pads))
+    assert len(routes.vias) == 1 and routes.vias[0].at != (10.0, 10.0)
+    assert all(copper.distance(copper.Shape((v.at,), 0.15), pads[1].shape) >= rules.pad_gap - 1e-9
+               for v in routes.vias)
+    # Alone, it takes the pad's centre.
+    alone = routing.fanout(pads[:1], ["GND"], LAYERS, OUTLINE, lambda a, b: 0.15, rules)
+    assert [v.at for v in alone.vias] == [(10.0, 10.0)]
+
+
 def test_fanout_knee_leaves_a_fine_pitch_pin_straight_then_turns():
     """A QFN pin (0.8 x 0.2 mm) between neighbours at 0.4 mm pitch, the
     spot straight past its end taken: a straight stub from its centre
