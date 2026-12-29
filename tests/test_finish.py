@@ -116,6 +116,22 @@ def test_tracks_keep_the_hole_clearance_of_a_small_via():
     assert min(gaps) >= 0.2 - 1e-6 and min(gaps) < 0.25
 
 
+def test_an_autorouted_track_too_near_a_fixed_via_is_routed_again():
+    """An autorouter's track straight past another net's fixed via, 0.02
+    mm from it: it goes, and the net is routed again keeping 0.1 mm."""
+    a, b = _pad("R1", "N", (0, 0)), _pad("R2", "N", (6, 0))
+    via = V("X", (3.0, 0.22), 0.3, 0.15)
+    close = T("N", "F.Cu", 0.1, (0.0, 0.0), (6.0, 0.0))
+    logged = []
+    done, left = finish.finish([a, b], routing.Routes([close], []), LAYERS, ["F.Cu"], OUTLINE,
+                               lambda n, m: 0.1, lambda n: 0.1, rules=RULES, fixed=routing.Routes([], [via]),
+                               log=logged.append)
+    assert left == [] and close not in done.tracks
+    assert any("dropped 1 routed pieces" in line for line in logged)
+    disc = Shape((via.at,), via.diameter / 2)
+    assert min(distance(Shape((t.start, t.end), t.width / 2), disc) for t in done.tracks) >= 0.1 - 1e-6
+
+
 def test_a_rip_up_that_costs_as_much_as_it_joins_is_undone():
     """One routing layer, and net Y's autorouted track across the whole
     board between N's pads: N can join only by cutting Y.  Where Y then

@@ -201,6 +201,33 @@ def finish(pads: list[PadCopper], routes: Routes, layers: list[str], routing_lay
     for item in fixed.tracks + fixed.vias:
         add(hard, item)
     live: list[object] = list(routes.tracks) + _merge_vias(list(routes.vias), rules.via.hole_to_hole)
+    # An autorouter's piece too near a fixed via or track of another net
+    # goes, and its net is routed again (Freerouting, given a pour as a pin
+    # of its net, ran tracks of that net past other nets' vias inside the
+    # pour).  Pads are left out: their outlines here are approximate.
+    reach = max([rules.max_clearance] + list(rules.layer_minimum.values())) + 0.1
+
+    def too_near(item) -> bool:
+        if isinstance(item, Track):
+            on = [(item.layer, Shape((item.start, item.end), item.width / 2))]
+        else:
+            on = [(layer, Shape((item.at,), item.diameter / 2)) for layer in _via_layers(item, layers)]
+        for layer, shape in on:
+            for other, net, owner in hard.near_copper(layer, shape, reach):
+                if net == item.net or not net or isinstance(owner, PadCopper):
+                    continue
+                need = max(clearance(item.net, net), rules.layer_minimum.get(layer, 0.0))
+                if distance(shape, other) < need - 1e-3:
+                    return True
+        return False
+
+    near = [i for i in live if too_near(i)]
+    if near:
+        gone = {id(i) for i in near}
+        live = [i for i in live if id(i) not in gone]
+        if log:
+            log(f"dropped {len(near)} routed pieces too near fixed copper: "
+                f"{sorted({i.net for i in near})}")
     for item in live:
         add(soft, item)
     via_ok = _via_check(hard, layers, outline, clearance, rules.via, keepouts)
