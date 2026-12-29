@@ -527,6 +527,45 @@ def test_decoupling_capacitors_sit_by_their_pins(layouts, name, median, over_5):
 
 
 
+def test_esc_gate_driver_capacitors_sit_by_the_driver(layouts):
+    """Each gate driver's own capacitors (both nets on the driver: the
+    charge pump's flying capacitor, the three bootstraps) are placed by it
+    before the board's other passives take the room: the flying
+    capacitor's pads within 5.5 mm of the driver pins they join, the
+    bootstraps' BST pads within 9 mm (the four channels share the board's
+    centre).
+    Placed last, they were up to 12 mm out."""
+    placer = layouts["esc_4in1"]
+    nets = placer.netlist
+    for sheet in ("/esc1/", "/esc2/", "/esc3/", "/esc4/"):
+        driver = _by_value(placer, sheet, "DRV8328CRUYR")[0]
+        pins = {n: (x, y) for n, x, y in placer.pads(driver)}
+        net_of = placer.nets(driver)
+        own = [c.ref for c in nets.components if c.sheet_path == sheet and len(placer.footprints[c.ref].pads) == 2
+               and board._local_to(placer, c.ref, board.PLANE_NETS | {"GND"}) == driver]
+        names = {frozenset(placer.nets(r).values()) for r in own}
+        assert {frozenset({f"{sheet}CPH", f"{sheet}CPL"})} <= names
+        assert sum(1 for n in names if any(x.endswith(("BST_A", "BST_B", "BST_C")) for x in n)) == 3
+        for ref in own:
+            for number, x, y in placer.pads(ref):
+                net = placer.nets(ref)[number]
+                if not net.endswith(("CPH", "CPL", "BST_A", "BST_B", "BST_C")):
+                    continue    # the phase side joins the phase copper anywhere
+                d = min(math.dist((x, y), pins[n]) for n, m in net_of.items() if m == net)
+                limit = 5.5 if net.endswith(("CPH", "CPL")) else 9.0
+                assert d < limit, (sheet, ref, net, round(d, 2))
+
+
+def test_esc_plane_fanout_takes_the_routed_via(esc_copper):
+    """The ESC's plane fanout uses its routed nets' 0.3/0.15 mm via (room
+    in the gate drivers' and MCUs' pin rings); the FC keeps 0.45/0.2 mm,
+    which its committed route was made round."""
+    _, _, fixed, _ = esc_copper
+    small = [v for v in fixed.vias if v.net in board.PLANE_NETS and v.diameter < 0.5]
+    assert small and {(v.diameter, v.drill) for v in small} == {board.ESC_VIA}
+    assert board.fanout_rules("fc_h753").via_diameter == 0.45
+
+
 def test_fc_mcu_capacitors_sit_by_their_pins(layouts):
     """Every capacitor linked to an MCU pin within 4.5 mm of it (a via
     counts 1 mm): the floorplan keeps the MCU's sides free for them."""

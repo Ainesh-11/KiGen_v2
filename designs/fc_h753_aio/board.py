@@ -321,10 +321,20 @@ FANOUT = routing.FanoutRules(max_stub=4.0, directions=32, via_in_pad=True)
 OWN_PAD_FANOUT = {"esc_4in1"}
 
 
+# Boards whose plane fanout takes the routed nets' via (the default
+# class's) in place of FANOUT's 0.45/0.2 mm: the ESC's, 0.3/0.15 mm, a
+# quarter of the area by the gate drivers' and MCUs' pin rings.
+SMALL_FANOUT_VIAS = {"esc_4in1"}
+
+
 def fanout_rules(name: str) -> routing.FanoutRules:
     """FANOUT with the board's inner-layer minimum (its vias reach every
-    layer), and OWN_PAD_FANOUT."""
-    return dataclasses.replace(FANOUT, layer_minimum=layer_minimum(name), to_own_pad=name in OWN_PAD_FANOUT)
+    layer), OWN_PAD_FANOUT and SMALL_FANOUT_VIAS."""
+    rules = dataclasses.replace(FANOUT, layer_minimum=layer_minimum(name), to_own_pad=name in OWN_PAD_FANOUT)
+    if name in SMALL_FANOUT_VIAS:
+        default = SETUP[name][2][0]
+        rules = dataclasses.replace(rules, via_diameter=default.via_diameter, via_drill=default.via_drill)
+    return rules
 
 
 def route_via_rules(name: str) -> routing.FanoutRules:
@@ -933,7 +943,7 @@ def esc_layout(nets: Netlist) -> Placer:
         index = int(component.sheet_path[4]) if component.sheet_path.startswith("/esc") else None
         return blocks.get(index, CENTRE)
 
-    _place_rest(placer, nets, {"GND"}, fallback, ignore=PLANE_NETS)
+    _place_rest(placer, nets, {"GND"}, fallback, ignore=PLANE_NETS, local_first=True)
 
     assert not placer.overlaps()
     return placer
@@ -952,13 +962,18 @@ def _farads(value: str) -> float:
 
 
 def _place_rest(placer: Placer, nets: Netlist, ground: set[str], fallback, first=(),
-                ignore: set[str] | None = None, per_sheet: bool = False) -> None:
+                ignore: set[str] | None = None, per_sheet: bool = False, local_first: bool = False) -> None:
     """Everything not yet placed: the remaining multi-pad parts (ICs,
     crystals) by what they connect to, then each decoupling capacitor by
     the pin it is given, smallest value first (the high-frequency ones
     nearest), then the rest by what they connect to, biggest first.
     Sheets in ``first`` order go first within each step; ``ignore``: nets
-    that say nothing about where a part belongs (default ``ground``)."""
+    that say nothing about where a part belongs (default ``ground``).
+    ``local_first``: before the decoupling, the two-pad parts whose nets
+    (ground aside) all reach one multi-pad part (a charge pump's flying
+    capacitor, a bootstrap capacitor, the decoupling of a supply only that
+    part uses), each by that part's pins (a decoupling capacitor by the
+    pin it serves)."""
     by_ref = {c.ref: c for c in nets.components}
     sheet_of = {c.ref: c.sheet_path for c in nets.components}
     rank = {sheet: i for i, sheet in enumerate(first)}
@@ -982,16 +997,40 @@ def _place_rest(placer: Placer, nets: Netlist, ground: set[str], fallback, first
     groups = [{c.ref for c in nets.components if c.sheet_path == sheet} for sheet in sheets] if per_sheet \
         else [{c.ref for c in nets.components}]
     for todo in groups:
-        _place_group(placer, by_ref, sheet_of, rank, ground, ignore, fallback, pins, remaining, area)
+        _place_group(placer, by_ref, sheet_of, rank, ground, ignore, fallback, pins, remaining, area, local_first)
     same = lambda a, b: (by_ref[a].footprint, by_ref[a].value) == (by_ref[b].footprint, by_ref[b].value)  # noqa: E731
     placer.refine(pins, ground, same)
 
 
-def _place_group(placer, by_ref, sheet_of, rank, ground, ignore, fallback, pins, remaining, area) -> None:
+def _local_to(placer: Placer, ref: str, ignore: set[str]) -> str | None:
+    """The placed multi-pad part every net of the two-pad ``ref`` reaches
+    (``ignore`` aside), if there is one."""
+    names = [n for n in set(placer.nets(ref).values()) if n and n not in ignore]
+    if len(placer.footprints[ref].pads) != 2 or not names:
+        return None
+    reach = None
+    for net in names:
+        parts = {other for other, *_ in placer._pads_on.get(net, ())
+                 if other != ref and other in placer.placements and len(placer.footprints[other].pads) > 2}
+        reach = parts if reach is None else reach & parts
+    return min(reach, key=pcb._ref_key) if reach else None
+
+
+def _place_group(placer, by_ref, sheet_of, rank, ground, ignore, fallback, pins, remaining, area,
+                 local_first=False) -> None:
     big = sorted((r for r in remaining() if len(placer.footprints[r].pads) > 2),
                  key=lambda r: (rank.get(sheet_of[r], len(rank)), -area(r), pcb._ref_key(r)))
     for ref in big:
         placer.place_connected(ref, ignore=ignore, fallback=fallback(by_ref[ref]))
+
+    if local_first:
+        local = sorted((r for r in remaining() if _local_to(placer, r, ignore | ground)),
+                       key=lambda r: (rank.get(sheet_of[r], len(rank)), -area(r), pcb._ref_key(r)))
+        for ref in local:
+            if placer.decoupling(ref, ground) and ref in pins:
+                placer.place_by_pin(ref, pins[ref], placer.decoupling(ref, ground))
+            else:
+                placer.place_connected(ref, ignore=ignore, fallback=fallback(by_ref[ref]))
 
     caps = sorted((r for r in remaining() if placer.decoupling(r, ground)),
                   key=lambda r: (_farads(by_ref[r].value), rank.get(sheet_of[r], len(rank)), pcb._ref_key(r)))
