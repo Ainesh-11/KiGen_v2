@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import math
 import sys
 from pathlib import Path
 
@@ -325,6 +326,47 @@ OWN_PAD_FANOUT = {"esc_4in1"}
 # class's) in place of FANOUT's 0.45/0.2 mm: the ESC's, 0.3/0.15 mm, a
 # quarter of the area by the gate drivers' and MCUs' pin rings.
 SMALL_FANOUT_VIAS = {"esc_4in1"}
+# Boards whose plane fanout keeps its vias out of the escape lanes: the
+# strip in front of each fine-pitch IC pin of a routed net, where its
+# track leaves the pin row (a +BATT via there, for a pad on the back
+# under a gate driver, walled one of its inputs in).
+ESCAPE_LANES = {"esc_4in1": 0.8}
+FINE_PITCH = 0.65
+
+
+def escape_lanes(pads, skip_nets, length: float, layers: list[str]):
+    """Via keepouts (kigen.copper.Keepout, tracks allowed) ``length`` out
+    from the outer end of each pin of a fine-pitch part (pins
+    ``FINE_PITCH`` or less apart) on a net not in ``skip_nets``, as wide as
+    the pin, on every layer."""
+    from kigen import copper
+
+    by_ref: dict[str, list] = {}
+    for pad in pads:
+        if pad.smd:
+            by_ref.setdefault(pad.ref, []).append(pad)
+    out = []
+    for ref, group in by_ref.items():
+        if len(group) < 8:
+            continue
+        centres = [routing._centre(p.shape) for p in group]
+        mid = (sum(c[0] for c in centres) / len(centres), sum(c[1] for c in centres) / len(centres))
+        for pad, c in zip(group, centres):
+            if pad.net in skip_nets or pad.net.startswith("unconnected-"):
+                continue
+            if min((math.dist(c, o) for o in centres if o is not c), default=9.0) > FINE_PITCH:
+                continue
+            x0, y0, x1, y1 = pad.shape.bounds()
+            if x1 - x0 >= y1 - y0:
+                sign = 1.0 if c[0] >= mid[0] else -1.0
+                end = x1 if sign > 0 else x0
+                box = ((end, y0), (end + sign * length, y0), (end + sign * length, y1), (end, y1))
+            else:
+                sign = 1.0 if c[1] >= mid[1] else -1.0
+                end = y1 if sign > 0 else y0
+                box = ((x0, end), (x1, end), (x1, end + sign * length), (x0, end + sign * length))
+            out.append(copper.Keepout(copper.Shape(box, 0.0), frozenset(layers), tracks=False, vias=True))
+    return out
 
 
 def fanout_rules(name: str) -> routing.FanoutRules:
@@ -606,9 +648,12 @@ def plane_fanout(name: str, nets: Netlist, placements: dict[str, pcb.Placement],
     outline = routing.Outline(*outline_box(name), CORNER_RADIUS)
     pads = pads if pads is not None else board_pads(nets, placements, layers)
     todo = [p for p in pads if not (skip and skip(p))]
+    areas = keepouts(nets, placements, layers)
+    if name in ESCAPE_LANES:
+        areas += escape_lanes(pads, set(FANOUT_NETS.get(name, ())), ESCAPE_LANES[name], layers)
     return routing.fanout(todo, FANOUT_NETS.get(name, ()), layers, outline,
                           routing.net_class_clearance(classes), fanout_rules(name),
-                          keepouts=keepouts(nets, placements, layers), strict=False,
+                          keepouts=areas, strict=False,
                           obstacles=routing.pad_obstacles(pads))
 
 
