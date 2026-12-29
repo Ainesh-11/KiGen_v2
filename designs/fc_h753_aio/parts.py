@@ -665,6 +665,9 @@ OPEN_ITEMS = [
     "BMP390 and PG-TSDSON-8 FL footprints: set mask expansion and check paste against the fab's rules; the "
     "footprints leave mask expansion to the board setting (Bosch gives none, Infineon draws the mask without a "
     "dimension).",
+    "ESC +BATT plane current: the In3 corridors keep the plane in one piece round the routes, 2 mm wide "
+    "at the least; check the plane's narrowest sections and the via count per phase against 45 A per motor "
+    "(2 oz, 20 C rise) once the ESC is routed.",
     "ESC small vias: the routed nets' vias are 0.15 mm holes in 0.3 mm pads (0.075 mm ring), JLCPCB's "
     "minimum hole with their preferred 0.15 mm of pad over it. Their page lists this size as costing more "
     "(a hole under 0.2 mm), and gives a 0.15 mm minimum annular ring for 1 oz PTH, which a 0.3 / 0.15 via "

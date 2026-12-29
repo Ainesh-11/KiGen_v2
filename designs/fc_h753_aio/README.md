@@ -368,9 +368,37 @@ into the same session:
 - Then a local repair of what is left: everything round the gap goes,
   and the nets it touched are rerouted there in several orders.
 
-`--finish` runs only this step on the committed session. The tests then
-check the board with KiCad's DRC: no violation, and nothing unconnected
-once routed.
+`--finish` runs only this step on the committed session; `--polish N`
+gives a finished session back to Freerouting (unlocked) and finishes it
+again, N times, keeping each result that leaves fewer open. The tests
+then check the board with KiCad's DRC: no violation, and nothing
+unconnected once routed.
+
+On the ESC the design given to Freerouting also carries:
+
+- The whole pours (the phase and battery pads' pours, the MOSFETs' pad
+  pours, the via strips) as pins of their nets: Freerouting would route
+  other nets across a pour, and KiCad's fill would then split it.
+- Corridors (keepouts, 2 mm wide) on In3 along a tree through the +BATT
+  plane's vias, so routes on that layer cannot cut the plane apart. They
+  keep it connected; they do not size it for 45 A (open item).
+- Every pair of net classes with the larger clearance of the two per
+  layer (Freerouting would use the default class's between classes).
+- Each channel's nets routed alone first, in turn, from the earlier
+  channels' routes; then the whole board, three Freerouting runs with
+  different pass limits in parallel, the best kept.
+
+Writing the board then extends each track end that meets its pad or
+pour only by its round end (KiCad's connection width), drops stubs that
+reach only a via's rim, and turns a via met on one layer into a join of
+its tracks.
+
+The FC routes to KiCad DRC 0/0. The ESC does not yet: the best run
+(Freerouting, finisher, polish) leaves 14 connections open in KiCad's
+count, nearly all 2 to 5 mm links between a channel's MCU and its gate
+driver, in the board's centre where the four drivers and four MCUs
+meet, and one In3 plane neck. Its board stays unrouted until a route is
+clean.
 
 Placement leaves escape room (`Placer.escape`, 0.15 mm on the FC) round
 the leadless fine-pitch parts: the IMUs, the barometer and the SOT-583
