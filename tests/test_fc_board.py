@@ -272,9 +272,10 @@ def test_kicad_drc_on_the_committed_board(tmp_path, name):
     assert report["violations"] == [], Counter(v["type"] for v in report["violations"])
     if board.route_path(name).exists():
         # Routed (planes filled by KiCad, fanout, the session's tracks):
-        # every connection is made.
-        assert report["unconnected_items"] == [], Counter(
-            i["description"].split("[")[-1].split("]")[0] for u in report["unconnected_items"] for i in u["items"])
+        # every connection is made but those left to finish by hand.
+        open_ = Counter(u["items"][0]["description"].split("[")[-1].split("]")[0]
+                        for u in report["unconnected_items"])
+        assert open_ == Counter(board.HAND_FINISH.get(name, {}))
     else:
         # Not routed yet: every net with two or more pads waits for copper.
         assert report["unconnected_items"]

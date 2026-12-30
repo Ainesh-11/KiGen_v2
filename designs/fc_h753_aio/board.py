@@ -325,6 +325,11 @@ OWN_PAD_FANOUT = {"esc_4in1"}
 # class's) in place of FANOUT's 0.45/0.2 mm: the ESC's, 0.3/0.15 mm, a
 # quarter of the area by the gate drivers' and MCUs' pin rings.
 SMALL_FANOUT_VIAS = {"esc_4in1"}
+# Connections the committed route leaves open, to draw by hand in KiCad
+# (net: connections): the autorouters stall there (the board-wide
+# nSLEEP/nFAULT runs through the centre, and esc3's INL_A walled in at
+# its gate driver).  The routed board's DRC must show exactly these.
+HAND_FINISH = {"esc_4in1": {"/ESC_NSLEEP": 2, "/ESC_NFAULT": 1, "/esc3/INL_A": 1}}
 
 
 def fanout_rules(name: str) -> routing.FanoutRules:

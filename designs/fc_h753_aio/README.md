@@ -393,12 +393,19 @@ pour only by its round end (KiCad's connection width), drops stubs that
 reach only a via's rim, and turns a via met on one layer into a join of
 its tracks.
 
-The FC routes to KiCad DRC 0/0. The ESC does not yet: the best run
-(Freerouting, finisher, polish) leaves 14 connections open in KiCad's
-count, nearly all 2 to 5 mm links between a channel's MCU and its gate
-driver, in the board's centre where the four drivers and four MCUs
-meet, and one In3 plane neck. Its board stays unrouted until a route is
-clean.
+The FC routes to KiCad DRC 0/0. The ESC's committed route has no DRC
+violation and leaves 4 connections open, listed in `board.HAND_FINISH`
+(the test checks KiCad's unconnected list is exactly those), to draw by
+hand in KiCad: ESC_NSLEEP to U4 and U10, ESC_NFAULT to U10 (the
+board-wide runs from the stack connector through the centre where the
+four drivers and MCUs meet) and esc3's INL_A, walled in at its gate
+driver by its sibling inputs and a +BATT fanout via. Polishing and
+fanout variations stalled at these four.
+
+Writing the board also cuts thin webs out of the zone fills: KiCad's
+filler leaves the copper between two other-net knockouts however thin
+it comes, so each web under the minimum connection width gets a rule
+area keeping fill out across it, and the zones are filled again.
 
 Placement leaves escape room (`Placer.escape`, 0.15 mm on the FC) round
 the leadless fine-pitch parts: the IMUs, the barometer and the SOT-583
