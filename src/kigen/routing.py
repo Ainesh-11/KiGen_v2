@@ -43,6 +43,8 @@ __all__ = [
     "prune_dangling",
     "without_loops",
     "join_deeper",
+    "drop_wiring",
+    "stopped_nets",
     "run_freerouting",
     "FreeroutingStopped",
 ]
@@ -1114,6 +1116,24 @@ def _edit_children(text: str, section: str, head: str, edit) -> str:
         pos, i = k, k
     out.append(body[pos:])
     return text[:start] + "".join(out) + text[end:]
+
+
+def drop_wiring(text: str, nets: Iterable[str]) -> str:
+    """Specctra design ``text`` without the wires and vias of ``nets`` in
+    its wiring section (the router routes them afresh)."""
+    drop = set(nets)
+    if "(wiring" not in text or not drop:
+        return text
+
+    def edit(block: str) -> str:
+        m = re.search(r"\(net (\S+?)\)", block)
+        return "" if m and m.group(1).strip('"') in drop else block
+    return _edit_children(text, "(wiring", "(", edit)
+
+
+def stopped_nets(message: str) -> list[str]:
+    """The nets a Freerouting warning names (``net 'X'``)."""
+    return sorted(set(re.findall(r"net '([^']+)'", message)))
 
 
 def _dsn_name(net: str) -> str:

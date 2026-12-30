@@ -766,3 +766,40 @@ def test_best_run_passes_over_a_run_that_overruns(tmp_path, monkeypatch):
     best = route.best_run("esc_4in1", "(pcb)", tmp_path, "board", (20, 30, 40), 60, log=lines.append)
     assert best.read_text(encoding="utf-8") == "40"
     assert "board (30 passes): over 60 s" in lines
+
+
+def test_polish_retries_without_the_wiring_freerouting_balks_at(tmp_path, monkeypatch):
+    """Every run of a polish stage stops on Freerouting's warning about a
+    net's wiring: the stage runs again with that net unrouted in the
+    design, and its result is kept when it leaves fewer open."""
+    route = _route()
+    session = tmp_path / "esc.ses"
+    session.write_text("old", encoding="utf-8")
+    design = ('(pcb x\n  (wiring\n    (wire (path F.Cu 100  0 0  1000 0)(net A)(type route))\n'
+              '    (wire (path F.Cu 100  0 50  1000 50)(net "/esc2/INL_B")(type route))\n  )\n)\n')
+    seen = []
+
+    def fake_best_run(name, text, work, label, passes, timeout, keep=None, log=print):
+        seen.append(text)
+        if len(seen) == 1:
+            raise route.NoRun("no run", ["WARN  The normalization of net '/esc2/INL_B' failed."])
+        out = work / "new.ses"
+        out.write_text("new", encoding="utf-8")
+        return out
+
+    class Copper:
+        def __init__(self, name):
+            pass
+
+        def apart(self, path, keep=None):
+            return {"old": 5, "new": 3}[Path(path).read_text(encoding="utf-8")]
+
+    monkeypatch.setattr(route, "_design", lambda name, work, session: design)
+    monkeypatch.setattr(route, "best_run", fake_best_run)
+    monkeypatch.setattr(route, "finish_session", lambda *a, **k: [])
+    monkeypatch.setattr(route, "_Copper", Copper)
+    lines = []
+    assert route.polish("esc_4in1", session, iterations=1, log=lines.append) == 3
+    assert "INL_B" in seen[0] and "INL_B" not in seen[1] and "(net A)" in seen[1]
+    assert session.read_text(encoding="utf-8") == "new"
+    assert "polish 0: again without the wiring of ['/esc2/INL_B']" in lines

@@ -871,3 +871,18 @@ def test_a_web_cut_spans_the_web_into_both_knockouts():
     node = routing.fill_keepout_node("In3.Cu", cut, "u1", "web 0")
     text = dumps(node)
     assert "(copperpour not_allowed)" in text and "(tracks allowed)" in text and '(layer "In3.Cu")' in text
+
+
+def test_a_nets_wiring_is_dropped_from_a_design():
+    """The wires and vias of the nets a Freerouting warning names leave
+    the design's wiring; the others stay."""
+    text = ('(pcb x\n  (network\n    (net A (pins U1-1 U2-1))\n  )\n  (wiring\n'
+            '    (wire (path F.Cu 100  0 0  1000 0)(net A)(type route))\n'
+            '    (wire (path F.Cu 100  0 50  1000 50)(net "/esc2/INL_B")(type route))\n'
+            '    (via "Via[0-5]_300:150_um" 500 500 (net "/esc2/INL_B")(type route))\n  )\n)\n')
+    warning = "2026-12-30 06:02:49.166 [main] WARN  The normalization of net '/esc2/INL_B' failed."
+    assert routing.stopped_nets(warning) == ["/esc2/INL_B"]
+    out = routing.drop_wiring(text, routing.stopped_nets(warning))
+    assert "INL_B" not in out and "(net A)(type route)" in out
+    parse(out)
+    assert routing.drop_wiring(text, []) == text

@@ -263,6 +263,7 @@ def best_run(name: str, text: str, work: Path, label: str, passes, timeout: floa
     import subprocess
     from concurrent.futures import ThreadPoolExecutor
 
+    stops: list[str] = []
     runs = []
     for limit in passes:
         folder = work / f"{label}-{limit}"
@@ -277,6 +278,7 @@ def best_run(name: str, text: str, work: Path, label: str, passes, timeout: floa
                                            timeout=timeout)
         except routing.FreeroutingStopped as stop:
             log(f"{label} ({limit} passes): {stop}")
+            stops.append(str(stop))
             return None
         except subprocess.TimeoutExpired:
             log(f"{label} ({limit} passes): over {timeout:.0f} s")
@@ -294,8 +296,17 @@ def best_run(name: str, text: str, work: Path, label: str, passes, timeout: floa
         if best is None or left < best[0]:
             best = (left, session)
     if best is None:
-        raise RuntimeError(f"no Freerouting run of {label} finished")
+        raise NoRun(f"no Freerouting run of {label} finished", stops)
     return best[1]
+
+
+class NoRun(RuntimeError):
+    """No Freerouting run of a stage finished; ``stops``: the warnings of
+    those it stopped."""
+
+    def __init__(self, message: str, stops=()):
+        super().__init__(message)
+        self.stops = list(stops)
 
 
 def route_groups(name: str, work: Path, timeout: float, passes=GROUP_PASSES, log=print) -> Path | bool:
@@ -370,7 +381,23 @@ def polish(name: str, session: Path, iterations: int = 3, passes: int = 20, time
             work = Path(temp) / "work"
             shutil.copytree(board.board_path(name).parent, work)
             text = _design(name, work, session)
-            routed = best_run(name, text, work, f"polish{k}", (passes, passes + 10, passes + 20), timeout, log=log)
+            limits = (passes, passes + 10, passes + 20)
+            try:
+                routed = best_run(name, text, work, f"polish{k}", limits, timeout, log=log)
+            except NoRun as none:
+                # Freerouting balks at some net's wiring as it reads it
+                # (it failed to normalise it): that net goes to it unrouted.
+                nets = sorted({n for stop in none.stops for n in routing.stopped_nets(stop)})
+                if not nets:
+                    log(f"polish {k}: {none}; stopping")
+                    break
+                log(f"polish {k}: again without the wiring of {nets}")
+                try:
+                    routed = best_run(name, routing.drop_wiring(text, nets), work, f"polish{k}b", limits, timeout,
+                                      log=log)
+                except NoRun as again:
+                    log(f"polish {k}: {again}; stopping")
+                    break
             trial = session.with_suffix(f".polish{k}.ses")
             shutil.copy(routed, trial)
         finish_session(name, trial, rounds=rounds, log=log, repair_seconds=600)
