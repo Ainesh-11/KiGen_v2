@@ -738,3 +738,31 @@ def test_the_esc_pours_are_kept_whole_but_the_shunts():
     assert vias <= ends and len(corridors) == len(vias) - 1
     assert {layer for layer, _ in corridors} == {"In3.Cu"}
     assert route.plane_corridors("fc_h753") == []
+
+
+def test_best_run_passes_over_a_run_that_overruns(tmp_path, monkeypatch):
+    """Of three Freerouting runs one overruns its time limit: the best of
+    the other two is kept, not the whole stage lost."""
+    import subprocess
+
+    route = _route()
+
+    def fake(dsn, ses, passes, timeout):
+        if passes == 30:
+            raise subprocess.TimeoutExpired(["freerouting"], timeout)
+        ses.write_text(str(passes), encoding="utf-8")
+        return ses
+
+    class Copper:
+        def __init__(self, name):
+            pass
+
+        def apart(self, session, keep):
+            return {20: 5, 40: 3}[int(session.read_text(encoding="utf-8"))]
+
+    monkeypatch.setattr(route.routing, "run_freerouting", fake)
+    monkeypatch.setattr(route, "_Copper", Copper)
+    lines = []
+    best = route.best_run("esc_4in1", "(pcb)", tmp_path, "board", (20, 30, 40), 60, log=lines.append)
+    assert best.read_text(encoding="utf-8") == "40"
+    assert "board (30 passes): over 60 s" in lines

@@ -257,8 +257,10 @@ def best_run(name: str, text: str, work: Path, label: str, passes, timeout: floa
     """Freerouting on design ``text`` once per pass limit in ``passes``, in
     parallel (folders ``work``/``label``-<limit>); the session leaving the
     fewest connections open among the nets ``keep`` accepts.  A run that
-    stops on Freerouting's warnings is passed over."""
+    stops on Freerouting's warnings, or overruns ``timeout``, is passed
+    over."""
     import os
+    import subprocess
     from concurrent.futures import ThreadPoolExecutor
 
     runs = []
@@ -275,6 +277,9 @@ def best_run(name: str, text: str, work: Path, label: str, passes, timeout: floa
                                            timeout=timeout)
         except routing.FreeroutingStopped as stop:
             log(f"{label} ({limit} passes): {stop}")
+            return None
+        except subprocess.TimeoutExpired:
+            log(f"{label} ({limit} passes): over {timeout:.0f} s")
             return None
 
     with ThreadPoolExecutor(max_workers=max(1, (os.cpu_count() or 2) - 1)) as pool:
