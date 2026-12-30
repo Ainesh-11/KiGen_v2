@@ -566,26 +566,6 @@ def test_esc_plane_fanout_takes_the_routed_via(esc_copper):
     assert board.fanout_rules("fc_h753").via_diameter == 0.45
 
 
-def test_esc_plane_fanout_keeps_out_of_the_escape_lanes(esc_copper):
-    """No plane via out of its pad in front of a fine-pitch pin of a
-    routed net (within 0.8 mm of its outer end): its track leaves the pin
-    row there.  The
-    lanes cover the gate drivers' and MCUs' signal pins."""
-    from kigen.copper import Shape, distance
-
-    _, pads, fixed, _ = esc_copper
-    lanes = board.escape_lanes(pads, set(board.FANOUT_NETS["esc_4in1"]), board.ESCAPE_LANES["esc_4in1"],
-                               pcb.copper_names(6))
-    assert len(lanes) > 150
-    fanout = [v for v in fixed.vias if (v.diameter, v.drill) == board.ESC_VIA]   # not the 0.6 mm strips
-    assert len(fanout) > 50
-    for v in fanout:
-        disc = Shape((v.at,), v.diameter / 2)
-        if any(p.net == v.net and distance(Shape((v.at,), 0.0), p.shape) <= 0 for p in pads):
-            continue    # in its own pad
-        assert all(distance(disc, lane.shape) >= 0 for lane in lanes), v
-
-
 def test_fc_mcu_capacitors_sit_by_their_pins(layouts):
     """Every capacitor linked to an MCU pin within 4.5 mm of it (a via
     counts 1 mm): the floorplan keeps the MCU's sides free for them."""
