@@ -767,7 +767,7 @@ def _fill(path: Path, board: pcb.Board, zones: list, min_width: float, pads=(), 
 # 2 rear left, 3 front left, 4 rear right (PX4 airframe reference); each
 # ESC channel sits at its motor's corner so the motor leads are short.
 
-from kigen.placement import Footprint, Placer, served_pins  # noqa: E402
+from kigen.placement import Footprint, Placer, pad_position, served_pins  # noqa: E402
 
 DECOUPLES = "KiGen_Decouples"   # schematic.DECOUPLES: the pin a capacitor serves
 
@@ -838,6 +838,20 @@ def _fet_roles(nets: Netlist, sheet: str) -> dict[tuple[str, str], str]:
         side, phase = gate[-2], gate[-1]
         roles[(phase, side)] = ref
     return roles
+
+
+def _logic_forward(placer: Placer, ref: str, pin_net: str = "ESC_NSLEEP") -> tuple[float, ...]:
+    """The rotations (top side) that put ``ref``'s pin on ``pin_net`` on
+    the side of the part facing the board's front (up, -y)."""
+    number = next(n for n, net in placer.nets(ref).items() if net.endswith(pin_net))
+    fp = placer.footprints[ref]
+    out = []
+    for rotation in (0, 90, 180, 270):
+        x, y = next(pad_position(fp, px, py, pcb.Placement(ref, 0.0, 0.0, rotation, False))
+                    for n, px, py in fp.pads if n == number)
+        if y < 0 and abs(y) > abs(x):
+            out.append(rotation)
+    return tuple(out)
 
 
 def esc_layout(nets: Netlist) -> Placer:
@@ -914,7 +928,12 @@ def esc_layout(nets: Netlist) -> Placer:
             # Gate driver on top, inboard of the stack; the ESC MCU by it on
             # either side (the top's centre holds only six of the eight).
             driver = _refs(nets, sheet, "DRV8328CRUYR")[0]
-            placer.place_near(driver, (inner + inward * 2.7, cy), sides=(False,))
+            # Its logic side (the MCU's six inputs, nSLEEP, nFAULT) faces
+            # the board's front, where its MCU and the stack connector are:
+            # facing the MOSFETs, those pins wrapped round the chip, and the
+            # left channels' (esc2, esc3) left INL_A and nSLEEP walled in.
+            placer.place_near(driver, (inner + inward * 2.7, cy), sides=(False,),
+                              rotations=_logic_forward(placer, driver))
             # Not back to back with the driver: two QFNs there leave neither
             # room for an escape via (Freerouting then leaves a channel's
             # driver nets open even with the board to themselves).

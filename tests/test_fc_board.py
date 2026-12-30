@@ -784,3 +784,18 @@ def test_polish_retries_without_the_wiring_freerouting_balks_at(tmp_path, monkey
     assert "INL_B" in seen[0] and "INL_B" not in seen[1] and "(net A)" in seen[1]
     assert session.read_text(encoding="utf-8") == "new"
     assert "polish 0: again without the wiring of ['/esc2/INL_B']" in lines
+
+
+def test_esc_gate_drivers_face_their_logic_pins_forward(layouts):
+    """Each DRV8328's logic side (INH/INL, nSLEEP, nFAULT) faces the
+    board's front, toward its MCU and the stack connector, on the left
+    channels as on the right."""
+    placer = layouts["esc_4in1"]
+    drivers = [c.ref for c in placer.netlist.components if c.value == "DRV8328CRUYR"]
+    assert len(drivers) == 4
+    for ref in drivers:
+        p = placer.placements[ref]
+        for number, x, y in placer.pads(ref):
+            net = placer.nets(ref).get(number, "")
+            if net.endswith(("ESC_NSLEEP", "ESC_NFAULT", "INL_A", "INL_B", "INL_C", "INH_A")):
+                assert y < p.y and p.y - y > abs(x - p.x), (ref, net)
