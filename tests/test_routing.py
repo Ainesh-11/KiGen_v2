@@ -538,6 +538,42 @@ def test_stitch_keeps_off_same_net_copper_it_does_not_lie_in():
         assert inside or d >= 0.15 - 1e-9, v.at
 
 
+def _field_over_a_pad(escape_width):
+    """A 6 x 6 mm pad of P on F.Cu, a via field in it, and a small pad of
+    the routed net S on B.Cu under its middle (S's other pad far off)."""
+    big = copper.PadCopper("J1", "1", "P", frozenset({"F.Cu"}),
+                           Shape(((0.0, 0.0), (6.0, 0.0), (6.0, 6.0), (0.0, 6.0)), 0.0), None, False)
+    sense = _square_pad("R1", "2", "S", (3.0, 3.0), 0.4, ("B.Cu",))
+    far = _square_pad("U1", "3", "S", (15.0, 15.0), 0.4, ("B.Cu",))
+    outline = routing.Outline(-5, -5, 20, 20, 0)
+    rules = routing.StitchRules(via_diameter=0.6, via_drill=0.3, pitch=0.8, escape_width=escape_width)
+    pads = [big, sense, far]
+    return routing.stitch([("P", big.shape)], pads, ["F.Cu", "B.Cu"], outline, lambda a, b: 0.15, rules), pads
+
+
+def test_a_via_field_leaves_a_way_out_for_a_pad_it_surrounds():
+    """Through vias of a big pad's field wall in another net's pad under it
+    on the far layer (the ESC's shunt sense pad under a battery pad): with
+    escape_width the field leaves out the fewest vias along one corridor,
+    so a track of that width gets out; without it, it does not."""
+    gap = lambda a, b: 0.15
+    walled, pads = _field_over_a_pad(None)
+    assert routing.walled_in(walled.vias, pads, gap, 0.1, [pads[0].shape], skip_nets={"P"})
+    open_, pads = _field_over_a_pad(0.1)
+    assert not routing.walled_in(open_.vias, pads, gap, 0.1, [pads[0].shape], skip_nets={"P"})
+    removed = {v.at for v in walled.vias} - {v.at for v in open_.vias}
+    assert 1 <= len(removed) <= 5 and {v.at for v in open_.vias} <= {v.at for v in walled.vias}
+
+
+def test_a_via_field_keeps_its_vias_round_pads_needing_no_route():
+    """A pad of the field's own net, of a poured net or alone on its net
+    needs no way out: no via is left out for it."""
+    walled, pads = _field_over_a_pad(None)
+    gap = lambda a, b: 0.15
+    assert not routing.walled_in(walled.vias, pads, gap, 0.1, [pads[0].shape], skip_nets={"P", "S"})
+    assert not routing.walled_in(walled.vias, pads[:2], gap, 0.1, [pads[0].shape], skip_nets={"P"})
+
+
 def test_fanout_skipped_pads_stay_obstacles():
     """Pads given no via (a pour serves them) still keep other nets'
     vias off them: fanout(obstacles=pad_obstacles(all pads))."""

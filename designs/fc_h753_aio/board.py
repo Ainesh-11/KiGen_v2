@@ -362,7 +362,7 @@ SIGNAL_FANOUT_RULES = routing.FanoutRules(stub_width=0.2, max_stub=2.5, directio
 # The ESC's power copper (power_copper): pours that carry the motor and
 # battery current on the outer layers, and the through vias that join them
 # to the planes (kigen.routing.stitch: 0.6/0.3 mm, about 2 A each).
-STITCH = routing.StitchRules(pitch=0.8)
+STITCH = routing.StitchRules(pitch=0.8, escape_width=0.1)  # a 0.1 mm track out of a field from any pad it surrounds
 STRIP_PITCH = 0.8      # via strip rows, GND and +BATT alternating
 GATE_BAND = 0.65       # strip vias kept this far (centre) from the gate pins' row: the gates' tracks cross there
 POUR_CLEARANCE = 0.2

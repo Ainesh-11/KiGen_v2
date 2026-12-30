@@ -19,6 +19,7 @@ Freerouting is GPL and not part of KiGen: it runs as a separate program.
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import shutil
 import tempfile
 from pathlib import Path
@@ -208,7 +209,8 @@ class _Copper:
 
 
 def finish_session(name: str, session: Path, rounds: int = 10, log=print, sideways: bool = True,
-                   repair_seconds: float | None = 1800) -> list[tuple[str, int]]:
+                   repair_seconds: float | None = 1800,
+                   repair_margins: tuple[float, ...] | None = None) -> list[tuple[str, int]]:
     """Run the finishing router on ``session`` (rewritten in place) and
     return the nets still apart."""
     from fnmatch import fnmatchcase
@@ -231,6 +233,8 @@ def finish_session(name: str, session: Path, rounds: int = 10, log=print, sidewa
         routing.Keepout(shape, frozenset({layer})) for layer, shape in plane_corridors(name)]
     rules = finish.FinishRules(rounds=rounds, via=board.route_via_rules(name), layer_minimum=board.layer_minimum(name),
                                sideways=sideways, repair_seconds=repair_seconds)
+    if repair_margins:
+        rules = dataclasses.replace(rules, repair_margins=tuple(repair_margins))
     done, left = finish.finish(pads, routes, layers, [l for l in layers if kinds[l] != "power"], outline,
                                routing.net_class_clearance(classes), width, keep, solid, rules, log, fixed=fan)
     done = routing.prune_dangling(done, pads, fan, planes)
@@ -423,6 +427,10 @@ if __name__ == "__main__":
     parser.add_argument("--no-sideways", dest="sideways", action="store_false",
                         help="finishing router: undo trades that leave as many connections open")
     parser.add_argument("--timeout", type=float, default=3600, help="Freerouting's time limit, seconds")
+    parser.add_argument("--repair-seconds", type=float, default=1800,
+                        help="with --finish: the local repair's time limit, seconds (0: none)")
+    parser.add_argument("--repair-margins", type=float, nargs="+", metavar="MM",
+                        help="with --finish: the areas round a gap the repair rips, widest last")
     args = parser.parse_args()
     if args.polish:
         print("apart:", polish(args.name, Path(args.session or board.route_path(args.name)), args.polish,
@@ -431,6 +439,8 @@ if __name__ == "__main__":
         session = Path(args.session or board.route_path(args.name))
         if args.session and not session.exists():
             shutil.copy(board.route_path(args.name), session)
-        print("still apart:", finish_session(args.name, session, args.rounds, sideways=args.sideways))
+        print("still apart:", finish_session(args.name, session, args.rounds, sideways=args.sideways,
+                                                    repair_seconds=args.repair_seconds or None,
+                                                    repair_margins=args.repair_margins))
     else:
         print(route(args.name, args.passes, args.session, args.resume, args.timeout, args.rounds))

@@ -713,6 +713,10 @@ class StitchRules:
     same_net_gap: float = 0.15
     # Least clearance per layer, mm (as FanoutRules.layer_minimum).
     layer_minimum: dict[str, float] = field(default_factory=dict)
+    # A track this wide must still get out of a via field from each pad of
+    # another (routed) net the field surrounds: through vias wall in a pad
+    # on another layer under a big pad.  None: no check.
+    escape_width: float | None = None
 
 
 def _same_net_ok(obstacles: Obstacles, layers: list[str], net: str, p, via_r: float, gap: float) -> bool:
@@ -771,7 +775,114 @@ def stitch(areas: Iterable[tuple[str, Shape]], pads: list[PadCopper], layers: li
                 for layer in layers:
                     obstacles.add_copper(layer, Shape((p,), via_r), net, via)
                 obstacles.add_hole(Shape((p,), drill_r), net, via)
+    if rules.escape_width:
+        drop = walled_in(routes.vias, pads, clearance, rules.escape_width, [area for _, area in areas],
+                         fixed.vias if fixed else (), {net for net, _ in areas})
+        routes = Routes(routes.tracks, [v for v in routes.vias if id(v) not in drop], routes.unplaced)
     return routes
+
+
+def walled_in(vias: list[Via], pads: list[PadCopper], clearance: Callable[[str, str], float], width: float,
+              areas: Iterable[Shape], fixed_vias: Iterable[Via] = (), skip_nets: Iterable[str] = (),
+              cell: float = 0.05, reach: float = 4.0) -> set[int]:
+    """The ids of the ``vias`` (a field filling ``areas``) to leave out so
+    that a ``width`` track can get from each pad of another routed net
+    (two or more pads, not in ``skip_nets``) out of the field on one of its
+    layers: the fewest vias, along the cheapest corridor from the pad to a
+    point outside every area.  Other nets' pads on the
+    layer and the ``fixed_vias`` are walls; where no corridor exists within
+    ``reach`` of the pad, nothing is left out for it."""
+    import heapq
+
+    skip = set(skip_nets)
+    count: dict[str, int] = {}
+    for pad in pads:
+        count[pad.net] = count.get(pad.net, 0) + 1
+    fixed_vias = list(fixed_vias)
+    areas = list(areas)
+    drop: set[int] = set()
+    for pad in pads:
+        if not pad.net or pad.net in skip or count[pad.net] < 2 or pad.net.startswith("unconnected-"):
+            continue
+        b = pad.shape.bounds()
+        cx, cy = (b[0] + b[2]) / 2, (b[1] + b[3]) / 2
+        near = [v for v in vias if id(v) not in drop and v.net != pad.net
+                and abs(v.at[0] - cx) <= reach + 1 and abs(v.at[1] - cy) <= reach + 1]
+        if not near:
+            continue
+        box = Shape(((cx - reach, cy - reach), (cx + reach, cy - reach), (cx + reach, cy + reach),
+                     (cx - reach, cy + reach)), 0.0)
+        fields = [a for a in areas if distance(a, box) <= 0]
+        half = width / 2
+        x0, y0 = cx - reach, cy - reach
+        n = int(2 * reach / cell) + 1
+        best = None
+        for layer in sorted(pad.layers):
+            walls = [(q.shape, clearance(pad.net, q.net)) for q in pads
+                     if q.net != pad.net and layer in q.layers
+                     and q.shape.bounds()[0] < cx + reach + 1 and q.shape.bounds()[2] > cx - reach - 1
+                     and q.shape.bounds()[1] < cy + reach + 1 and q.shape.bounds()[3] > cy - reach - 1]
+            walls += [(Shape((v.at,), v.diameter / 2), clearance(pad.net, v.net)) for v in fixed_vias
+                      if v.net != pad.net and abs(v.at[0] - cx) < reach + 1 and abs(v.at[1] - cy) < reach + 1]
+            reach_of = [(v, v.diameter / 2 + clearance(pad.net, v.net) + half) for v in near]
+
+            def state(i, j):
+                p = (x0 + i * cell, y0 + j * cell)
+                dot = Shape((p,), half)
+                if distance(dot, pad.shape) <= 0:
+                    return "start", ()
+                if any(distance(dot, w) < c - 1e-9 for w, c in walls):
+                    return "wall", ()
+                blockers = tuple(id(v) for v, r in reach_of if math.dist(p, v.at) < r - 1e-9)
+                out = all(distance(Shape((p,), 0.0), a) > 0 for a in fields)
+                return ("goal" if out and not blockers else "free"), blockers
+
+            cache: dict[tuple[int, int], tuple] = {}
+
+            def look(i, j):
+                if (i, j) not in cache:
+                    cache[(i, j)] = state(i, j)
+                return cache[(i, j)]
+
+            ci, cj = int(round((cx - x0) / cell)), int(round((cy - y0) / cell))
+            heap = [(0, ci, cj)]
+            cost = {(ci, cj): 0}
+            back: dict[tuple[int, int], tuple[int, int]] = {}
+            found = None
+            while heap:
+                c, i, j = heapq.heappop(heap)
+                if c > cost.get((i, j), math.inf):
+                    continue
+                kind, _ = look(i, j)
+                if kind == "goal":
+                    found = (i, j)
+                    break
+                for di, dj in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                    a, bj = i + di, j + dj
+                    if not (0 <= a < n and 0 <= bj < n):
+                        continue
+                    k2, blockers = look(a, bj)
+                    if k2 == "wall":
+                        continue
+                    nc = c + 1 + 1000 * len(blockers)
+                    if nc < cost.get((a, bj), math.inf):
+                        cost[(a, bj)] = nc
+                        back[(a, bj)] = (i, j)
+                        heapq.heappush(heap, (nc, a, bj))
+            if found is None:
+                continue
+            removed = set()
+            at = found
+            while at in back:
+                removed |= set(look(*at)[1])
+                at = back[at]
+            if best is None or len(removed) < len(best):
+                best = removed
+            if not best:
+                break
+        if best:
+            drop |= best
+    return drop
 
 
 def _centre(shape: Shape) -> tuple[float, float]:
