@@ -792,6 +792,11 @@ VIA_STRIP = 2.4     # ESC_STACKED: kept free inboard of each MOSFET stack for it
 # alone leave 0.465 mm pad to pad, one 0.1/0.1 track; 0.15 more gives two.
 # The FC's IMU had a pad column whose capacitors left one track's room
 # for three connections.  (ESC: 0.8 mm fits and routes no better.)
+# Kept clear on top in front of an ESC gate driver's logic side while its
+# MCU is placed (mm).  1.0 moves the rear MCUs (U5, U9) 1 mm forward, as
+# far from their drivers as the front ones (on the bottom); off until a
+# route on that placement beats the committed one.
+LOGIC_BAND = 0.0
 ESCAPE = {"fc_h753": 0.15, "esc_4in1": 0.15}
 
 
@@ -940,9 +945,17 @@ def esc_layout(nets: Netlist) -> Placer:
             dx0, dy0, dx1, dy1 = placer.box_of(driver)
             back = ((dx0 - DRIVER_BACK, dy0 - DRIVER_BACK, dx1 + DRIVER_BACK, dy1 + DRIVER_BACK), "B")
             placer.keepouts.append(back)
+            # A band on top in front of its logic side: an MCU there, on
+            # the driver's side, filled it with its own lines, which the
+            # board-wide nSLEEP and nFAULT then could not cross.
+            band = ((dx0, dy0 - LOGIC_BAND, dx1, dy0), "F")
+            if LOGIC_BAND:
+                placer.keepouts.append(band)
             mcu = _refs(nets, sheet, "STM32G051G8U6")[0]
             placer.place_connected(mcu, ignore=PLANE_NETS, sides=(False, True), rotations=(0, 90, 180, 270))
             placer.keepouts.remove(back)
+            if LOGIC_BAND:
+                placer.keepouts.remove(band)
         else:
             # MOSFETs on the bottom under the pads: one row per phase at its
             # pad, low side at the edge, high side inboard with its drain
