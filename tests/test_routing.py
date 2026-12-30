@@ -758,6 +758,27 @@ def test_ends_that_graze_their_pad_or_pour_reach_into_it():
     assert len(added) == 4
 
 
+def test_an_end_reaches_into_its_pour_clear_of_another_nets_via():
+    """Another net's via inside the pour, just past the nearest point
+    ``depth`` in: the piece goes to the nearest point that keeps the
+    clearance from it, and with none in reach, none goes."""
+    from kigen.copper import PadCopper
+    T = routing.Track
+    pour = PadCopper("~pour", "P", "N", frozenset({"B.Cu"}), Shape(((2.0, 0.0), (6.0, 0.0), (6.0, 4.0), (2.0, 4.0)), 0.0))
+    edge = T("N", "B.Cu", 0.1, (1.0, 2.0), (2.0, 2.0))
+    via = (("M", frozenset({"F.Cu", "B.Cu"}), Shape(((2.55, 2.0),), 0.3)))
+    out = routing.join_deeper(routing.Routes([edge], []), [pour], depth=0.25, others=[via],
+                              clearance=lambda a, b: 0.1)
+    piece = out.tracks[1]
+    assert piece.start == (2.0, 2.0) and piece.end[0] == pytest.approx(2.25)
+    assert distance(Shape((piece.start, piece.end), 0.05), via[2]) >= 0.1 - 1e-6
+    straight = routing.join_deeper(routing.Routes([edge], []), [pour], depth=0.25)
+    assert straight.tracks[1] == T("N", "B.Cu", 0.1, (2.0, 2.0), (2.25, 2.0))
+    walled = [("M", frozenset({"B.Cu"}), Shape(((2.0, -1.0), (2.0, 5.0)), 0.3))]
+    assert len(routing.join_deeper(routing.Routes([edge], []), [pour], depth=0.25, others=walled,
+                                   clearance=lambda a, b: 0.1).tracks) == 1
+
+
 def test_a_stub_reaching_only_the_rim_of_its_via_goes():
     """A track from a via's centre to just its rim (its round end on the
     via and on nothing else) carries nothing: KiCad calls the end

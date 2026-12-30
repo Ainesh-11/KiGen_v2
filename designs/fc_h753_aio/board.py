@@ -690,7 +690,15 @@ def copper_items(name: str, nets: Netlist, placements: dict[str, pcb.Placement],
         # The router's clean-up can leave pieces that lead nowhere.
         routes = routing.prune_dangling(routing.read_session(session, layers), pads + zone_pads(pours), fan, planes)
         # Ends grazing a pad or pour reach into it (KiCad's connection width).
-        routes = routing.join_deeper(routes, pads + zone_pads(pours))
+        # Keeping clear of other nets' copper: a pour's fill keeps clear of
+        # another net's via in it.
+        from kigen.copper import Shape
+        vias = fan.vias + routes.vias
+        others = [(p.net, p.layers, p.shape) for p in pads] + \
+            [(v.net, frozenset(layers), Shape((v.at,), v.diameter / 2)) for v in vias] + \
+            [(t.net, frozenset((t.layer,)), Shape((t.start, t.end), t.width / 2)) for t in fan.tracks + routes.tracks]
+        routes = routing.join_deeper(routes, pads + zone_pads(pours), others=others,
+                                     clearance=routing.net_class_clearance(SETUP[name][2]))
         items += [routing.via_node(v, codes[v.net], pcb._uuid(name, "via", i)) for i, v in enumerate(routes.vias)]
         items += [routing.track_node(t, codes[t.net], pcb._uuid(name, "track", i))
                   for i, t in enumerate(routes.tracks)]

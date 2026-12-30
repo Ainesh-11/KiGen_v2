@@ -808,7 +808,9 @@ def hole_keepouts(pads: Iterable[PadCopper], nets: Iterable[str], clearance: flo
     return out
 
 
-def join_deeper(routes: Routes, pads: Iterable[PadCopper], depth: float = 0.25) -> Routes:
+def join_deeper(routes: Routes, pads: Iterable[PadCopper], depth: float = 0.25,
+                others: Iterable[tuple[str, frozenset, Shape]] = (),
+                clearance: Callable[[str, str], float] | None = None) -> Routes:
     """``routes`` with each track end that meets a pad or pour of its net
     only by its round cap (the end point outside the copper or less than
     half the track's width inside a pad's edge, or within ``depth`` of a
@@ -816,7 +818,10 @@ def join_deeper(routes: Routes, pads: Iterable[PadCopper], depth: float = 0.25) 
     into a pour (a ``~pour`` pad: a convex polygon) to ``depth`` inside its
     edge.  KiCad measures the copper joining them, and a cap grazing an
     edge is under its minimum connection width.  The new piece lies in
-    copper of its own net."""
+    copper of its own net, and keeps ``clearance`` from ``others`` (net,
+    layers, shape: other copper, such as another net's via inside a pour,
+    which the fill keeps clear of): into a pour it takes the nearest point
+    inside that does, or none."""
     from .copper import inset_polygon
 
     def inside(point, polygon) -> bool:
@@ -849,6 +854,38 @@ def join_deeper(routes: Routes, pads: Iterable[PadCopper], depth: float = 0.25) 
         edge = min(math.dist(point, nearest(point, [q, r])) for q, r in zip(pts, pts[1:] + pts[:1]))
         return pad.shape.radius + (edge if inside(point, pts) else -edge)
 
+    near: dict[tuple[str, int, int], list] = {}
+    for item in others:
+        x0, y0, x1, y1 = item[2].bounds()
+        for layer in item[1]:
+            for i in range(math.floor(x0), math.floor(x1) + 1):
+                for j in range(math.floor(y0), math.floor(y1) + 1):
+                    near.setdefault((layer, i, j), []).append(item)
+
+    def clear(t: Track) -> bool:
+        if clearance is None:
+            return True
+        line = Shape((t.start, t.end), t.width / 2)
+        x0, y0, x1, y1 = line.bounds()
+        seen = set()
+        for i in range(math.floor(x0 - 1), math.floor(x1 + 1) + 1):
+            for j in range(math.floor(y0 - 1), math.floor(y1 + 1) + 1):
+                for item in near.get((t.layer, i, j), ()):
+                    if id(item) in seen or item[0] == t.net:
+                        continue
+                    seen.add(id(item))
+                    if distance(line, item[2]) < clearance(t.net, item[0]) - 1e-6:
+                        return False
+        return True
+
+    def targets(end, core, step: float = 0.05, reach: float = 2.0):
+        """Points of ``core``'s edge, nearest ``end`` first, within ``reach``."""
+        points = [nearest(end, core)]
+        for q, r in zip(core, core[1:] + core[:1]):
+            n = max(1, math.ceil(math.dist(q, r) / step))
+            points += [(q[0] + (r[0] - q[0]) * k / n, q[1] + (r[1] - q[1]) * k / n) for k in range(n)]
+        return sorted((p for p in points if math.dist(end, p) <= reach), key=lambda p: math.dist(end, p))
+
     by_net: dict[str, list[PadCopper]] = {}
     for pad in pads:
         if pad.net:
@@ -863,14 +900,19 @@ def join_deeper(routes: Routes, pads: Iterable[PadCopper], depth: float = 0.25) 
                 if pad.ref == "~pour" and len(pad.shape.points) >= 3:
                     core = inset_polygon(pad.shape.points, depth)
                     if not inside(end, core):
-                        target = nearest(end, core)
-                        added.append(Track(t.net, t.layer, t.width, end, (round(target[0], 6), round(target[1], 6))))
+                        for target in targets(end, core):
+                            piece = Track(t.net, t.layer, t.width, end, (round(target[0], 6), round(target[1], 6)))
+                            if clear(piece):
+                                added.append(piece)
+                                break
                 elif pad.ref != "~pour" and (distance(Shape((end,), 0.0), pad.shape) > 0 or (
                         len(pad.shape.points) >= 3 and pad_depth(end, pad) < t.width / 2 - 1e-9)):
                     xs = [p[0] for p in pad.shape.points]
                     ys = [p[1] for p in pad.shape.points]
                     centre = (round(sum(xs) / len(xs), 6), round(sum(ys) / len(ys), 6))
-                    added.append(Track(t.net, t.layer, t.width, end, centre))
+                    piece = Track(t.net, t.layer, t.width, end, centre)
+                    if clear(piece):
+                        added.append(piece)
                 break
     added = [t for t in added if math.dist(t.start, t.end) > 1e-6]
     return Routes(list(routes.tracks) + added, list(routes.vias), list(routes.unplaced))
