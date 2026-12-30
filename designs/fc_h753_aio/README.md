@@ -393,16 +393,18 @@ pour only by its round end (KiCad's connection width), drops stubs that
 reach only a via's rim, and turns a via met on one layer into a join of
 its tracks.
 
-The FC routes to KiCad DRC 0/0. The ESC's best route on its previous
-placement had no DRC violation and left 4 connections open: ESC_NSLEEP
-to two drivers and ESC_NFAULT to one (the board-wide runs from the
-stack connector through the centre) and esc3's INL_A. Two of the four
-gate drivers had their logic side (the MCU's inputs, nSLEEP, nFAULT)
-facing the MOSFETs, so those pins wrapped round the chip; every driver
-now faces it forward, toward its MCU and the connector. The ESC board
-stays unrouted until a route on this placement is clean;
-`board.HAND_FINISH` lists any connections a committed route leaves
-for hand-finishing (the DRC test requires exactly those open).
+The FC routes to KiCad DRC 0/0. The ESC's committed route has no DRC
+violation and leaves 4 connections open, all at the rear channels'
+drivers (U6, U10), whose MCUs sit closest: ESC_NSLEEP to U10, GL_B to
+its gate resistor on both, and esc4's INH_C. Two earlier placements
+left 4 as well; there every driver now faces its logic side (the MCU's
+inputs, nSLEEP, nFAULT) forward, toward its MCU and the stack
+connector, which cleared the front channels. `board.HAND_FINISH` lists
+the open connections (the DRC test requires exactly those open).
+
+A via field now leaves a way out for any other net's pad it surrounds
+(`routing.walled_in`): the battery pad's through vias had sealed the
+shunt's ISNS_P sense pad under it on B.Cu.
 
 Writing the board also cuts thin webs out of the zone fills: KiCad's
 filler leaves the copper between two other-net knockouts however thin

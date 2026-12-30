@@ -329,7 +329,7 @@ SMALL_FANOUT_VIAS = {"esc_4in1"}
 # (net: connections): the autorouters stall there (the board-wide
 # nSLEEP/nFAULT runs through the centre, and esc3's INL_A walled in at
 # its gate driver).  The routed board's DRC must show exactly these.
-HAND_FINISH = {"esc_4in1": {"/ESC_NSLEEP": 2, "/ESC_NFAULT": 1, "/esc3/INL_A": 1}}
+HAND_FINISH = {"esc_4in1": {"/ESC_NSLEEP": 1, "/esc2/GL_B": 1, "/esc4/GL_B": 1, "/esc4/INH_C": 1}}
 
 
 def fanout_rules(name: str) -> routing.FanoutRules:
