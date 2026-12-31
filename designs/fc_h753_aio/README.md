@@ -393,14 +393,21 @@ pour only by its round end (KiCad's connection width), drops stubs that
 reach only a via's rim, and turns a via met on one layer into a join of
 its tracks.
 
-The FC routes to KiCad DRC 0/0. The ESC's committed route has no DRC
-violation and leaves 4 connections open, all at the rear channels'
-drivers (U6, U10), whose MCUs sit closest: ESC_NSLEEP to U10, GL_B to
-its gate resistor on both, and esc4's INH_C. Two earlier placements
-left 4 as well; there every driver now faces its logic side (the MCU's
-inputs, nSLEEP, nFAULT) forward, toward its MCU and the stack
-connector, which cleared the front channels. `board.HAND_FINISH` lists
-the open connections (the DRC test requires exactly those open).
+The FC routes to KiCad DRC 0/0, and so does the ESC. The autorouters
+left 4 ESC connections open, all at the rear channels' drivers (U6,
+U10), whose MCUs sit closest: ESC_NSLEEP to U10, GL_B to its gate
+resistor on both, and esc4's INH_C. Earlier placements left 4 as well;
+there every driver now faces its logic side (the MCU's inputs, nSLEEP,
+nFAULT) forward, toward its MCU and the stack connector, which cleared
+the front channels. The last 4 are drawn as a hand edit,
+`routes/esc_4in1.hand.json`, applied over the committed session
+(`board.apply_hand`): tracks and vias it removes from the session and
+the ones it adds. esc4's INH_C needed the 8 logic lines between U9 and
+U10 redrawn together. The edit is checked only by KiCad's DRC (0
+violations, warnings included, 0 unconnected, schematic parity), so
+rerouting the session means drawing it again. `board.HAND_FINISH`
+lists connections still left open (now none; the DRC test requires
+exactly those open).
 
 A via field now leaves a way out for any other net's pad it surrounds
 (`routing.walled_in`): the battery pad's through vias had sealed the
