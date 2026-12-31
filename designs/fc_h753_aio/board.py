@@ -578,6 +578,34 @@ def route_path(name: str) -> Path:
     return ROUTES_DIR / f"{name}.ses"
 
 
+def hand_path(name: str) -> Path:
+    """Edits drawn over the router's session: where it left a pin walled
+    in, the connection drawn by hand and the tracks it crosses re-drawn."""
+    return ROUTES_DIR / f"{name}.hand.json"
+
+
+def apply_hand(name: str, routes: routing.Routes) -> routing.Routes:
+    """The session's routes with the board's hand edits (hand_path): the
+    tracks and vias listed under "remove"/"remove_vias" taken out (each
+    must be there), those under "tracks"/"vias" added (the board's routed
+    via, ESC_VIA on the ESC)."""
+    path = hand_path(name)
+    if not path.exists():
+        return routes
+    edit = json.loads(path.read_text(encoding="utf-8"))
+    key = lambda net, layer, a, b: (net, layer, tuple(sorted((tuple(round(c, 4) for c in a), tuple(round(c, 4) for c in b)))))
+    gone = {key(*r) for r in edit.get("remove", [])}
+    gone_vias = {(net, tuple(round(c, 4) for c in at)) for net, at in edit.get("remove_vias", [])}
+    tracks = [t for t in routes.tracks if key(t.net, t.layer, t.start, t.end) not in gone]
+    vias = [v for v in routes.vias if (v.net, tuple(round(c, 4) for c in v.at)) not in gone_vias]
+    if len(routes.tracks) - len(tracks) != len(gone) or len(routes.vias) - len(vias) != len(gone_vias):
+        raise ValueError(f"{path}: an edit removes copper the session does not have")
+    diameter, drill = SETUP[name][2][0].via_diameter, SETUP[name][2][0].via_drill
+    tracks += [routing.Track(net, layer, width, tuple(a), tuple(b)) for net, layer, width, a, b in edit.get("tracks", [])]
+    vias += [routing.Via(net, tuple(at), diameter, drill) for net, at in edit.get("vias", [])]
+    return routing.Routes(tracks, vias, routes.unplaced)
+
+
 def board_pads(nets: Netlist, placements: dict[str, pcb.Placement], layers: list[str]):
     """The copper pads of every component, as kigen.copper shapes."""
     from kigen import copper
@@ -649,6 +677,8 @@ def copper_items(name: str, nets: Netlist, placements: dict[str, pcb.Placement],
             planes.setdefault(net, set()).add(layer)
         # The router's clean-up can leave pieces that lead nowhere.
         routes = routing.prune_dangling(routing.read_session(session, layers), pads + zone_pads(pours), fan, planes)
+        if session == route_path(name):  # the edits are drawn over the committed session
+            routes = apply_hand(name, routes)
         # Ends grazing a pad or pour reach into it (KiCad's connection width).
         # Keeping clear of other nets' copper: a pour's fill keeps clear of
         # another net's via in it.

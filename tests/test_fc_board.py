@@ -799,3 +799,22 @@ def test_esc_gate_drivers_face_their_logic_pins_forward(layouts):
             net = placer.nets(ref).get(number, "")
             if net.endswith(("ESC_NSLEEP", "ESC_NFAULT", "INL_A", "INL_B", "INL_C", "INH_A")):
                 assert y < p.y and p.y - y > abs(x - p.x), (ref, net)
+
+
+def test_hand_edits_replace_session_copper(tmp_path, monkeypatch):
+    from kigen import routing
+    monkeypatch.setattr(board, "ROUTES_DIR", tmp_path)
+    keep = routing.Track("/a", "F.Cu", 0.1, (0.0, 0.0), (1.0, 0.0))
+    gone = routing.Track("/b", "F.Cu", 0.1, (0.0, 1.0), (1.0, 1.0))
+    routes = routing.Routes([keep, gone], [routing.Via("/b", (2.0, 2.0), 0.3, 0.15)])
+    assert board.apply_hand("esc_4in1", routes) is routes  # no edit file
+    edit = {"remove": [["/b", "F.Cu", [1.0, 1.0], [0.0, 1.0]]], "remove_vias": [["/b", [2.0, 2.0]]],
+            "tracks": [["/b", "In2.Cu", 0.15, [0.0, 1.0], [1.0, 1.0]]], "vias": [["/b", [0.0, 1.0]]]}
+    board.hand_path("esc_4in1").write_text(json.dumps(edit))
+    out = board.apply_hand("esc_4in1", routes)
+    assert out.tracks == [keep, routing.Track("/b", "In2.Cu", 0.15, (0.0, 1.0), (1.0, 1.0))]
+    assert [(v.at, v.diameter, v.drill) for v in out.vias] == [((0.0, 1.0), *board.ESC_VIA)]
+    edit["remove"].append(["/c", "F.Cu", [0, 0], [1, 1]])  # copper the session lacks
+    board.hand_path("esc_4in1").write_text(json.dumps(edit))
+    with pytest.raises(ValueError):
+        board.apply_hand("esc_4in1", routes)
